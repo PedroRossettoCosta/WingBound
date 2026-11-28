@@ -3,13 +3,12 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-11-27)
-- **Milestone:** M2 Combat core (gate: parry feels fair). Systems built + auto-tested 2026-11-28; needs the user's hands-on playtest.
-- **Review/Test:** project setup; combat (parry/block, posture, light/heavy, NPCs); movement (sprint, stamina, dash, shift-lock camera).
-- **Animations:** procedural combat poses done (2026-11-28), synced to the server clock. Placeholder sword on every fighter.
-- **Known gaps:** no sounds yet; poses are a first pass (tune in `Shared/Modules/Poses.luau`); mobile buttons not yet tested in Device Simulator; Raider/Captain sit in a temporary `RaiderTestArea`.
-- **Next:** user playtests and tunes feel (numbers in Config, poses in Poses) -> sounds -> DataStore saving -> bridge tutorial. Dragon modeling in Blender can run alongside.
-- **Next up (To do):** combat one-button parry/block, posture system, test NPC with telegraphed attacks, mobile button, DataStore saving, bridge tutorial.
+## Current state (updated 2026-11-28, end of session)
+- **Milestone:** M2 Combat core. Combat systems work and the user likes the parry timing (window now 0.30 s, blocking costs heavy posture). Main focus right now: **animation quality**.
+- **Animation setup:** R15. AI-generated clips (`Shared/Modules/AnimClips.luau`) drive the body; our IK drives the sword arms (`Poses.luau` + `ArmIK.luau`), all timed to the server clock. Angled shoulder-width idle stance, curved katana + scabbard, X sheathes/draws.
+- **Next session (user said "a lot I want adjusted in these animations, tomorrow"):** ask what to adjust per move; options: tweak Poses (sword arcs), regenerate clips with better prompts, video mocap (Roblox Animation Capture / Rokoko) for weak moves, draw/sheathe flourish, maybe a real R15 armature in Blender so the user's edits import back into Studio.
+- **Rule:** every animation change -> re-export with `tools/export_to_blender.luau` + rebuild `art/combat_animations_review.blend`. Claude may stop Studio Play anytime.
+- **Known gaps:** no sounds; mobile buttons untested in Device Simulator; Raider/Captain in temporary `RaiderTestArea`; DataStore saving and bridge tutorial not started.
 - **Open decisions:** see `docs/design.md` > Open decisions.
 
 ## Where things are
