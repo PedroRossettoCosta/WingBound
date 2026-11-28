@@ -67,62 +67,68 @@ end
 local LEFT_BALANCE = { LeftShoulder = { 20, 0, -18 }, LeftElbow = { 25, 0, 0 } }
 local LEFT_FLUNG = { LeftShoulder = { -25, 0, -45 }, LeftElbow = { 10, 0, 0 } }
 
+-- Whole-body motion (from studying fluid Roblox sword combat frame by frame):
+--   * the WHOLE body pivots on each hit (Root yaw 40-70 deg, legs included), not just the waist
+--   * height changes: crouch, hop, dive (Root move Y / pitch)
+--   * each combo hit ENDS where the next one begins (no return to guard), so chains flow
+local TUCK = { RightHip = { 70, 0, 0 }, RightKnee = { -95, 0, 0 }, LeftHip = { 55, 0, 0 }, LeftKnee = { -85, 0, 0 } }
+
 Poses.Attacks = table.freeze({
-	-- 1: flat slash right -> left
+	-- 1: flat slash right -> left, whole body pivots through; ends turned left (sets up the backhand)
 	Light1 = {
-		antic = { body = body(SET, { Root = { 0, -11, 0 }, Waist = { 0, -28, 0 }, Neck = { 0, 26, 0 }, LeftShoulder = { 35, 0, -25 }, LeftElbow = { 40, 0, 0 } }), R = R({ 0.9, 0.15, 0.3 }, 0.75, { 0.35, 0.15, 1 }) },
-		coil = { body = body(SET, { Root = { 0, -16, 0, 0, -0.1, 0.12 }, Waist = { 0, -39, 0 }, Neck = { 0, 36, 0 }, LeftShoulder = { 45, 0, -30 }, LeftElbow = { 45, 0, 0 } }), R = R({ 0.85, 0.2, 0.45 }, 0.7, { 0.15, 0.2, 1 }) },
-		contact = { body = body(LUNGE_L, { Root = { 0, 6, 0, 0, -0.22, -0.45 }, Waist = { -6, 8, 0 }, Neck = { 0, -8, 0 }, LeftShoulder = { -10, 0, -35 } }), R = R({ 0.15, 0.0, -1 }, 0.97, { -0.65, 0, -0.75 }) },
-		follow = { body = body(LUNGE_L, { Root = { 0, 16, 0, 0, -0.28, -0.55 }, Waist = { -8, 28, 0 }, Neck = { 0, -26, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.75, -0.05, -0.65 }, 0.92, { -0.9, -0.1, 0.45 }) },
-		settle = { body = body(SET, { Root = { 0, 6, 0, 0, -0.1, -0.2 }, Waist = { -3, 11, 0 }, Neck = { 0, -9, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.15, -0.45, -0.85 }, 0.75, { -0.35, 0.15, -0.9 }) },
+		antic = { body = body(SET, { Root = { 0, -35, 0 }, Waist = { 0, -15, 0 }, Neck = { 0, 32, 0 }, LeftShoulder = { 35, 0, -25 }, LeftElbow = { 40, 0, 0 } }), R = R({ 0.85, 0.15, 0.4 }, 0.75, { 0.4, 0.1, 0.95 }) },
+		coil = { body = body(SET, { Root = { 0, -50, 0, 0, -0.15, 0.15 }, Waist = { 0, -20, 0 }, Neck = { 0, 45, 0 }, LeftShoulder = { 45, 0, -30 }, LeftElbow = { 45, 0, 0 } }), R = R({ 0.8, 0.2, 0.55 }, 0.7, { 0.2, 0.15, 1 }) },
+		contact = { body = body(LUNGE_L, { Root = { 0, 10, 0, 0, -0.25, -0.5 }, Waist = { -8, 10, 0 }, Neck = { 0, -10, 0 }, LeftShoulder = { -10, 0, -35 } }), R = R({ 0.2, 0.0, -1 }, 0.97, { -0.65, 0, -0.75 }) },
+		follow = { body = body(LUNGE_L, { Root = { 0, 55, 0, 0, -0.3, -0.65 }, Waist = { -10, 25, 0 }, Neck = { 0, -45, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.8, -0.05, -0.55 }, 0.95, { -0.85, -0.1, 0.5 }) },
+		settle = { body = body(SET, { Root = { 0, 40, 0, 0, -0.2, -0.4 }, Waist = { -5, 15, 0 }, Neck = { 0, -30, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.6, -0.3, -0.7 }, 0.85, { -0.7, 0, 0.3 }) },
 	},
-	-- 2: backhand left -> right
+	-- 2: backhand left -> right; ends with the sword rising to the high right (sets up the chop)
 	Light2 = {
-		antic = { body = body(SET, { Root = { 0, 10, 0 }, Waist = { 0, 28, 0 }, Neck = { 0, -24, 0 }, LeftShoulder = { 10, 0, -40 } }), R = R({ -0.55, 0.35, -0.45 }, 0.55, { -0.45, 0.25, 0.85 }, { 0.6, -0.6, 0.3 }) },
-		coil = { body = body(SET, { Root = { 0, 15, 0, 0, -0.1, 0.12 }, Waist = { 0, 39, 0 }, Neck = { 0, -34, 0 }, LeftShoulder = { 0, 0, -50 } }), R = R({ -0.65, 0.4, -0.3 }, 0.5, { -0.25, 0.3, 1 }, { 0.7, -0.5, 0.3 }) },
-		contact = { body = body(LUNGE_R, { Root = { 0, -6, 0, 0, -0.22, -0.45 }, Waist = { -6, -6, 0 }, Neck = { 0, 6, 0 }, LeftShoulder = { 30, 0, -25 } }), R = R({ 0.1, 0.05, -1 }, 0.97, { 0.65, 0, -0.75 }) },
-		follow = { body = body(LUNGE_R, { Root = { 0, -16, 0, 0, -0.28, -0.55 }, Waist = { -8, -28, 0 }, Neck = { 0, 26, 0 }, LeftShoulder = { 40, 0, -20 } }), R = R({ 0.85, 0.0, -0.45 }, 0.92, { 0.9, -0.1, 0.45 }) },
-		settle = { body = body(SET, { Root = { 0, -6, 0, 0, -0.1, -0.2 }, Waist = { -3, -11, 0 }, Neck = { 0, 9, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ 0.35, -0.45, -0.8 }, 0.75, { 0.3, 0.15, -0.95 }) },
+		antic = { body = body(SET, { Root = { 0, 45, 0 }, Waist = { 0, 18, 0 }, Neck = { 0, -35, 0 }, LeftShoulder = { 10, 0, -40 } }), R = R({ -0.6, 0.3, -0.45 }, 0.55, { -0.5, 0.2, 0.85 }, { 0.6, -0.6, 0.3 }) },
+		coil = { body = body(SET, { Root = { 0, 55, 0, 0, -0.15, 0.15 }, Waist = { 0, 22, 0 }, Neck = { 0, -45, 0 }, LeftShoulder = { 0, 0, -50 } }), R = R({ -0.65, 0.35, -0.3 }, 0.5, { -0.3, 0.25, 1 }, { 0.7, -0.5, 0.3 }) },
+		contact = { body = body(LUNGE_R, { Root = { 0, -10, 0, 0, -0.25, -0.5 }, Waist = { -8, -10, 0 }, Neck = { 0, 8, 0 }, LeftShoulder = { 30, 0, -25 } }), R = R({ 0.1, 0.05, -1 }, 0.97, { 0.65, 0, -0.75 }) },
+		follow = { body = body(LUNGE_R, { Root = { 0, -55, 0, 0, -0.3, -0.65 }, Waist = { -10, -25, 0 }, Neck = { 0, 45, 0 }, LeftShoulder = { 40, 0, -20 } }), R = R({ 0.85, 0.05, -0.45 }, 0.95, { 0.85, -0.05, 0.5 }) },
+		settle = { body = body(SET, { Root = { 0, -35, 0, 0, -0.1, -0.35 }, Waist = { -2, -12, 0 }, Neck = { 0, 30, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ 0.65, 0.5, 0.1 }, 0.8, { 0.35, 0.6, 0.65 }, { 1, -0.3, 0.3 }) },
 	},
-	-- 3: overhead diagonal, high right -> low left
+	-- 3: overhead diagonal chop, high right -> low left; ends low left in a crouch (sets up the riser)
 	Light3 = {
-		antic = { body = body(SET, { Root = { 0, -12, 0 }, Waist = { 10, -25, 0 }, Neck = { -5, 22, 0 }, LeftShoulder = { 30, 0, -30 } }), R = R({ 0.45, 0.85, 0.15 }, 0.8, { 0.25, 0.25, 1 }, { 1, 0, 0.3 }) },
-		coil = { body = body(SET, { Root = { 0, -18, 0, 0, 0.06, 0.12 }, Waist = { 16, -35, 0 }, Neck = { -8, 32, 0 }, LeftShoulder = { 40, 0, -35 } }), R = R({ 0.4, 0.9, 0.25 }, 0.8, { 0.25, -0.3, 1 }, { 1, 0, 0.3 }) },
-		contact = { body = body(LUNGE_L, { Root = { 0, 8, 0, 0, -0.32, -0.45 }, Waist = { -18, 16, 0 }, Neck = { 5, -12, 0 }, LeftShoulder = { -10, 0, -40 } }), R = R({ 0.05, 0.25, -1 }, 0.97, { -0.45, -0.55, -0.7 }) },
-		follow = { body = body(LUNGE_L, { Root = { 0, 18, 0, 0, -0.42, -0.55 }, Waist = { -28, 30, 0 }, Neck = { 10, -25, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.6, -0.55, -0.6 }, 0.92, { -0.6, -0.75, 0.25 }) },
-		settle = { body = body(SET, { Root = { 0, 6, 0, 0, -0.15, -0.2 }, Waist = { -10, 12, 0 }, Neck = { 0, -8, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.1, -0.5, -0.85 }, 0.75, { -0.3, 0.1, -0.95 }) },
+		antic = { body = body(SET, { Root = { 0, -30, 0, 0, 0.05, 0.1 }, Waist = { 12, -15, 0 }, Neck = { -5, 25, 0 }, LeftShoulder = { 30, 0, -30 } }), R = R({ 0.45, 0.85, 0.15 }, 0.8, { 0.3, 0.3, 0.9 }, { 1, 0, 0.3 }) },
+		coil = { body = body(SET, { Root = { 0, -40, 0, 0, 0.12, 0.15 }, Waist = { 18, -18, 0 }, Neck = { -8, 35, 0 }, LeftShoulder = { 40, 0, -35 } }), R = R({ 0.4, 0.9, 0.25 }, 0.8, { 0.25, -0.3, 1 }, { 1, 0, 0.3 }) },
+		contact = { body = body(LUNGE_L, { Root = { 0, 10, 0, 0, -0.35, -0.55 }, Waist = { -22, 8, 0 }, Neck = { 5, -10, 0 }, LeftShoulder = { -10, 0, -40 } }), R = R({ 0.05, 0.25, -1 }, 0.97, { -0.45, -0.55, -0.7 }) },
+		follow = { body = body(LUNGE_L, { Root = { 0, 45, 0, 0, -0.5, -0.7 }, Waist = { -32, 15, 0 }, Neck = { 10, -30, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.6, -0.6, -0.5 }, 0.93, { -0.6, -0.75, 0.25 }) },
+		settle = { body = body(CROUCH, { Root = { 0, 35, 0, 0, -0.4, -0.5 }, Waist = { -22, 12, 0 }, Neck = { 10, -25, 0 }, LeftShoulder = { 20, 0, -45 } }), R = R({ -0.55, -0.75, -0.35 }, 0.85, { -0.6, -0.6, 0.5 }) },
 	},
-	-- 4: rising slash from a crouch, low left -> high right
+	-- 4: rising slash from a crouch, springs up off the ground; ends pulled back at the right hip (sets up the thrust)
 	Light4 = {
-		antic = { body = body(CROUCH, { Root = { 0, 18, 0, 0, -0.3, 0 }, Waist = { -15, 38, 0 }, Neck = { 10, -30, 0 }, LeftShoulder = { 20, 0, -45 } }), R = R({ -0.45, -0.75, -0.5 }, 0.8, { -0.6, -0.55, 0.55 }) },
-		coil = { body = body(CROUCH, { Root = { 0, 24, 0, 0, -0.42, 0.05 }, Waist = { -22, 48, 0 }, Neck = { 15, -40, 0 }, LeftShoulder = { 10, 0, -50 } }), R = R({ -0.5, -0.8, -0.35 }, 0.8, { -0.5, -0.65, 0.6 }) },
-		contact = { body = body(LUNGE_R, { Root = { 0, -5, 0, 0, -0.05, -0.42 }, Waist = { 8, -8, 0 }, Neck = { 0, 8, 0 }, LeftShoulder = { 30, 0, -50 } }), R = R({ 0.15, 0.15, -1 }, 0.97, { 0.5, 0.6, -0.6 }) },
-		follow = { body = body(SET, { Root = { 0, -14, 0, 0, 0.15, -0.32 }, Waist = { 20, -28, 0 }, Neck = { 16, 18, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ 0.6, 0.75, -0.3 }, 0.92, { 0.45, 0.85, 0.3 }, { 1, -0.3, 0.3 }) },
-		settle = { body = body(SET, { Root = { 0, -5, 0, 0, 0, -0.12 }, Waist = { 6, -12, 0 }, Neck = { 4, 6, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ 0.3, 0.05, -0.9 }, 0.75, { 0.2, 0.55, -0.8 }) },
+		antic = { body = body(CROUCH, { Root = { 0, 40, 0, 0, -0.42, 0 }, Waist = { -18, 15, 0 }, Neck = { 10, -35, 0 }, LeftShoulder = { 20, 0, -45 } }), R = R({ -0.5, -0.75, -0.45 }, 0.8, { -0.6, -0.6, 0.55 }) },
+		coil = { body = body(CROUCH, { Root = { 0, 50, 0, 0, -0.52, 0.05 }, Waist = { -24, 18, 0 }, Neck = { 15, -42, 0 }, LeftShoulder = { 10, 0, -50 } }), R = R({ -0.55, -0.8, -0.3 }, 0.8, { -0.5, -0.65, 0.6 }) },
+		contact = { body = body(LUNGE_R, { Root = { 0, -10, 0, 0, 0, -0.5 }, Waist = { 10, -8, 0 }, Neck = { 0, 8, 0 }, LeftShoulder = { 30, 0, -50 } }), R = R({ 0.15, 0.15, -1 }, 0.97, { 0.5, 0.6, -0.6 }) },
+		follow = { body = body(TUCK, { Root = { 0, -45, 0, 0, 0.6, -0.5 }, Waist = { 22, -15, 0 }, Neck = { 18, 20, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ 0.6, 0.75, -0.3 }, 0.93, { 0.45, 0.85, 0.3 }, { 1, -0.3, 0.3 }) },
+		settle = { body = body(SET, { Root = { 0, -30, 0, 0, 0.05, -0.3 }, Waist = { 8, -8, 0 }, Neck = { 0, 25, 0 }, LeftShoulder = { 60, -20, 0 } }), R = R({ 0.6, -0.2, 0.55 }, 0.65, { -0.1, 0.1, -1 }) },
 	},
-	-- 5 (finisher): two-handed lunging thrust
+	-- 5 (finisher): side-on two-handed lunging thrust
 	Light5 = {
-		antic = { body = body(LUNGE_R, { Root = { 0, -22, 0, 0, -0.18, 0.3 }, Waist = { 6, -40, 0 }, Neck = { 0, 38, 0 } }), R = R({ 0.55, -0.35, 0.45 }, 0.6, { -0.05, 0.1, -1 }), L = "grip" },
-		coil = { body = body(LUNGE_R, { Root = { 0, -28, 0, 0, -0.3, 0.42 }, Waist = { 12, -55, 0 }, Neck = { 0, 50, 0 } }), R = R({ 0.6, -0.3, 0.6 }, 0.55, { -0.05, 0.05, -1 }), L = "grip" },
-		contact = { body = body(DEEP_LUNGE, { Root = { 0, 6, 0, 0, -0.5, -1.0 }, Waist = { -20, 12, 0 }, Neck = { -5, -12, 0 } }), R = R({ 0, 0, -1 }, 1, { 0, 0, -1 }), L = "grip" },
-		follow = { body = body(DEEP_LUNGE, { Root = { 0, 10, 0, 0, -0.55, -1.12 }, Waist = { -26, 16, 0 }, Neck = { -8, -14, 0 } }), R = R({ 0, -0.05, -1 }, 1, { 0, -0.12, -1 }), L = "grip" },
-		settle = { body = body(LUNGE_L, { Root = { 0, 6, 0, 0, -0.28, -0.55 }, Waist = { -10, 8, 0 }, Neck = { 0, -6, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.75, { 0, 0.15, -1 }), L = "grip" },
+		antic = { body = body(LUNGE_R, { Root = { 0, -50, 0, 0, -0.2, 0.3 }, Waist = { 5, -10, 0 }, Neck = { 0, 45, 0 } }), R = R({ 0.55, -0.35, 0.45 }, 0.6, { -0.05, 0.1, -1 }), L = "grip" },
+		coil = { body = body(LUNGE_R, { Root = { 0, -65, 0, 0, -0.32, 0.45 }, Waist = { 10, -15, 0 }, Neck = { 0, 58, 0 } }), R = R({ 0.6, -0.3, 0.6 }, 0.55, { -0.05, 0.05, -1 }), L = "grip" },
+		contact = { body = body(DEEP_LUNGE, { Root = { 0, -30, 0, 0, -0.55, -1.2 }, Waist = { -15, 0, 0 }, Neck = { -5, 25, 0 } }), R = R({ 0, 0, -1 }, 1, { 0, 0, -1 }), L = "grip" },
+		follow = { body = body(DEEP_LUNGE, { Root = { 0, -25, 0, 0, -0.62, -1.35 }, Waist = { -22, 0, 0 }, Neck = { -8, 22, 0 } }), R = R({ 0, -0.05, -1 }, 1, { 0, -0.12, -1 }), L = "grip" },
+		settle = { body = body(LUNGE_L, { Root = { 0, -10, 0, 0, -0.3, -0.6 }, Waist = { -8, 0, 0 }, Neck = { 0, 8, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.75, { 0, 0.15, -1 }), L = "grip" },
 	},
-	-- Heavy: two-handed rising wind-up, then a diving overhead slam
+	-- Heavy: crouch, LEAP up with the sword raised two-handed, then a diving slam
 	Heavy = {
-		antic = { body = body(SET, { Root = { 0, 0, 0, 0, 0.1, 0.25 }, Waist = { 15, -10, 0 }, Neck = { 12, 6, 0 } }), R = R({ 0.3, 0.9, 0.25 }, 0.85, { 0, 0.35, 1 }, { 1, 0, 0.2 }), L = "grip" },
-		coil = { body = body(SET, { Root = { 0, 0, 0, 0, 0.18, 0.35 }, Waist = { 25, -10, 0 }, Neck = { 18, 6, 0 } }), R = R({ 0.25, 0.95, 0.35 }, 0.85, { 0, -0.25, 1 }, { 1, 0, 0.2 }), L = "grip" },
-		contact = { body = body(DEEP_LUNGE, { Root = { 0, 0, 0, 0, -0.6, -0.9 }, Waist = { -35, 0, 0 }, Neck = { -10, 0, 0 } }), R = R({ 0, 0.15, -1 }, 0.95, { 0, -0.55, -0.85 }), L = "grip" },
-		follow = { body = body(DEEP_LUNGE, { Root = { 0, 0, 0, 0, -0.72, -1.0 }, Waist = { -50, 0, 0 }, Neck = { -18, 0, 0 } }), R = R({ 0, -0.6, -0.8 }, 0.9, { 0, -0.95, -0.25 }), L = "grip" },
-		settle = { body = body(LUNGE_L, { Root = { 0, 0, 0, 0, -0.35, -0.5 }, Waist = { -20, 0, 0 }, Neck = { -6, 0, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.8, { 0, -0.35, -0.95 }), L = "grip" },
+		antic = { body = body(CROUCH, { Root = { 0, -20, 0, 0, -0.5, 0.2 }, Waist = { -12, -10, 0 }, Neck = { 10, 10, 0 } }), R = R({ 0.5, -0.3, 0.5 }, 0.7, { 0.2, 0.3, 0.95 }), L = "grip" },
+		coil = { body = body(TUCK, { Root = { 0, -10, 0, 0, 1.2, 0 }, Waist = { 20, -5, 0 }, Neck = { 15, 0, 0 } }), R = R({ 0.25, 0.95, 0.3 }, 0.85, { 0, -0.25, 1 }, { 1, 0, 0.2 }), L = "grip" },
+		contact = { body = body(DEEP_LUNGE, { Root = { -22, 0, 0, 0, -0.3, -1.0 }, Waist = { -28, 0, 0 }, Neck = { -10, 0, 0 } }), R = R({ 0, 0.1, -1 }, 0.95, { 0, -0.55, -0.85 }), L = "grip" },
+		follow = { body = body(DEEP_LUNGE, { Root = { -30, 0, 0, 0, -0.42, -1.2 }, Waist = { -32, 0, 0 }, Neck = { -15, 0, 0 } }), R = R({ 0, -0.45, -0.9 }, 0.9, { 0, -0.85, -0.5 }), L = "grip" },
+		settle = { body = body(LUNGE_L, { Root = { -10, 0, 0, 0, -0.35, -0.6 }, Waist = { -15, 0, 0 }, Neck = { -6, 0, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.8, { 0, -0.35, -0.95 }), L = "grip" },
 	},
-	-- Sweep (unparryable): crouching spin-slash
+	-- Sweep (unparryable): crouching full spin-slash (~180 deg of body rotation)
 	Sweep = {
-		antic = { body = body(CROUCH, { Root = { 0, -32, 0, 0, -0.32, 0 }, Waist = { -10, -75, 0 }, Neck = { 0, 65, 0 }, LeftShoulder = { 40, 0, -40 } }), R = R({ 0.9, -0.2, 0.35 }, 0.85, { 0.5, -0.2, 0.85 }) },
-		coil = { body = body(CROUCH, { Root = { 0, -42, 0, 0, -0.45, 0 }, Waist = { -15, -95, 0 }, Neck = { 0, 80, 0 }, LeftShoulder = { 50, 0, -45 } }), R = R({ 0.85, -0.25, 0.5 }, 0.85, { 0.3, -0.2, 1 }) },
-		contact = { body = body(CROUCH, { Root = { 0, 28, 0, 0, -0.5, 0 }, Waist = { -20, 18, 0 }, Neck = { 0, -28, 0 }, LeftShoulder = { -20, 0, -60 } }), R = R({ 0, -0.2, -1 }, 1, { -0.7, -0.15, -0.7 }) },
-		follow = { body = body(CROUCH, { Root = { 0, 55, 0, 0, -0.5, 0 }, Waist = { -20, 88, 0 }, Neck = { 0, -55, 0 }, LeftShoulder = { -30, 0, -70 } }), R = R({ -0.9, -0.2, -0.3 }, 0.95, { -0.8, -0.1, 0.6 }) },
-		settle = { body = body(SET, { Root = { 0, 22, 0, 0, -0.18, 0 }, Waist = { -6, 35, 0 }, Neck = { 0, -22, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.3, -0.45, -0.8 }, 0.75, { -0.4, 0.05, -0.9 }) },
+		antic = { body = body(CROUCH, { Root = { 0, -70, 0, 0, -0.35, 0 }, Waist = { -10, -20, 0 }, Neck = { 0, 60, 0 }, LeftShoulder = { 40, 0, -40 } }), R = R({ 0.9, -0.2, 0.35 }, 0.85, { 0.5, -0.2, 0.85 }) },
+		coil = { body = body(CROUCH, { Root = { 0, -100, 0, 0, -0.5, 0 }, Waist = { -15, -25, 0 }, Neck = { 0, 80, 0 }, LeftShoulder = { 50, 0, -45 } }), R = R({ 0.85, -0.25, 0.5 }, 0.85, { 0.3, -0.2, 1 }) },
+		contact = { body = body(CROUCH, { Root = { 0, 10, 0, 0, -0.55, 0 }, Waist = { -20, 10, 0 }, Neck = { 0, -20, 0 }, LeftShoulder = { -20, 0, -60 } }), R = R({ 0, -0.2, -1 }, 1, { -0.7, -0.15, -0.7 }) },
+		follow = { body = body(CROUCH, { Root = { 0, 80, 0, 0, -0.55, 0 }, Waist = { -20, 20, 0 }, Neck = { 0, -55, 0 }, LeftShoulder = { -30, 0, -70 } }), R = R({ -0.9, -0.2, -0.3 }, 0.95, { -0.8, -0.1, 0.6 }) },
+		settle = { body = body(SET, { Root = { 0, 45, 0, 0, -0.2, 0 }, Waist = { -6, 10, 0 }, Neck = { 0, -30, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.3, -0.45, -0.8 }, 0.75, { -0.4, 0.05, -0.9 }) },
 	},
 })
 

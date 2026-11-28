@@ -38,7 +38,7 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local TRAIL_LIFETIME = 0.18
-local ATTACK_EXAGGERATION = 1.2 -- body poses of attacks pushed past authored values
+local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
 local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
 local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
 local DEFAULT_POLE_L = Vector3.new(-0.5, -1, 0.3).Unit
@@ -65,6 +65,8 @@ type Key = { t: number, pose: Compiled, ease: EaseFn }
 type Action = {
 	kind: "Attack" | "Transient",
 	start: number,
+	from: Compiled?, -- pose the body was in when this action began (chaining: no snap back to guard)
+	fromW: number,
 	duration: number,
 	keys: { Key }?,
 	trailFrom: number,
@@ -88,6 +90,8 @@ type State = {
 	brokenW: number,
 	isNpc: boolean,
 	trail: Trail?,
+	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
+	currentW: number,
 }
 
 local AnimController = {}
@@ -306,6 +310,8 @@ local function getState(model: Model): State?
 		brokenW = 0,
 		isNpc = CollectionService:HasTag(model, NPC_TAG),
 		trail = nil,
+		currentPose = nil,
+		currentW = 0,
 	}
 	_states[model] = state
 	return state
@@ -323,6 +329,8 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 	state.action = {
 		kind = "Transient",
 		start = os.clock(),
+		from = state.currentPose,
+		fromW = state.currentW,
 		duration = fadeIn + hold + fadeOut,
 		keys = nil,
 		trailFrom = 0,
@@ -347,15 +355,27 @@ local function hitStop(model: Model?)
 	action.start += HITSTOP
 end
 
+-- First segment of any action: come from wherever the body already was (chained combo hits flow).
+local function fromCurrent(action: Action, target: Compiled, k: number): (Compiled, number)
+	local from = action.from
+	if from and action.fromW > 0.05 then
+		return blendCompiled(from, target, k), action.fromW + (1 - action.fromW) * k
+	end
+	return target, k
+end
+
 local function sampleAction(action: Action, serverNow: number, clockNow: number): (Compiled?, number, number)
 	if action.kind == "Transient" then
 		local e = clockNow - action.start
 		if e >= action.duration then
 			return nil, 0, e
 		end
-		local weight = if e < action.fadeIn
-			then Ease.outSine(e / action.fadeIn)
-			elseif e < action.fadeIn + action.hold then 1
+		if e < action.fadeIn then
+			local pose, weight = fromCurrent(action, action.pose :: Compiled, Ease.outSine(e / action.fadeIn))
+			return pose, weight, e
+		end
+		local weight = if e < action.fadeIn + action.hold
+			then 1
 			else 1 - Ease.smooth((e - action.fadeIn - action.hold) / action.fadeOut)
 		return action.pose, weight, e
 	end
@@ -369,7 +389,8 @@ local function sampleAction(action: Action, serverNow: number, clockNow: number)
 	end
 	local first = keys[1]
 	if e < first.t then
-		return first.pose, first.ease(e / first.t), e
+		local pose, weight = fromCurrent(action, first.pose, first.ease(e / first.t))
+		return pose, weight, e
 	end
 	for i = 1, #keys - 1 do
 		local a, b = keys[i], keys[i + 1]
@@ -382,6 +403,8 @@ local function sampleAction(action: Action, serverNow: number, clockNow: number)
 end
 
 -- ===== per frame =====
+
+local startAttack: (model: Model, attackName: string, combo: number?, serverStart: number) -> ()
 
 local function writeJoint(state: State, name: string, cf: CFrame)
 	local joint = state.joints[name]
@@ -404,7 +427,21 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	-- Action layer (or a frozen debug pose)
 	local actionPose: Compiled?, actionW, elapsed = nil, 0, 0
 	local debugPose = model:GetAttribute("DebugPose")
-	if type(debugPose) == "string" and debugPose ~= "" then
+	local debugAttack = model:GetAttribute("DebugAttack") -- "PlayerLight|combo|seconds": freeze an attack at a moment (filmstrips)
+	if type(debugAttack) == "string" and debugAttack ~= "" then
+		local name, combo, t = string.match(debugAttack, "^(%w+)|(%d+)|([%d%.]+)$")
+		local key = name and (name .. combo)
+		if name and (not state.action or (state.action :: any).debugKey ~= key) then
+			startAttack(model, name, tonumber(combo), 0)
+			if state.action then
+				(state.action :: any).debugKey = key
+			end
+		end
+		if state.action and t then
+			actionPose, actionW, elapsed = sampleAction(state.action, tonumber(t) :: number, clockNow)
+			actionPose = actionPose or state.action.keys and (state.action.keys :: any)[5].pose
+		end
+	elseif type(debugPose) == "string" and debugPose ~= "" then
 		local group, part = string.match(debugPose, "^(%w+)%.?(%w*)$")
 		local p = if group and part ~= "" then ((Poses.Attacks :: any)[group] or {})[part] else (Poses :: any)[group or ""]
 		if type(p) == "table" then
@@ -416,6 +453,8 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 			state.action = nil
 		end
 	end
+	state.currentPose = actionPose
+	state.currentW = if actionPose then actionW else 0
 
 	-- Trail during the swing
 	if hasSword then
@@ -626,7 +665,7 @@ end
 
 -- ===== combat events =====
 
-local function startAttack(model: Model, attackName: string, combo: number?, serverStart: number)
+function startAttack(model: Model, attackName: string, combo: number?, serverStart: number)
 	local state = getState(model)
 	local def = (Config.Attacks :: any)[attackName] :: Config.AttackDef?
 	if not state or not def then
@@ -644,6 +683,8 @@ local function startAttack(model: Model, attackName: string, combo: number?, ser
 	state.action = {
 		kind = "Attack",
 		start = serverStart,
+		from = state.currentPose,
+		fromW = state.currentW,
 		duration = w + r,
 		keys = keys,
 		trailFrom = w * (KEY_TIMES.coil + 1) / 2,
