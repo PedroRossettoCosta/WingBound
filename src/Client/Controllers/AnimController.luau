@@ -27,6 +27,11 @@ local Modules = Shared:WaitForChild("Modules")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Modules:WaitForChild("Net"))
 local Poses = require(Modules:WaitForChild("Poses"))
+local AnimClips = require(Modules:WaitForChild("AnimClips"))
+
+-- Real animation clips (AnimClips) drive the body; the procedural pose system below is the fallback
+-- and still provides timing for trail, glint, hit-stop and lunges.
+local USE_CLIPS = true
 local ArmIK = require(Modules:WaitForChild("ArmIK"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
 
@@ -320,13 +325,128 @@ local function getState(model: Model): State?
 	return state
 end
 
+-- ===== real animation clips =====
+
+type ClipPlay = { track: AnimationTrack, data: AnimClips.Clip, action: any }
+local _tracks: { [Model]: { [string]: AnimationTrack } } = {}
+local _playing: { [Model]: ClipPlay } = {}
+local _held: { [Model]: { [string]: { track: AnimationTrack, since: number } } } = {}
+
+local function getTrack(model: Model, key: string, slot: string?): AnimationTrack?
+	local cache = _tracks[model]
+	if not cache then
+		cache = {}
+		_tracks[model] = cache
+	end
+	local cacheKey = key .. (slot or "")
+	local existing = cache[cacheKey]
+	if existing then
+		return existing
+	end
+	local data = (AnimClips :: any)[key] :: AnimClips.Clip?
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local animator = humanoid and humanoid:FindFirstChildOfClass("Animator")
+	if not data or not animator then
+		return nil
+	end
+	local animation = Instance.new("Animation")
+	animation.AnimationId = data.id
+	local ok, track = pcall(function()
+		return animator:LoadAnimation(animation)
+	end)
+	if not ok or not track then
+		warn(`[AnimController] could not load clip {key}: {track}`)
+		return nil
+	end
+	track.Priority = data.priority or Enum.AnimationPriority.Action4
+	track.Looped = data.looped == true
+	cache[cacheKey] = track
+	return track
+end
+
+-- Start a one-shot clip for the model's current action (attack or reaction). Previous one fades out.
+local function playClip(model: Model, key: string, action: any)
+	if not USE_CLIPS then
+		return
+	end
+	local track = getTrack(model, key)
+	local data = (AnimClips :: any)[key] :: AnimClips.Clip?
+	if not track or not data then
+		return
+	end
+	local current = _playing[model]
+	if current and current.track ~= track then
+		current.track:Stop(0.1)
+	end
+	track:Play(0.06, 1, 0)
+	track.TimePosition = data.start
+	_playing[model] = { track = track, data = data, action = action }
+end
+
+-- Map the action's elapsed time onto the clip: start->strike over the windup, strike->finish over the recovery.
+local function updateClip(model: Model, action: any, elapsed: number)
+	local play = _playing[model]
+	if not play then
+		return
+	end
+	if play.action ~= action then
+		play.track:Stop(0.18)
+		_playing[model] = nil
+		return
+	end
+	local d = play.data
+	local pos
+	if action.kind == "Attack" then
+		local w, r = action.windup or 0.3, action.recovery or 0.3
+		if elapsed < w then
+			pos = d.start + (d.strike - d.start) * (elapsed / w)
+		else
+			pos = d.strike + (d.finish - d.strike) * math.min(1, (elapsed - w) / r)
+		end
+	else
+		pos = d.start + (d.finish - d.start) * math.clamp(elapsed / math.max(action.duration, 0.01), 0, 1)
+	end
+	play.track.TimePosition = pos
+end
+
+-- Held clips (block guard, posture-broken stagger, combat idle): on/off with weight.
+local function setHeld(model: Model, key: string, on: boolean, weight: number, time: number?, raiseFrom: number?)
+	local held = _held[model]
+	if not held then
+		held = {}
+		_held[model] = held
+	end
+	local entry = held[key]
+	if on then
+		if not entry then
+			local track = getTrack(model, key, "_held")
+			if not track then
+				return
+			end
+			local data = (AnimClips :: any)[key] :: AnimClips.Clip
+			track:Play(0.1, weight, if data.looped then 1 else 0)
+			entry = { track = track, since = os.clock() }
+			held[key] = entry
+		end
+		entry.track:AdjustWeight(math.max(weight, 0.001), 0.1)
+		if time then
+			-- raise into the held pose over 0.12 s, then freeze on it
+			local k = if raiseFrom then math.min(1, (os.clock() - entry.since) / 0.12) else 1
+			entry.track.TimePosition = if raiseFrom then raiseFrom + (time - raiseFrom) * k else time
+		end
+	elseif entry then
+		entry.track:Stop(0.15)
+		held[key] = nil
+	end
+end
+
 local function asModel(instance: Instance?): Model?
 	return if instance and instance:IsA("Model") then instance else nil
 end
 
-local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, hold: number, fadeOut: number)
+local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, hold: number, fadeOut: number, clipKey: string?)
 	local state = model and getState(model)
-	if not state then
+	if not state or not model then
 		return
 	end
 	state.action = {
@@ -345,6 +465,9 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 		frozenAt = nil,
 		frozenUntil = 0,
 	}
+	if clipKey then
+		playClip(model, clipKey, state.action)
+	end
 end
 
 local function hitStop(model: Model?)
@@ -468,6 +591,21 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		if state.trail then
 			state.trail.Enabled = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
 		end
+	end
+
+	if USE_CLIPS then
+		-- Real clips own the body: action clip timed by the server clock, held block / stagger, combat idle.
+		updateClip(model, state.action, elapsed)
+		local rootPart = model:FindFirstChild("HumanoidRootPart")
+		local v = if rootPart and rootPart:IsA("BasePart") then rootPart.AssemblyLinearVelocity else Vector3.zero
+		local moving = Vector3.new(v.X, 0, v.Z).Magnitude > 3
+		local blockData = AnimClips.Block
+		setHeld(model, "Block", state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
+		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
+		if hasSword then
+			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
+		end
+		return
 	end
 
 	local root = model:FindFirstChild("HumanoidRootPart")
@@ -704,6 +842,9 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 		frozenAt = nil,
 		frozenUntil = 0,
 	}
+	;(state.action :: any).windup = w
+	;(state.action :: any).recovery = r
+	playClip(model, AnimClips.forAttack(attackName, combo), state.action)
 
 	if model == _player.Character then
 		local finisher = attackName == "PlayerLight" and combo == Config.Combat.LIGHT_ATTACK_CHAIN
@@ -726,15 +867,15 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			startAttack(model, extra.attack, extra.combo, (extra.t :: number?) or Workspace:GetServerTimeNow())
 		end
 	elseif kind == Net.FX.Parry then
-		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2)
-		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2)
+		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2, "Parry")
+		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2, "Hit")
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
 		hitStop(asModel(b))
 		local model = asModel(a)
 		local state = model and getState(model)
 		if kind == Net.FX.Hit and state then
 			if not (state.isNpc and state.action and state.action.kind == "Attack") then
-				startTransient(model, Poses.Flinch, 0.04, if extra then 0.22 else 0.08, 0.18)
+				startTransient(model, Poses.Flinch, 0.04, if extra then 0.22 else 0.08, 0.18, "Hit")
 			end
 		end
 	elseif kind == Net.FX.PostureBreak then
@@ -748,7 +889,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		local root = model and model:FindFirstChild("HumanoidRootPart")
 		if model and root and root:IsA("BasePart") then
 			local backwards = root.AssemblyLinearVelocity:Dot(root.CFrame.LookVector) < -1
-			startTransient(model, if backwards then Poses.DashBack else Poses.DashForward, 0.05, 0.12, 0.15)
+			startTransient(model, if backwards then Poses.DashBack else Poses.DashForward, 0.05, 0.12, 0.15, "Dash")
 		end
 	end
 end
