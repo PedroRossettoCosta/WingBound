@@ -243,9 +243,10 @@ local function giveSword(model: Model)
 		p.Parent = sword
 		return p
 	end
-	local handle = part("Handle", Vector3.new(0.22, 0.9, 0.22), Color3.fromRGB(90, 60, 40), Enum.Material.Wood)
-	local guard = part("Guard", Vector3.new(0.18, 0.14, 0.9), Color3.fromRGB(150, 130, 70), Enum.Material.Metal)
-	local blade = part("Blade", Vector3.new(0.1, 3.2, 0.36), Color3.fromRGB(200, 205, 215), Enum.Material.Metal)
+	-- Katana-like proportions: long two-hand handle, small guard, long slim blade.
+	local handle = part("Handle", Vector3.new(0.2, 1.1, 0.2), Color3.fromRGB(40, 30, 30), Enum.Material.Fabric)
+	local guard = part("Guard", Vector3.new(0.12, 0.1, 0.55), Color3.fromRGB(150, 130, 70), Enum.Material.Metal)
+	local blade = part("Blade", Vector3.new(0.07, 4.2, 0.26), Color3.fromRGB(205, 210, 220), Enum.Material.Metal)
 
 	local function weld(p0: BasePart, p1: BasePart, offset: CFrame)
 		local w = Instance.new("Weld")
@@ -257,9 +258,9 @@ local function giveSword(model: Model)
 	local grip = hand:FindFirstChild("RightGripAttachment")
 	local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
 	-- Rotate the handle so its -Y (toward the blade) lines up with the hand's -Z.
-	weld(hand, handle, CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.15, 0))
-	weld(handle, guard, CFrame.new(0, -0.5, 0))
-	weld(handle, blade, CFrame.new(0, -0.5 - 0.07 - 1.6, 0))
+	weld(hand, handle, CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0))
+	weld(handle, guard, CFrame.new(0, -0.6, 0))
+	weld(handle, blade, CFrame.new(0, -0.6 - 0.05 - 2.1, 0))
 	sword.Parent = model
 	model:SetAttribute("HasSword", true)
 end

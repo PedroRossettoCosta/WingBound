@@ -37,6 +37,7 @@ local HITSTOP = 0.06
 local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
+local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
 local TRAIL_LIFETIME = 0.18
 local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
 local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
@@ -92,6 +93,7 @@ type State = {
 	trail: Trail?,
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
+	stanceLowerW: number, -- how much the combat stance owns the legs (1 standing, low while walking)
 }
 
 local AnimController = {}
@@ -312,6 +314,7 @@ local function getState(model: Model): State?
 		trail = nil,
 		currentPose = nil,
 		currentW = 0,
+		stanceLowerW = 1,
 	}
 	_states[model] = state
 	return state
@@ -471,6 +474,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	local velocity = if root and root:IsA("BasePart") then root.AssemblyLinearVelocity else Vector3.zero
 	local walking = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 3
 	local lowerScale = if walking then WALKING_LOWER_BODY_WEIGHT else 1
+	state.stanceLowerW += ((if walking then STANCE_WALKING_WEIGHT else 1) - state.stanceLowerW) * math.min(1, dt * 8)
 
 	local ready = compiled(Poses.Ready)
 	local block = compiled(Poses.Block)
@@ -489,6 +493,10 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		end
 		local scale = if Poses.LOWER_BODY[name] then lowerScale else 1
 		local cf = current
+		-- Combat stance under everything (sword holders only)
+		if hasSword and ready.body[name] then
+			cf = cf:Lerp(ready.body[name], if Poses.LOWER_BODY[name] then state.stanceLowerW else 1)
+		end
 		if block.body[name] and state.blockW > 0 then
 			cf = cf:Lerp(block.body[name], state.blockW * scale)
 		end
