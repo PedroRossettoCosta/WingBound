@@ -26,7 +26,8 @@ local AnimClips: { [string]: Clip } = {
 	Light5 = { id = "rbxassetid://96388577475392", start = 0.75, strike = 1.27, finish = 2.40 },
 	Heavy = { id = "rbxassetid://137251109210641", start = 0.03, strike = 0.90, finish = 2.20 },
 	Sweep = { id = "rbxassetid://100227644572918", start = 0.47, strike = 0.90, finish = 1.70 },
-	Idle = { id = "rbxassetid://81510158789649", start = 0, strike = 0, finish = 5.97, priority = A.Action, looped = true },
+	-- Upright relaxed idle (the first idle, rbxassetid://81510158789649, crouched far too low).
+	Idle = { id = "rbxassetid://76167857610056", start = 0, strike = 0, finish = 5.97, priority = A.Action, looped = true },
 	Block = { id = "rbxassetid://92712596256083", start = 0.73, strike = 1.23, finish = 2.23, priority = A.Action3, hold = 1.7 },
 	Parry = { id = "rbxassetid://91016659451236", start = 0.03, strike = 0.27, finish = 0.7 },
 	Hit = { id = "rbxassetid://111195016766794", start = 0.80, strike = 0.93, finish = 1.6 },

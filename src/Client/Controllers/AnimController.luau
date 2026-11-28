@@ -531,6 +531,7 @@ end
 -- ===== per frame =====
 
 local startAttack: (model: Model, attackName: string, combo: number?, serverStart: number) -> ()
+local applySwordArms: (state: State, actionPose: Compiled?, actionW: number, toTorso: CFrame) -> ()
 
 local function writeJoint(state: State, name: string, cf: CFrame)
 	local joint = state.joints[name]
@@ -604,6 +605,11 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
+			-- Hybrid: the clip moves the body; the sword arms are ours (real grip, blade in arcs, timed to the hit).
+			local torso = model:FindFirstChild("UpperTorso")
+			if torso and torso:IsA("BasePart") and rootPart and rootPart:IsA("BasePart") then
+				applySwordArms(state, actionPose, actionW, torso.CFrame.Rotation:Inverse() * rootPart.CFrame.Rotation)
+			end
 		end
 		return
 	end
@@ -656,10 +662,26 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	end
 
 	-- ----- sword arm (IK) -----
-	local rigR = state.rigR
-	if not hasSword or not rigR then
+	if not hasSword then
 		return
 	end
+	-- Poses give arm directions relative to the CHARACTER's facing; IK works in UpperTorso space.
+	-- Undo the hip + waist twist we just wrote, so the blade goes where the pose says however the torso turns.
+	local rootT = state.lastWritten.Root or CFrame.identity
+	local waistT = state.lastWritten.Waist or CFrame.identity
+	applySwordArms(state, actionPose, actionW, (rootT.Rotation * waistT.Rotation):Inverse())
+end
+
+-- Sword arm by IK (+ left hand on the handle), layered Ready -> Block -> Broken -> Action.
+-- toTorso converts character-space directions into UpperTorso space.
+function applySwordArms(state: State, actionPose: Compiled?, actionW: number, toTorso: CFrame)
+	local rigR = state.rigR
+	if not rigR then
+		return
+	end
+	local ready = compiled(Poses.Ready)
+	local block = compiled(Poses.Block)
+	local brokenPose = compiled(Poses.Broken)
 	local arm = ready.arm :: Arm
 	local grip = 0
 	if state.blockW > 0.001 then
@@ -677,11 +699,6 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		grip += (actionPose.grip - grip) * actionW
 	end
 
-	-- Poses give arm directions relative to the CHARACTER's facing; IK works in UpperTorso space.
-	-- Undo the hip + waist twist we just wrote, so the blade goes where the pose says however the torso turns.
-	local rootT = state.lastWritten.Root or CFrame.identity
-	local waistT = state.lastWritten.Waist or CFrame.identity
-	local toTorso = (rootT.Rotation * waistT.Rotation):Inverse()
 	local dirT = toTorso * arm.dir
 	local bladeT = toTorso * arm.blade
 	local poleT = toTorso * arm.pole
