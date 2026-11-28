@@ -1,0 +1,49 @@
+# WingBound design (code-facing summary)
+
+Source of truth for scope: GDD v0.2 MVP doc, https://claude.ai/artifact/9GkbokoVVhQxWPEYH1RoFM
+Full vision: `Wingbound_GDD_v0.1.pdf` in this folder. This file overrides GDD v0.1 where they differ.
+
+## MVP slice (15-20 min)
+1. Bridge obby tutorial (respawn on fall)
+2. Training yard: dummies + sparring partner teach parry/block
+3. Bonding Trial (placeholder name): a dragon chooses you, color roll is cosmetic, earn-only
+4. Fly to one border outpost, fight raiders
+5. Boss: raider captain
+
+Out of scope for now: family gacha, powers, day/night, corruption/venin, PvP, monetization, other zones.
+
+## Combat (decided 2026-11-27)
+One button (F on PC, big button on mobile): tap to parry, hold to block.
+1. Press opens the parry window (~380 ms vs NPCs).
+2. Hit inside the window: parry. No damage, attacker loses posture, is stunned, counter window.
+3. Still holding after the window: block. 30% damage, own posture drains.
+4. Tapped and released before the hit: full hit, plus 0.5 s parry cooldown.
+5. Nothing pressed: full hit.
+Forgiving = wide window + clear cues (windup >= 0.5 s, flash + sound), never protecting misses.
+Unparryable (red glow) attacks must be dodged (short dash). Numbers: `src/Shared/Config.luau`.
+
+## Dragon (MVP) (user's version, 2026-11-27; may still change)
+Option (a): ground combat; dragon = mount + one support move (fire breath, ~20 s cooldown).
+- **Models:** multiple dragon models, varying in size.
+- **Colors:** gray (reserved for high-class venin players), dark navy blue, brown, white with blue eyes, red, black, green.
+  Rarity comes from color; color gives the dragon certain characteristics.
+- **Mana:** riders draw their power from their dragon. Color + size set the dragon's base mana.
+  Players can train their dragon to raise it, up to a ceiling set by size + color.
+- **Rare baby dragon:** small chance a rare chameleon-like baby dragon spawns (internal reference: Andarna; needs an
+  original name before any public build). She grows over time and becomes very powerful. A player may bond her,
+  and then may try to bond a second dragon or leave with just her.
+- **Bonding Trial:** many dragons roam the woods. The player chooses which one to try for; some are harder than others.
+  The player completes tasks to win the bond. **Failing wipes the character.**
+- **Powers (decided 2026-11-28):** each dragon in the Bonding Trial carries one pre-defined ability, **hidden from the
+  player** until they bond it. Bonding that dragon links the player to that ability (saved with the bond) and reveals it.
+  After bonding, players must train themselves before they can channel it. Players pick a dragon by its looks
+  (color, size, difficulty), not its power, so the power is a surprise. (Replaces the GDD v0.1 separate "power roll" step.)
+- **Quest guidance:** compass at the top of the screen + minimap.
+- Saved: dragon (model, color, name), mana, tutorial progress.
+
+Not decided yet: the exact rarity order and odds per color, what each color's characteristics are, mana numbers,
+the bonding tasks, how the rare baby grows, and whether a wipe is too harsh for younger players (GDD v0.1 had
+failed bonders retry at the next event instead).
+
+## Milestones
+M1 Foundation -> M2 Combat core (gate: parry feels fair) -> M3 Dragon -> M4 Slice -> M5 Playtest (gate: success criteria).
