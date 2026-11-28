@@ -124,7 +124,10 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup, def.windup, 0.35)
 		end
 	elseif kind == Net.FX.Swing then
-		slash(a, extra)
+		-- Sword holders show a blade trail instead (AnimController); flat slash only for unarmed.
+		if a and not a:GetAttribute("HasSword") then
+			slash(a, extra)
+		end
 	elseif kind == Net.FX.Hit then
 		flash(a, COLORS.Hit, 0.2, 0.4)
 		local pos = between(a, b)

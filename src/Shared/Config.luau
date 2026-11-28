@@ -25,7 +25,7 @@ Config.Combat = table.freeze({
 
 	HIT_STUN = 0.25, -- short flinch on a clean hit
 	COMBO_RESET = 1.0, -- seconds without attacking before the light combo restarts
-	LIGHT_ATTACK_CHAIN = 3,
+	LIGHT_ATTACK_CHAIN = 5, -- 5-hit light combo; the 5th hit is the finisher
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
 	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 

@@ -38,6 +38,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-11-28
+- User: "animations are horrific" + wants 5-hit combo. Researched animation skills/guides (listed in ~/.claude/tool-library.md). Rebuilt poses: 5 keys per attack (antic, coil, contact, follow, settle) with per-segment easing, full body (Root twist/dip/lunge, hips, knees, head counter-turn), ~25% exaggeration, 60 ms hit-stop, blade trail during the swing (replaces flat neon slash). Light combo is now 5 hits (Light1-5; 5 = lunging thrust finisher). Awaiting user's verdict on the new look.
 - User playtested: timings feel good. Changed: blocking without parrying now does major posture damage (attack posture x3, `BLOCK_POSTURE_MULTIPLIER`).
 - Combat animations: tried Studio `generate_animation` (3 s clips with several strike peaks, hard to time) -> chose procedural poses timed off the server clock instead. Verified: arm is exactly in the strike pose when the server resolves the hit.
 - Built movement + combat foundation (user chose: hold-sprint + stamina, dash with i-frames, shift-lock camera, light combo + heavy). Controls table in `docs/design.md`.

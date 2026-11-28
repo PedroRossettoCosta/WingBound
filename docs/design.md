@@ -27,7 +27,7 @@ Unparryable (red glow) attacks must be dodged (short dash). Numbers: `src/Shared
 | Action | PC | Gamepad | Mobile |
 | --- | --- | --- | --- |
 | Defend (tap = parry, hold = block) | F | L2 | big "Block" button |
-| Light attack (3-hit combo, 3rd = finisher) | Left click | R2 | "Attack" |
+| Light attack (5-hit combo, 5th = finisher thrust) | Left click | R2 | "Attack" |
 | Heavy attack (costs stamina) | R | R1 | "Heavy" |
 | Sprint (stamina) | hold Left Shift | L3 | "Run" toggle |
 | Dash (i-frames, stamina, ~0.9 s cooldown) | Q | B | "Dash" |
