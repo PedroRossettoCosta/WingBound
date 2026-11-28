@@ -167,7 +167,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		-- Block
 		target.humanoid:TakeDamage(def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
-		damagePosture(target, COMBAT.BLOCK_POSTURE_DRAIN)
+		damagePosture(target, def.posture * COMBAT.BLOCK_POSTURE_MULTIPLIER)
 		return
 	end
 

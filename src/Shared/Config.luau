@@ -11,7 +11,9 @@ Config.Combat = table.freeze({
 	PING_ALLOWANCE_MAX = 0.1, -- extra seconds of forgiveness for high ping
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
-	BLOCK_POSTURE_DRAIN = 20, -- per blocked hit
+	-- Blocking (holding without parrying) costs a lot of posture: attack's posture damage x this.
+	-- NpcLight 10 -> 30, NpcHeavy 20 -> 60, so ~3 blocked lights or 2 blocked heavies break you.
+	BLOCK_POSTURE_MULTIPLIER = 3,
 
 	MAX_POSTURE = 100,
 	PARRY_POSTURE_DAMAGE = 25, -- dealt to the attacker

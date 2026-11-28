@@ -16,7 +16,8 @@ Out of scope for now: family gacha, powers, day/night, corruption/venin, PvP, mo
 One button (F on PC, big button on mobile): tap to parry, hold to block.
 1. Press opens the parry window (~380 ms vs NPCs).
 2. Hit inside the window: parry. No damage, attacker loses posture, is stunned, counter window.
-3. Still holding after the window: block. 30% damage, own posture drains.
+3. Still holding after the window: block. 30% damage, but MAJOR posture damage (attack's posture x3: ~3 blocked lights
+   or 2 blocked heavies break you). Decided 2026-11-28: blocking is a safety net, parrying is the real defense.
 4. Tapped and released before the hit: full hit, plus 0.5 s parry cooldown.
 5. Nothing pressed: full hit.
 Forgiving = wide window + clear cues (windup >= 0.5 s, flash + sound), never protecting misses.

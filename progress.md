@@ -38,6 +38,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-11-28
+- User playtested: timings feel good. Changed: blocking without parrying now does major posture damage (attack posture x3, `BLOCK_POSTURE_MULTIPLIER`).
 - Combat animations: tried Studio `generate_animation` (3 s clips with several strike peaks, hard to time) -> chose procedural poses timed off the server clock instead. Verified: arm is exactly in the strike pose when the server resolves the hit.
 - Built movement + combat foundation (user chose: hold-sprint + stamina, dash with i-frames, shift-lock camera, light combo + heavy). Controls table in `docs/design.md`.
 - Decided: each Bonding Trial dragon has one pre-defined ability, hidden until you bond it; bonding links the player to that ability and reveals it (no separate power roll). In `docs/design.md`.
