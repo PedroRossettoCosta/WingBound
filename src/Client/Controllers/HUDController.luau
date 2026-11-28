@@ -1,0 +1,174 @@
+--!strict
+-- Player HUD: health, posture and stamina bars, plus big feedback text ("PARRY!", "Blocked", ...).
+-- Reads the attributes CombatService mirrors on the character; never decides anything itself.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
+
+local BAR_WIDTH = 300
+local BAR_HEIGHT = 12
+local COLORS = {
+	Health = Color3.fromRGB(220, 60, 60),
+	Posture = Color3.fromRGB(240, 190, 50),
+	PostureBroken = Color3.fromRGB(255, 110, 30),
+	Stamina = Color3.fromRGB(70, 200, 110),
+	Back = Color3.fromRGB(25, 25, 30),
+}
+
+local HUDController = {}
+
+local _player = Players.LocalPlayer
+local _fills: { [string]: Frame } = {}
+local _feedback: TextLabel
+local _feedbackToken = 0
+
+local function makeBar(parent: Instance, name: string, order: number)
+	local back = Instance.new("Frame")
+	back.Name = name
+	back.LayoutOrder = order
+	back.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
+	back.BackgroundColor3 = COLORS.Back
+	back.BackgroundTransparency = 0.25
+	back.BorderSizePixel = 0
+	back.Parent = parent
+	Instance.new("UICorner").Parent = back
+
+	local fill = Instance.new("Frame")
+	fill.Name = "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = (COLORS :: any)[name]
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	Instance.new("UICorner").Parent = fill
+
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Size = UDim2.new(0, 70, 1, 0)
+	label.Position = UDim2.fromOffset(-76, 0)
+	label.Text = name
+	label.TextXAlignment = Enum.TextXAlignment.Right
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeTransparency = 0.5
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 12
+	label.Parent = back
+
+	_fills[name] = fill
+end
+
+local function buildGui()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "WB_HUD"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.Parent = _player:WaitForChild("PlayerGui")
+
+	local bars = Instance.new("Frame")
+	bars.Name = "Bars"
+	bars.AnchorPoint = Vector2.new(0.5, 1)
+	bars.Position = UDim2.new(0.5, 30, 1, -24)
+	bars.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT * 3 + 12)
+	bars.BackgroundTransparency = 1
+	bars.Parent = gui
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 6)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = bars
+
+	makeBar(bars, "Health", 1)
+	makeBar(bars, "Posture", 2)
+	makeBar(bars, "Stamina", 3)
+
+	_feedback = Instance.new("TextLabel")
+	_feedback.Name = "Feedback"
+	_feedback.AnchorPoint = Vector2.new(0.5, 0.5)
+	_feedback.Position = UDim2.fromScale(0.5, 0.32)
+	_feedback.Size = UDim2.fromOffset(400, 60)
+	_feedback.BackgroundTransparency = 1
+	_feedback.Font = Enum.Font.GothamBlack
+	_feedback.TextSize = 42
+	_feedback.TextStrokeTransparency = 0.3
+	_feedback.TextTransparency = 1
+	_feedback.TextStrokeColor3 = Color3.new(0, 0, 0)
+	_feedback.Text = ""
+	_feedback.Parent = gui
+end
+
+local function showFeedback(text: string, color: Color3)
+	_feedbackToken += 1
+	local token = _feedbackToken
+	_feedback.Text = text
+	_feedback.TextColor3 = color
+	_feedback.TextTransparency = 0
+	_feedback.TextStrokeTransparency = 0.3
+	_feedback.Size = UDim2.fromOffset(460, 70)
+	TweenService:Create(_feedback, TweenInfo.new(0.15), { Size = UDim2.fromOffset(400, 60) }):Play()
+	task.delay(0.45, function()
+		if token ~= _feedbackToken then
+			return
+		end
+		TweenService:Create(_feedback, TweenInfo.new(0.3), { TextTransparency = 1, TextStrokeTransparency = 1 }):Play()
+	end)
+end
+
+local function setFill(name: string, ratio: number)
+	local fill = _fills[name]
+	if fill then
+		fill.Size = UDim2.fromScale(math.clamp(ratio, 0, 1), 1)
+	end
+end
+
+local function update()
+	local character = _player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not character or not humanoid then
+		return
+	end
+	setFill("Health", humanoid.Health / math.max(humanoid.MaxHealth, 1))
+	local posture = (character:GetAttribute("Posture") :: number?) or 100
+	local maxPosture = (character:GetAttribute("MaxPosture") :: number?) or 100
+	setFill("Posture", posture / maxPosture)
+	_fills.Posture.BackgroundColor3 = if character:GetAttribute("Broken") then COLORS.PostureBroken else COLORS.Posture
+	local stamina = (character:GetAttribute("Stamina") :: number?) or 100
+	local maxStamina = (character:GetAttribute("MaxStamina") :: number?) or 100
+	setFill("Stamina", stamina / maxStamina)
+end
+
+local function onFx(kind: string, a: Instance?, b: Instance?, _extra: any)
+	local me = _player.Character
+	if not me then
+		return
+	end
+	if kind == Net.FX.Parry then
+		if a == me then
+			showFeedback("PARRY!", Color3.fromRGB(255, 230, 80))
+		elseif b == me then
+			showFeedback("Parried!", Color3.fromRGB(255, 120, 80))
+		end
+	elseif kind == Net.FX.Block and a == me then
+		showFeedback("Blocked", Color3.fromRGB(140, 190, 255))
+	elseif kind == Net.FX.PostureBreak then
+		if a == me then
+			showFeedback("Posture broken!", Color3.fromRGB(255, 110, 30))
+		else
+			showFeedback("Break! Hit them!", Color3.fromRGB(255, 200, 60))
+		end
+	elseif kind == Net.FX.Dodge and a == me then
+		showFeedback("Dodged", Color3.fromRGB(200, 200, 255))
+	end
+end
+
+function HUDController:Init()
+	buildGui()
+end
+
+function HUDController:Start()
+	Net.get("CombatFX").OnClientEvent:Connect(onFx)
+	RunService.RenderStepped:Connect(update)
+end
+
+return HUDController

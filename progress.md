@@ -4,9 +4,10 @@ Read this at the start of every chat about WingBound. Update it at the end of an
 Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Current state (updated 2026-11-27)
-- **Milestone:** M1 Foundation (see `docs/design.md` > Milestones)
-- **Done, in Review/Test:** Trello card "Project setup: Script Sync, folder structure, CLAUDE.md, design doc". Script Sync is live (Shared, Server, Client synced to `src/`), pushed to GitHub.
-- **Next:** pick the next M1/M2 card (DataStore saving, or start combat). Dragon modeling in Blender can run alongside.
+- **Milestone:** M2 Combat core (gate: parry feels fair). Systems built + auto-tested 2026-11-28; needs the user's hands-on playtest.
+- **Review/Test:** project setup; combat (parry/block, posture, light/heavy, NPCs); movement (sprint, stamina, dash, shift-lock camera).
+- **Known gaps:** no animations or sounds yet (placeholder neon slashes + highlight flashes); mobile buttons not yet tested in Device Simulator; Raider/Captain sit in a temporary `RaiderTestArea`.
+- **Next:** user playtests and tunes feel (numbers in Config) -> animations (Studio `generate_animation` or Blender) + sounds -> DataStore saving -> bridge tutorial. Dragon modeling in Blender can run alongside.
 - **Next up (To do):** combat one-button parry/block, posture system, test NPC with telegraphed attacks, mobile button, DataStore saving, bridge tutorial.
 - **Open decisions:** see `docs/design.md` > Open decisions.
 
@@ -24,11 +25,16 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - `ReplicatedStorage.Shared.Config`: all tunable numbers (combat, dragon colors).
 - `ServerScriptService.Server.Main`: loads every ModuleScript in `Server/Services` (Init, then Start).
 - `StarterPlayerScripts.Client.Main`: loads every ModuleScript in `Client/Controllers` (Init, then Start).
-- Workspace: only the default baseplate and spawn.
-- Verified: playtest prints "Server started" and "Client started" with no errors.
+- `Shared.Modules.Net`: remotes `Action` (client -> server button presses) and `CombatFX` (server -> clients effects).
+- `Server.Services.CombatService`: all fighter state (posture, stamina, defend/parry, attacks, stun, i-frames, sprint, WalkSpeed). Mirrors state as character attributes.
+- `Server.Services.NPCService`: models tagged `CombatNPC` fight; `Behavior` attribute = Dummy / Sparring / Raider / Captain; respawn on death.
+- `Client.Controllers`: InputController (keys + touch buttons, client-side dash), CameraController (shift-lock), HUDController (bars + PARRY! text), FXController (telegraph flashes, sparks, NPC bars).
+- Workspace: baseplate, spawn, `TrainingYard` (Training Dummy, Sparring Partner), `RaiderTestArea` (Raider, Raider Captain at z ~ -135).
+- Verified by automated playtest 2026-11-28: parry, block, missed tap = hit, no press = hit, light combo + finisher, heavy, posture break = 2x damage, sprint speed/stamina, dash dodges unparryable sweep, block can't stop the sweep. No console errors.
 
 ## Log
 ### 2026-11-28
+- Built movement + combat foundation (user chose: hold-sprint + stamina, dash with i-frames, shift-lock camera, light combo + heavy). Controls table in `docs/design.md`.
 - Decided: each Bonding Trial dragon has one pre-defined ability, hidden until you bond it; bonding links the player to that ability and reveals it (no separate power roll). In `docs/design.md`.
 - Script Sync running: `src/Shared`, `src/Server`, `src/Client` (empty subfolders kept with .gitkeep). Repo on GitHub, branch `main`.
 - Blender MCP connected (server `blender`, user scope, telemetry off). Blender 5.3. Setup + usage notes in `~/.claude/tool-library.md`.

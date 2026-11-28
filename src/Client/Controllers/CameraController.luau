@@ -1,0 +1,66 @@
+--!strict
+-- Shift-lock style combat camera: the character always faces where the camera looks,
+-- the mouse is locked to the center and the camera sits over the right shoulder.
+-- Left Ctrl frees the mouse (for menus) and locks it again.
+-- Roblox's own Shift Lock option is turned off in StarterPlayer (Shift is our sprint key).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+
+local RENDER_STEP_NAME = "WB_ShiftLock"
+local TOGGLE_KEY = Enum.KeyCode.LeftControl
+
+local CameraController = {}
+
+local _player = Players.LocalPlayer
+local _locked = true
+
+local function step()
+	local character = _player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
+		return
+	end
+
+	if not _locked then
+		humanoid.AutoRotate = true
+		humanoid.CameraOffset = Vector3.zero
+		return
+	end
+
+	if not UserInputService.TouchEnabled or UserInputService.MouseEnabled then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+	end
+	humanoid.AutoRotate = false
+	humanoid.CameraOffset = Config.Camera.SHIFT_LOCK_OFFSET
+
+	local look = Workspace.CurrentCamera.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude > 0.01 then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + flat.Unit)
+	end
+end
+
+function CameraController:Init() end
+
+function CameraController:Start()
+	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
+
+	UserInputService.InputBegan:Connect(function(input, gameProcessed)
+		if gameProcessed or input.KeyCode ~= TOGGLE_KEY then
+			return
+		end
+		_locked = not _locked
+		if not _locked then
+			UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		end
+	end)
+end
+
+return CameraController

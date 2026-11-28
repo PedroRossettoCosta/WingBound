@@ -22,6 +22,20 @@ One button (F on PC, big button on mobile): tap to parry, hold to block.
 Forgiving = wide window + clear cues (windup >= 0.5 s, flash + sound), never protecting misses.
 Unparryable (red glow) attacks must be dodged (short dash). Numbers: `src/Shared/Config.luau`.
 
+## Movement + controls (decided 2026-11-28)
+| Action | PC | Gamepad | Mobile |
+| --- | --- | --- | --- |
+| Defend (tap = parry, hold = block) | F | L2 | big "Block" button |
+| Light attack (3-hit combo, 3rd = finisher) | Left click | R2 | "Attack" |
+| Heavy attack (costs stamina) | R | R1 | "Heavy" |
+| Sprint (stamina) | hold Left Shift | L3 | "Run" toggle |
+| Dash (i-frames, stamina, ~0.9 s cooldown) | Q | B | "Dash" |
+| Free mouse / re-lock camera | Left Ctrl | - | - |
+- Camera: shift-lock style (character faces camera, over-the-shoulder). Roblox's own Shift Lock is off.
+- Stamina bar shared by sprint, dash and heavy attacks. Posture bar: blocking drains yours, parries drain theirs.
+- NPC attacks flash white before landing (parry it); red flash = unparryable (dodge it).
+- All numbers: `src/Shared/Config.luau`.
+
 ## Dragon (MVP) (user's version, 2026-11-27; may still change)
 Option (a): ground combat; dragon = mount + one support move (fire breath, ~20 s cooldown).
 - **Models:** multiple dragon models, varying in size.

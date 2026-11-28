@@ -1,0 +1,180 @@
+--!strict
+-- Simple NPC fighters. Any Model in Workspace tagged "CombatNPC" (with a Humanoid + HumanoidRootPart)
+-- becomes a fighter. Its "Behavior" attribute picks the attack pattern:
+--   Dummy    - never attacks (training)
+--   Sparring - slow light attacks and an occasional heavy; teaches parry
+--   Raider   - lights + heavies, chases further
+--   Captain  - adds the unparryable sweep (must be dodged)
+-- On death the NPC respawns from a copy kept in ServerStorage.
+
+local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerStorage = game:GetService("ServerStorage")
+
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local CombatService = require(script.Parent:WaitForChild("CombatService"))
+
+local NPC = Config.NPC
+local TAG = "CombatNPC"
+
+type Pattern = { { name: string, weight: number } }
+
+local PATTERNS: { [string]: Pattern } = {
+	Dummy = {},
+	Sparring = { { name = "NpcLight", weight = 7 }, { name = "NpcHeavy", weight = 3 } },
+	Raider = { { name = "NpcLight", weight = 6 }, { name = "NpcHeavy", weight = 4 } },
+	Captain = { { name = "NpcLight", weight = 5 }, { name = "NpcHeavy", weight = 3 }, { name = "NpcSweep", weight = 2 } },
+}
+
+local NPCService = {}
+
+local _templates: Folder
+local _random = Random.new()
+
+local function pickAttack(pattern: Pattern): string?
+	local total = 0
+	for _, entry in pattern do
+		total += entry.weight
+	end
+	if total == 0 then
+		return nil
+	end
+	local roll = _random:NextNumber() * total
+	for _, entry in pattern do
+		roll -= entry.weight
+		if roll <= 0 then
+			return entry.name
+		end
+	end
+	return pattern[#pattern].name
+end
+
+local function nearestTarget(from: Vector3, range: number): BasePart?
+	local best: BasePart? = nil
+	local bestDist = range
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+			local dist = (root.Position - from).Magnitude
+			if dist < bestDist then
+				best = root
+				bestDist = dist
+			end
+		end
+	end
+	return best
+end
+
+local function faceTowards(root: BasePart, position: Vector3)
+	local flat = Vector3.new(position.X, root.Position.Y, position.Z)
+	if (flat - root.Position).Magnitude > 0.1 then
+		root.CFrame = CFrame.lookAt(root.Position, flat)
+	end
+end
+
+local function runBrain(model: Model)
+	local entity = CombatService.register(model, nil)
+	if not entity then
+		return
+	end
+	local root = entity.root
+	local humanoid = entity.humanoid
+	pcall(function()
+		root:SetNetworkOwner(nil)
+	end)
+
+	local home = root.Position
+	local behavior = (model:GetAttribute("Behavior") :: string?) or "Dummy"
+	local pattern = PATTERNS[behavior] or PATTERNS.Dummy
+	local aggroRange = (NPC.AGGRO_RANGE :: any)[behavior] or 0
+	local lastAttack = os.clock()
+	local engaged: BasePart? = nil
+
+	while model.Parent and humanoid.Health > 0 do
+		task.wait(NPC.THINK_INTERVAL)
+		if #pattern == 0 then
+			continue -- dummy: just stand
+		end
+		-- Engage players who come close; keep chasing until they leave the leash range around home.
+		local engagedHumanoid = engaged and engaged.Parent and engaged.Parent:FindFirstChildOfClass("Humanoid")
+		if
+			engaged
+			and (not engagedHumanoid or engagedHumanoid.Health <= 0 or (engaged.Position - home).Magnitude > NPC.LEASH_RANGE)
+		then
+			engaged = nil
+		end
+		if not engaged then
+			engaged = nearestTarget(root.Position, aggroRange)
+		end
+		local target = engaged
+		if not target then
+			if (root.Position - home).Magnitude > 3 then
+				humanoid:MoveTo(home)
+			end
+			continue
+		end
+		if CombatService.isBusy(entity) then
+			humanoid:MoveTo(root.Position) -- stand still while attacking or stunned
+			continue
+		end
+		local dist = (target.Position - root.Position).Magnitude
+		if dist > NPC.ATTACK_RANGE then
+			humanoid:MoveTo(target.Position)
+			continue
+		end
+		humanoid:MoveTo(root.Position)
+		faceTowards(root, target.Position)
+		if os.clock() - lastAttack >= NPC.MIN_ATTACK_GAP then
+			local attackName = pickAttack(pattern)
+			if attackName and CombatService.startAttack(entity, attackName) then
+				lastAttack = os.clock()
+			end
+		end
+	end
+end
+
+local function onTagged(instance: Instance)
+	if not instance:IsA("Model") or not instance:IsDescendantOf(workspace) then
+		return
+	end
+	local model = instance
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	if not humanoid then
+		warn(`[NPCService] {model:GetFullName()} is tagged {TAG} but has no Humanoid`)
+		return
+	end
+
+	-- Keep a clean copy for respawning.
+	local template = model:Clone()
+	local parent = model.Parent
+	template.Parent = _templates
+
+	humanoid.Died:Connect(function()
+		task.wait(NPC.RESPAWN_TIME)
+		model:Destroy()
+		local fresh = template:Clone()
+		fresh.Parent = parent
+		-- The clone keeps the tag, so onTagged runs again for it; drop this template copy.
+		template:Destroy()
+	end)
+
+	task.spawn(runBrain, model)
+end
+
+function NPCService:Init()
+	_templates = Instance.new("Folder")
+	_templates.Name = "NPCTemplates"
+	_templates.Parent = ServerStorage
+end
+
+function NPCService:Start()
+	CollectionService:GetInstanceAddedSignal(TAG):Connect(onTagged)
+	for _, instance in CollectionService:GetTagged(TAG) do
+		task.spawn(onTagged, instance)
+	end
+end
+
+return NPCService

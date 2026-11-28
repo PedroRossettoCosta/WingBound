@@ -1,0 +1,59 @@
+--!strict
+-- Remote events shared by server and client. The server creates them; clients wait for them.
+-- Clients only ever send button actions (Net.Actions). The server decides every outcome.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local FOLDER_NAME = "Net"
+
+local Net = {}
+
+-- Everything the client is allowed to ask for.
+Net.Actions = table.freeze({
+	DefendDown = "DefendDown",
+	DefendUp = "DefendUp",
+	Light = "Light",
+	Heavy = "Heavy",
+	SprintOn = "SprintOn",
+	SprintOff = "SprintOff",
+	Dash = "Dash",
+})
+
+-- Feedback the server broadcasts so clients can show effects.
+Net.FX = table.freeze({
+	Windup = "Windup", -- an attack started (attacker, attackName)
+	Swing = "Swing", -- an attack's hit moment (attacker)
+	Hit = "Hit", -- clean hit (target, attacker)
+	Block = "Block", -- blocked hit (target, attacker)
+	Parry = "Parry", -- parried (defender, attacker)
+	PostureBreak = "PostureBreak", -- posture broken (target)
+	Dodge = "Dodge", -- hit avoided with dash i-frames (target)
+})
+
+local REMOTES = { "Action", "CombatFX" }
+
+local function getFolder(): Folder
+	if RunService:IsServer() then
+		local folder = ReplicatedStorage:FindFirstChild(FOLDER_NAME)
+		if not folder then
+			folder = Instance.new("Folder")
+			folder.Name = FOLDER_NAME
+			for _, name in REMOTES do
+				local remote = Instance.new("RemoteEvent")
+				remote.Name = name
+				remote.Parent = folder
+			end
+			folder.Parent = ReplicatedStorage
+		end
+		return folder :: Folder
+	end
+	return ReplicatedStorage:WaitForChild(FOLDER_NAME) :: Folder
+end
+
+function Net.get(name: string): RemoteEvent
+	assert(table.find(REMOTES, name), `Unknown remote {name}`)
+	return getFolder():WaitForChild(name) :: RemoteEvent
+end
+
+return table.freeze(Net)

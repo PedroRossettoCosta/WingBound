@@ -1,0 +1,520 @@
+--!strict
+-- Server-authoritative combat + movement state for every fighter (players and NPCs).
+-- Clients only send button actions (Net.Actions). Everything else is decided here.
+--
+-- One-button defense (see docs/design.md > Combat):
+--   press  -> parry window opens (PARRY_WINDOW + ping allowance)
+--   hit inside window      -> parry (no damage, attacker loses posture + is stunned)
+--   still holding after it -> block (30% damage, own posture drains)
+--   released before hit    -> full hit, and the next press has no parry window for PARRY_COOLDOWN
+--
+-- State the client needs is mirrored as attributes on the character model:
+--   Posture, MaxPosture, Stamina, MaxStamina, Defending, Stunned, Broken
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
+
+local COMBAT = Config.Combat
+local MOVE = Config.Movement
+local STAMINA = Config.Stamina
+local ATTACKS = Config.Attacks
+
+local MAX_ACTIONS_PER_SECOND = 25
+local HITBOX_HEIGHT = 6
+
+export type Phase = "Idle" | "Windup" | "Recovery"
+
+export type Entity = {
+	model: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	player: Player?,
+	isNpc: boolean,
+
+	posture: number,
+	lastPostureDamage: number,
+	stamina: number,
+	lastStaminaUse: number,
+	exhausted: boolean,
+
+	defending: boolean,
+	defendPressAt: number?, -- nil = this press has no parry window
+	parried: boolean, -- this press already landed a parry
+	parryCooldownUntil: number,
+
+	sprintHeld: boolean,
+	sprinting: boolean,
+
+	phase: Phase,
+	attackToken: number,
+	comboIndex: number,
+	lastAttackAt: number,
+
+	stunnedUntil: number,
+	brokenUntil: number,
+	iframesUntil: number,
+	dashReadyAt: number,
+
+	actionCount: number,
+	actionWindowStart: number,
+	connections: { RBXScriptConnection },
+}
+
+local CombatService = {}
+
+local _entities: { [Model]: Entity } = {}
+local _fxRemote: RemoteEvent
+local _actionRemote: RemoteEvent
+local _overlapParams = OverlapParams.new()
+_overlapParams.FilterType = Enum.RaycastFilterType.Exclude
+
+-- ===== helpers =====
+
+local function now(): number
+	return os.clock()
+end
+
+local function fx(kind: string, a: Instance?, b: Instance?, extra: any?)
+	_fxRemote:FireAllClients(kind, a, b, extra)
+end
+
+local function isAlive(e: Entity): boolean
+	return e.model.Parent ~= nil and e.humanoid.Health > 0
+end
+
+local function isStunned(e: Entity): boolean
+	return now() < e.stunnedUntil
+end
+
+local function isBroken(e: Entity): boolean
+	return now() < e.brokenUntil
+end
+
+local function pingAllowance(e: Entity): number
+	local player = e.player
+	if not player then
+		return 0
+	end
+	local ok, ping = pcall(function()
+		return player:GetNetworkPing()
+	end)
+	return if ok then math.clamp(ping, 0, COMBAT.PING_ALLOWANCE_MAX) else 0
+end
+
+local function spendStamina(e: Entity, amount: number)
+	e.stamina = math.max(0, e.stamina - amount)
+	e.lastStaminaUse = now()
+end
+
+local function cancelAttack(e: Entity)
+	e.attackToken += 1
+	e.phase = "Idle"
+end
+
+local function stun(e: Entity, duration: number)
+	e.stunnedUntil = math.max(e.stunnedUntil, now() + duration)
+	e.defending = false
+	e.defendPressAt = nil
+	cancelAttack(e)
+end
+
+local function damagePosture(e: Entity, amount: number)
+	if amount <= 0 or isBroken(e) then
+		return
+	end
+	e.posture = math.max(0, e.posture - amount)
+	e.lastPostureDamage = now()
+	if e.posture <= 0 then
+		e.brokenUntil = now() + COMBAT.POSTURE_BREAK_WINDOW
+		stun(e, COMBAT.POSTURE_BREAK_WINDOW)
+		fx(Net.FX.PostureBreak, e.model, nil, COMBAT.POSTURE_BREAK_WINDOW)
+		task.delay(COMBAT.POSTURE_BREAK_WINDOW, function()
+			if _entities[e.model] == e then
+				e.posture = COMBAT.MAX_POSTURE
+			end
+		end)
+	end
+end
+
+-- ===== hit resolution =====
+
+local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
+	local t = now()
+
+	if t < target.iframesUntil then
+		fx(Net.FX.Dodge, target.model, attacker.model)
+		return
+	end
+
+	if target.defending and not def.unparryable then
+		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
+		local pressAt = target.defendPressAt
+		if pressAt and not target.parried and t - pressAt <= window then
+			-- Parry
+			target.parried = true
+			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
+			if not isBroken(attacker) then
+				stun(attacker, COMBAT.PARRY_STUN)
+			end
+			fx(Net.FX.Parry, target.model, attacker.model)
+			return
+		end
+		-- Block
+		target.humanoid:TakeDamage(def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
+		fx(Net.FX.Block, target.model, attacker.model)
+		damagePosture(target, COMBAT.BLOCK_POSTURE_DRAIN)
+		return
+	end
+
+	-- Clean hit
+	local damage = def.damage
+	if isBroken(target) then
+		damage *= COMBAT.POSTURE_BREAK_DAMAGE_MULTIPLIER
+	end
+	target.humanoid:TakeDamage(damage)
+	fx(Net.FX.Hit, target.model, attacker.model, finisher)
+
+	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
+	damagePosture(target, posture)
+
+	-- NPCs have armor during their own windup: only parries and posture breaks interrupt them.
+	local armored = target.isNpc and target.phase == "Windup"
+	if not armored and not isBroken(target) then
+		stun(target, COMBAT.HIT_STUN)
+	end
+
+	if finisher and target.isNpc then
+		local push = (target.root.Position - attacker.root.Position) * Vector3.new(1, 0, 1)
+		if push.Magnitude > 0.01 then
+			target.root.AssemblyLinearVelocity += push.Unit * COMBAT.FINISHER_KNOCKBACK
+		end
+	end
+end
+
+local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
+	local cf = attacker.root.CFrame * CFrame.new(0, 0, -def.range / 2)
+	local size = Vector3.new(def.width, HITBOX_HEIGHT, def.range)
+	_overlapParams.FilterDescendantsInstances = { attacker.model }
+
+	local found: { [Model]: boolean } = {}
+	local targets: { Entity } = {}
+	for _, part in workspace:GetPartBoundsInBox(cf, size, _overlapParams) do
+		local model = part:FindFirstAncestorOfClass("Model")
+		while model and not _entities[model] do
+			model = model:FindFirstAncestorOfClass("Model")
+		end
+		if model and not found[model] then
+			found[model] = true
+			local target = _entities[model]
+			if isAlive(target) then
+				table.insert(targets, target)
+			end
+		end
+	end
+	return targets
+end
+
+-- ===== public API =====
+
+function CombatService.getEntity(model: Model): Entity?
+	return _entities[model]
+end
+
+function CombatService.isBusy(e: Entity): boolean
+	return e.phase ~= "Idle" or isStunned(e) or e.defending
+end
+
+-- Starts an attack by name (a key of Config.Attacks). Returns false if not allowed right now.
+function CombatService.startAttack(e: Entity, attackName: string): boolean
+	local def: Config.AttackDef? = (ATTACKS :: any)[attackName]
+	if not def or not isAlive(e) or CombatService.isBusy(e) then
+		return false
+	end
+	local cost = def.stamina or 0
+	if cost > 0 then
+		if e.stamina < cost then
+			return false
+		end
+		spendStamina(e, cost)
+	end
+
+	local t = now()
+	local finisher = false
+	if attackName == "PlayerLight" then
+		if t - e.lastAttackAt > COMBAT.COMBO_RESET then
+			e.comboIndex = 0
+		end
+		e.comboIndex = (e.comboIndex % COMBAT.LIGHT_ATTACK_CHAIN) + 1
+		finisher = e.comboIndex == COMBAT.LIGHT_ATTACK_CHAIN
+	else
+		e.comboIndex = 0
+	end
+	e.lastAttackAt = t
+
+	e.attackToken += 1
+	local token = e.attackToken
+	e.phase = "Windup"
+	e.sprinting = false
+	fx(Net.FX.Windup, e.model, nil, attackName)
+
+	task.delay(def.windup, function()
+		if e.attackToken ~= token or not isAlive(e) then
+			return
+		end
+		fx(Net.FX.Swing, e.model, nil, attackName)
+		for _, target in findTargets(e, def) do
+			applyHit(e, target, def, finisher)
+		end
+		if e.attackToken ~= token then
+			return -- got parried during resolution
+		end
+		e.phase = "Recovery"
+		task.delay(def.recovery, function()
+			if e.attackToken == token then
+				e.phase = "Idle"
+			end
+		end)
+	end)
+	return true
+end
+
+function CombatService.register(model: Model, player: Player?): Entity?
+	if _entities[model] then
+		return _entities[model]
+	end
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		warn(`[CombatService] {model:GetFullName()} has no Humanoid/HumanoidRootPart`)
+		return nil
+	end
+
+	local e: Entity = {
+		model = model,
+		humanoid = humanoid,
+		root = root,
+		player = player,
+		isNpc = player == nil,
+		posture = COMBAT.MAX_POSTURE,
+		lastPostureDamage = 0,
+		stamina = STAMINA.MAX,
+		lastStaminaUse = 0,
+		exhausted = false,
+		defending = false,
+		defendPressAt = nil,
+		parried = false,
+		parryCooldownUntil = 0,
+		sprintHeld = false,
+		sprinting = false,
+		phase = "Idle",
+		attackToken = 0,
+		comboIndex = 0,
+		lastAttackAt = 0,
+		stunnedUntil = 0,
+		brokenUntil = 0,
+		iframesUntil = 0,
+		dashReadyAt = 0,
+		actionCount = 0,
+		actionWindowStart = 0,
+		connections = {},
+	}
+	_entities[model] = e
+
+	model:SetAttribute("MaxPosture", COMBAT.MAX_POSTURE)
+	model:SetAttribute("MaxStamina", STAMINA.MAX)
+
+	table.insert(e.connections, humanoid.Died:Connect(function()
+		CombatService.unregister(model)
+	end))
+	table.insert(e.connections, model.AncestryChanged:Connect(function(_, parent)
+		if parent == nil then
+			CombatService.unregister(model)
+		end
+	end))
+	return e
+end
+
+function CombatService.unregister(model: Model)
+	local e = _entities[model]
+	if not e then
+		return
+	end
+	_entities[model] = nil
+	e.attackToken += 1
+	for _, c in e.connections do
+		c:Disconnect()
+	end
+end
+
+-- ===== player input =====
+
+local function rateLimited(e: Entity): boolean
+	local t = now()
+	if t - e.actionWindowStart >= 1 then
+		e.actionWindowStart = t
+		e.actionCount = 0
+	end
+	e.actionCount += 1
+	return e.actionCount > MAX_ACTIONS_PER_SECOND
+end
+
+local function onAction(player: Player, action: unknown)
+	if typeof(action) ~= "string" or (Net.Actions :: any)[action] == nil then
+		return
+	end
+	local character = player.Character
+	local e = character and _entities[character]
+	if not e or not isAlive(e) or rateLimited(e) then
+		return
+	end
+	local t = now()
+
+	if action == Net.Actions.DefendDown then
+		if isStunned(e) or e.phase == "Windup" or e.defending then
+			return
+		end
+		if e.phase == "Recovery" then
+			cancelAttack(e)
+		end
+		e.defending = true
+		e.parried = false
+		e.sprinting = false
+		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
+	elseif action == Net.Actions.DefendUp then
+		if not e.defending then
+			return
+		end
+		e.defending = false
+		if not e.parried then
+			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
+		end
+		e.defendPressAt = nil
+	elseif action == Net.Actions.Light then
+		CombatService.startAttack(e, "PlayerLight")
+	elseif action == Net.Actions.Heavy then
+		CombatService.startAttack(e, "PlayerHeavy")
+	elseif action == Net.Actions.SprintOn then
+		e.sprintHeld = true
+	elseif action == Net.Actions.SprintOff then
+		e.sprintHeld = false
+	elseif action == Net.Actions.Dash then
+		if t < e.dashReadyAt or isStunned(e) or e.phase == "Windup" or e.stamina < STAMINA.DASH_COST then
+			return
+		end
+		if e.phase == "Recovery" then
+			cancelAttack(e)
+		end
+		spendStamina(e, STAMINA.DASH_COST)
+		e.dashReadyAt = t + MOVE.DASH_COOLDOWN
+		-- The client already started moving before this arrived, so extend i-frames by its ping.
+		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
+	end
+end
+
+-- ===== per-frame update =====
+
+local function setAttr(model: Model, name: string, value: any)
+	if model:GetAttribute(name) ~= value then
+		model:SetAttribute(name, value)
+	end
+end
+
+local function update(dt: number)
+	local t = now()
+	for model, e in _entities do
+		if not isAlive(e) then
+			continue
+		end
+
+		-- Sprint
+		-- Use real horizontal speed (MoveDirection isn't reliable on the server for players).
+		local velocity = e.root.AssemblyLinearVelocity
+		local moving = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 2
+		if e.exhausted and e.stamina >= STAMINA.MIN_TO_SPRINT then
+			e.exhausted = false
+		end
+		e.sprinting = e.sprintHeld
+			and moving
+			and not e.exhausted
+			and not e.defending
+			and e.phase == "Idle"
+			and not isStunned(e)
+		if e.sprinting then
+			spendStamina(e, STAMINA.SPRINT_DRAIN * dt)
+			if e.stamina <= 0 then
+				e.exhausted = true
+				e.sprinting = false
+			end
+		elseif t - e.lastStaminaUse >= STAMINA.REGEN_DELAY then
+			e.stamina = math.min(STAMINA.MAX, e.stamina + STAMINA.REGEN * dt)
+		end
+
+		-- Posture regen
+		if not isBroken(e) and t - e.lastPostureDamage >= COMBAT.POSTURE_REGEN_DELAY then
+			e.posture = math.min(COMBAT.MAX_POSTURE, e.posture + COMBAT.POSTURE_REGEN * dt)
+		end
+
+		-- Speed (server owns WalkSpeed)
+		local speed = MOVE.WALK_SPEED
+		if isStunned(e) then
+			speed = MOVE.BLOCK_SPEED * 0.5
+		elseif e.defending then
+			speed = MOVE.BLOCK_SPEED
+		elseif e.phase ~= "Idle" then
+			speed = MOVE.ATTACK_SPEED
+		elseif e.sprinting then
+			speed = MOVE.SPRINT_SPEED
+		end
+		if not e.isNpc and e.humanoid.WalkSpeed ~= speed then
+			e.humanoid.WalkSpeed = speed
+		end
+
+		-- Mirror state for clients
+		setAttr(model, "Posture", math.floor(e.posture + 0.5))
+		setAttr(model, "Stamina", math.floor(e.stamina + 0.5))
+		setAttr(model, "Defending", e.defending)
+		setAttr(model, "Stunned", isStunned(e))
+		setAttr(model, "Broken", isBroken(e))
+		setAttr(model, "Sprinting", e.sprinting)
+	end
+end
+
+-- ===== lifecycle =====
+
+local function onCharacter(player: Player, character: Model)
+	character:WaitForChild("HumanoidRootPart", 10)
+	character:WaitForChild("Humanoid", 10)
+	if character.Parent then
+		CombatService.register(character, player)
+	end
+end
+
+local function onPlayer(player: Player)
+	player.CharacterAdded:Connect(function(character)
+		onCharacter(player, character)
+	end)
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+end
+
+function CombatService:Init()
+	_fxRemote = Net.get("CombatFX")
+	_actionRemote = Net.get("Action")
+end
+
+function CombatService:Start()
+	_actionRemote.OnServerEvent:Connect(onAction)
+	Players.PlayerAdded:Connect(onPlayer)
+	for _, player in Players:GetPlayers() do
+		onPlayer(player)
+	end
+	RunService.Heartbeat:Connect(update)
+end
+
+return CombatService

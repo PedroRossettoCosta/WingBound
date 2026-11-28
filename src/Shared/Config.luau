@@ -1,13 +1,13 @@
 --!strict
 -- All tunable game numbers live here. Change values here, never hard-code them in systems.
--- Source: GDD v0.2 MVP scope, "Combat MVP" section.
+-- Source: GDD v0.2 MVP scope ("Combat MVP") + movement decisions of 2026-11-28.
 
 local Config = {}
 
 Config.Combat = table.freeze({
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.38, -- seconds, vs NPCs (test 0.35-0.40)
-	PARRY_COOLDOWN = 0.5, -- seconds after a missed tap
+	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
 	PING_ALLOWANCE_MAX = 0.1, -- extra seconds of forgiveness for high ping
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
@@ -15,13 +15,79 @@ Config.Combat = table.freeze({
 
 	MAX_POSTURE = 100,
 	PARRY_POSTURE_DAMAGE = 25, -- dealt to the attacker
-	PARRY_STUN = 0.6, -- seconds
-	POSTURE_BREAK_WINDOW = 1.5, -- seconds of critical window
+	PARRY_STUN = 0.6, -- seconds the attacker is stunned after being parried
+	POSTURE_BREAK_WINDOW = 1.5, -- seconds of critical window (stunned, takes extra damage)
 	POSTURE_BREAK_DAMAGE_MULTIPLIER = 2,
+	POSTURE_REGEN = 12, -- per second
+	POSTURE_REGEN_DELAY = 1.5, -- seconds after last posture damage
+
+	HIT_STUN = 0.25, -- short flinch on a clean hit
+	COMBO_RESET = 1.0, -- seconds without attacking before the light combo restarts
+	LIGHT_ATTACK_CHAIN = 3,
+	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
+	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
 	MIN_WINDUP = 0.5, -- every NPC attack telegraphs at least this long
-	LIGHT_ATTACK_DAMAGE = 10,
-	LIGHT_ATTACK_CHAIN = 3,
+})
+
+-- windup = time from start to the hit landing; recovery = lock after the hit.
+-- range/width = hitbox in front of the attacker (studs).
+export type AttackDef = {
+	windup: number,
+	recovery: number,
+	damage: number,
+	posture: number,
+	range: number,
+	width: number,
+	stamina: number?,
+	unparryable: boolean?,
+}
+
+local function attack(def: AttackDef): AttackDef
+	return table.freeze(def)
+end
+
+Config.Attacks = table.freeze({
+	PlayerLight = attack({ windup = 0.22, recovery = 0.28, damage = 10, posture = 8, range = 6, width = 5 }),
+	PlayerHeavy = attack({ windup = 0.55, recovery = 0.5, damage = 18, posture = 22, range = 7, width = 6, stamina = 15 }),
+	NpcLight = attack({ windup = 0.55, recovery = 0.6, damage = 8, posture = 10, range = 6.5, width = 5 }),
+	NpcHeavy = attack({ windup = 0.85, recovery = 0.8, damage = 15, posture = 20, range = 7.5, width = 6 }),
+	NpcSweep = attack({ windup = 0.9, recovery = 1.0, damage = 20, posture = 0, range = 9, width = 10, unparryable = true }),
+})
+
+Config.Movement = table.freeze({
+	WALK_SPEED = 16,
+	SPRINT_SPEED = 26,
+	BLOCK_SPEED = 9,
+	ATTACK_SPEED = 10, -- while winding up / recovering
+
+	DASH_SPEED = 70, -- studs/s
+	DASH_DURATION = 0.2,
+	DASH_IFRAMES = 0.28, -- invulnerable time (server), a bit longer than the dash
+	DASH_COOLDOWN = 0.9,
+})
+
+Config.Stamina = table.freeze({
+	MAX = 100,
+	REGEN = 30, -- per second
+	REGEN_DELAY = 0.8, -- seconds after spending stamina
+	SPRINT_DRAIN = 14, -- per second
+	DASH_COST = 25,
+	MIN_TO_SPRINT = 10,
+})
+
+Config.Camera = table.freeze({
+	SHIFT_LOCK_OFFSET = Vector3.new(1.75, 0.5, 0),
+})
+
+Config.NPC = table.freeze({
+	-- How close a player must be before each NPC type engages. Training NPCs only fight up close.
+	AGGRO_RANGE = table.freeze({ Dummy = 0, Sparring = 14, Raider = 35, Captain = 35 }),
+	LEASH_RANGE = 50, -- NPC gives up and walks home if dragged this far from its spot
+	ATTACK_RANGE = 6,
+	THINK_INTERVAL = 0.1,
+	RESPAWN_TIME = 5,
+	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
 })
 
 Config.Dragon = table.freeze({
