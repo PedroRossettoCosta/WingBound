@@ -5,8 +5,8 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Current state (updated 2026-11-27)
 - **Milestone:** M1 Foundation (see `docs/design.md` > Milestones)
-- **In progress:** Trello card "Project setup: Script Sync, folder structure, CLAUDE.md, design doc" (In development)
-- **Waiting on user:** Script Sync. In Studio, right-click Shared, Server and Client, then Script Sync > Sync with Directory > `src/`. After that: check files in `src/`, first git commit, move the card to Review/Test.
+- **Done, in Review/Test:** Trello card "Project setup: Script Sync, folder structure, CLAUDE.md, design doc". Script Sync is live (Shared, Server, Client synced to `src/`), pushed to GitHub.
+- **Next:** pick the next M1/M2 card (DataStore saving, or start combat). Dragon modeling in Blender can run alongside.
 - **Next up (To do):** combat one-button parry/block, posture system, test NPC with telegraphed attacks, mobile button, DataStore saving, bridge tutorial.
 - **Open decisions:** see `docs/design.md` > Open decisions.
 
@@ -14,7 +14,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 | What | Where |
 | --- | --- |
 | Place file | `C:\Users\USER\Documents\Roblox Games\WingBound.rbxl` (local, not published) |
-| Code repo | `C:\Users\USER\Documents\GitHub\WingBound` (Script Sync into `src/`) |
+| Code repo | `C:\Users\USER\Documents\GitHub\WingBound` (Script Sync into `src/`), GitHub: https://github.com/PedroRossettoCosta/WingBound (branch `main`) |
 | MVP doc (living, user edits it) | https://claude.ai/artifact/9GkbokoVVhQxWPEYH1RoFM |
 | Code-facing design summary | `docs/design.md` |
 | Full vision | `docs/Wingbound_GDD_v0.1.pdf` |
@@ -30,6 +30,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 ## Log
 ### 2026-11-28
 - Decided: each Bonding Trial dragon has one pre-defined ability, hidden until you bond it; bonding links the player to that ability and reveals it (no separate power roll). In `docs/design.md`.
+- Script Sync running: `src/Shared`, `src/Server`, `src/Client` (empty subfolders kept with .gitkeep). Repo on GitHub, branch `main`.
 - Blender MCP connected (server `blender`, user scope, telemetry off). Blender 5.3. Setup + usage notes in `~/.claude/tool-library.md`.
 
 ### 2026-11-27
