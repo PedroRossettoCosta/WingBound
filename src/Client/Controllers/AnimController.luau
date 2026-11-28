@@ -36,6 +36,22 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local TRAIL_LIFETIME = 0.18
+-- Exaggerated clarity: attack poses pushed past the authored values so they read from far away.
+local ATTACK_EXAGGERATION = 1.2
+-- Overlapping action: these joints chase their target with a slight lag (higher = snappier).
+-- The sword arm (RightShoulder/RightElbow) is NOT lagged: its timing is gameplay.
+local OVERLAP_SPEED: { [string]: number } = {
+	Neck = 16,
+	LeftShoulder = 14,
+	LeftElbow = 12,
+	Waist = 40,
+	Root = 30,
+	RightHip = 30,
+	LeftHip = 30,
+	RightKnee = 30,
+	LeftKnee = 30,
+}
+local GLINT_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 type CFPose = { [string]: CFrame }
 type EaseFn = (number) -> number
@@ -63,6 +79,8 @@ type State = {
 	brokenW: number,
 	isNpc: boolean,
 	trail: Trail?,
+	glint: ParticleEmitter?,
+	smoothed: { [string]: CFrame },
 }
 
 local AnimController = {}
@@ -99,18 +117,34 @@ local Ease = {
 
 -- ===== helpers =====
 
-local function toCF(pose: Poses.Pose): CFPose
-	local cached = _cf[pose]
-	if cached then
-		return cached
-	end
+local _cfScaled: { [any]: CFPose } = {}
+
+local function buildCF(pose: Poses.Pose, scale: number): CFPose
 	local out: CFPose = {}
 	for joint, v in pose do
-		local rot = CFrame.Angles(math.rad(v[1]), math.rad(v[2]), math.rad(v[3]))
-		out[joint] = if v[4] then CFrame.new(v[4], v[5] or 0, v[6] or 0) * rot else rot
+		local rot = CFrame.Angles(math.rad(v[1] * scale), math.rad(v[2] * scale), math.rad(v[3] * scale))
+		out[joint] = if v[4] then CFrame.new(v[4] * scale, (v[5] or 0) * scale, (v[6] or 0) * scale) * rot else rot
 	end
-	_cf[pose] = out
 	return out
+end
+
+local function toCF(pose: Poses.Pose): CFPose
+	local cached = _cf[pose]
+	if not cached then
+		cached = buildCF(pose, 1)
+		_cf[pose] = cached
+	end
+	return cached
+end
+
+-- Attack keys get the exaggeration multiplier.
+local function toAttackCF(pose: Poses.Pose): CFPose
+	local cached = _cfScaled[pose]
+	if not cached then
+		cached = buildCF(pose, ATTACK_EXAGGERATION)
+		_cfScaled[pose] = cached
+	end
+	return cached
 end
 
 local function blendPoses(a: CFPose, b: CFPose, alpha: number): CFPose
@@ -161,7 +195,39 @@ local function setupTrail(model: Model): Trail?
 	trail.WidthScale = NumberSequence.new(1, 0.4)
 	trail.Enabled = false
 	trail.Parent = blade
+
+	-- Glint at the blade tip: the "it's coming, parry now" tell at the top of the wind-up.
+	local glint = Instance.new("ParticleEmitter")
+	glint.Name = "WB_Glint"
+	glint.Texture = GLINT_TEXTURE
+	glint.Rate = 0
+	glint.Lifetime = NumberRange.new(0.25)
+	glint.Speed = NumberRange.new(0)
+	glint.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5),
+		NumberSequenceKeypoint.new(0.3, 2.6),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	glint.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(1, 0.6),
+	})
+	glint.Rotation = NumberRange.new(0, 45)
+	glint.RotSpeed = NumberRange.new(180)
+	glint.LightEmission = 1
+	glint.LockedToPart = true
+	glint.Parent = a1
 	return trail
+end
+
+local function emitGlint(state: State, unparryable: boolean)
+	local trail = state.trail
+	local tip = trail and trail.Attachment1
+	local glint = tip and tip:FindFirstChild("WB_Glint")
+	if glint and glint:IsA("ParticleEmitter") then
+		glint.Color = ColorSequence.new(if unparryable then Color3.fromRGB(255, 60, 60) else Color3.fromRGB(255, 255, 230))
+		glint:Emit(2)
+	end
 end
 
 local function getState(model: Model): State?
@@ -187,6 +253,8 @@ local function getState(model: Model): State?
 		brokenW = 0,
 		isNpc = CollectionService:HasTag(model, NPC_TAG),
 		trail = nil,
+		glint = nil,
+		smoothed = {},
 	}
 	_states[model] = state
 	return state
@@ -340,6 +408,16 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 			cf = cf:Lerp(actionPose[name], actionW * scale)
 		end
 
+		-- Overlapping action: secondary joints trail behind their target a little.
+		local speed = OVERLAP_SPEED[name]
+		if speed then
+			local prev = state.smoothed[name]
+			if prev then
+				cf = prev:Lerp(cf, 1 - math.exp(-speed * dt))
+			end
+			state.smoothed[name] = cf
+		end
+
 		j.Transform = cf
 		state.lastWritten[name] = cf
 	end
@@ -383,12 +461,22 @@ local function startAttack(model: Model, attackName: string, combo: number?, ser
 	local p = Poses.forAttack(attackName, combo)
 	local w, r = def.windup, def.recovery
 	local keys: { Key } = {
-		{ t = w * KEY_TIMES.antic, pose = toCF(p.antic), ease = Ease.outSine },
-		{ t = w * KEY_TIMES.coil, pose = toCF(p.coil), ease = Ease.inOutSine },
-		{ t = w, pose = toCF(p.contact), ease = Ease.inQuad },
-		{ t = w + r * FOLLOW_AT, pose = toCF(p.follow), ease = Ease.outCubic },
-		{ t = w + r * SETTLE_AT, pose = toCF(p.settle), ease = Ease.inOutSine },
+		{ t = w * KEY_TIMES.antic, pose = toAttackCF(p.antic), ease = Ease.outSine },
+		{ t = w * KEY_TIMES.coil, pose = toAttackCF(p.coil), ease = Ease.inOutSine },
+		{ t = w, pose = toAttackCF(p.contact), ease = Ease.inQuad },
+		{ t = w + r * FOLLOW_AT, pose = toAttackCF(p.follow), ease = Ease.outCubic },
+		{ t = w + r * SETTLE_AT, pose = toAttackCF(p.settle), ease = Ease.inOutSine },
 	}
+
+	-- Glint at the coil (top of the wind-up) for anyone attacking you; your own swings don't need a tell.
+	if model ~= _player.Character then
+		local delayToCoil = w * KEY_TIMES.coil - (Workspace:GetServerTimeNow() - serverStart)
+		task.delay(math.max(0, delayToCoil), function()
+			if state.action and state.action.start == serverStart then
+				emitGlint(state, def.unparryable == true)
+			end
+		end)
+	end
 	state.action = {
 		kind = "Attack",
 		start = serverStart,

@@ -38,6 +38,8 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-11-28
+- Installed skills (vetted, markdown only): `anim-game-development`, `anim-anticipation-payoff`, `anim-exaggerated-clarity`, `anim-timing-mastery` (dylantarre/animation-principles, MIT) and `roblox-game` (brockmartin) in ~/.claude/skills. Applied: attack poses x1.2 exaggeration, overlapping action (head/off-arm/torso/legs lag via springs; sword arm exact), blade-tip glint at the coil as the parry tell (red for unparryable), particle-burst hit sparks, decaying camera shake, FOV punch on your parry.
+- Parry window 0.38 -> 0.30 s (user: 20% harder).
 - User: "animations are horrific" + wants 5-hit combo. Researched animation skills/guides (listed in ~/.claude/tool-library.md). Rebuilt poses: 5 keys per attack (antic, coil, contact, follow, settle) with per-segment easing, full body (Root twist/dip/lunge, hips, knees, head counter-turn), ~25% exaggeration, 60 ms hit-stop, blade trail during the swing (replaces flat neon slash). Light combo is now 5 hits (Light1-5; 5 = lunging thrust finisher). Awaiting user's verdict on the new look.
 - User playtested: timings feel good. Changed: blocking without parrying now does major posture damage (attack posture x3, `BLOCK_POSTURE_MULTIPLIER`).
 - Combat animations: tried Studio `generate_animation` (3 s clips with several strike peaks, hard to time) -> chose procedural poses timed off the server clock instead. Verified: arm is exactly in the strike pose when the server resolves the hit.

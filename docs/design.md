@@ -14,7 +14,7 @@ Out of scope for now: family gacha, powers, day/night, corruption/venin, PvP, mo
 
 ## Combat (decided 2026-11-27)
 One button (F on PC, big button on mobile): tap to parry, hold to block.
-1. Press opens the parry window (~380 ms vs NPCs).
+1. Press opens the parry window (300 ms vs NPCs; was 380, made 20% harder on 2026-11-28).
 2. Hit inside the window: parry. No damage, attacker loses posture, is stunned, counter window.
 3. Still holding after the window: block. 30% damage, but MAJOR posture damage (attack's posture x3: ~3 blocked lights
    or 2 blocked heavies break you). Decided 2026-11-28: blocking is a safety net, parrying is the real defense.

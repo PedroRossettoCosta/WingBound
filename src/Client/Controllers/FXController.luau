@@ -7,6 +7,7 @@ local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -54,24 +55,41 @@ local function flash(model: Instance?, color: Color3, duration: number, startTra
 	Debris:AddItem(highlight, duration + 0.05)
 end
 
+-- Pooled particle bursts (one emitter per color, moved to the hit point, then :Emit()).
+-- Recipe from the roblox-game skill's hit-effect system: omnidirectional, drag, fade, light emission.
+local _emitters: { [Color3]: ParticleEmitter } = {}
+local _burstAnchor: Attachment
+
+local function getEmitter(color: Color3): ParticleEmitter
+	local emitter = _emitters[color]
+	if emitter then
+		return emitter
+	end
+	emitter = Instance.new("ParticleEmitter")
+	emitter.Rate = 0
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.Lifetime = NumberRange.new(0.15, 0.4)
+	emitter.SpreadAngle = Vector2.new(180, 180)
+	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
+	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0),
+		NumberSequenceKeypoint.new(0.7, 0.3),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.LightEmission = 1
+	emitter.Drag = 6
+	emitter.RotSpeed = NumberRange.new(-180, 180)
+	emitter.Parent = _burstAnchor
+	_emitters[color] = emitter
+	return emitter
+end
+
 local function spark(position: Vector3, color: Color3, size: number)
-	local part = Instance.new("Part")
-	part.Shape = Enum.PartType.Ball
-	part.Material = Enum.Material.Neon
-	part.Color = color
-	part.Size = Vector3.one * size * 0.4
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Position = position
-	part.Parent = _fxFolder
-	TweenService:Create(part, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.one * size,
-		Transparency = 1,
-	}):Play()
-	Debris:AddItem(part, 0.25)
+	_burstAnchor.WorldPosition = position
+	local emitter = getEmitter(color)
+	emitter.Speed = NumberRange.new(6 * size, 12 * size)
+	emitter:Emit(math.floor(8 * size))
 end
 
 local function slash(attacker: Instance?, attackName: string)
@@ -105,15 +123,29 @@ local function between(a: Instance?, b: Instance?): Vector3?
 	return r and (r.Position + Vector3.new(0, 1, 0))
 end
 
-local function shakeCamera(strength: number)
+-- Decaying shake (strongest on the first frame, fades to nothing).
+local function shakeCamera(intensity: number, duration: number?)
 	local camera = Workspace.CurrentCamera
-	task.spawn(function()
-		for _ = 1, 5 do
-			local offset = Vector3.new(math.random() - 0.5, math.random() - 0.5, 0) * strength
-			camera.CFrame *= CFrame.new(offset)
-			task.wait()
+	local length = duration or 0.2
+	local elapsed = 0
+	local connection: RBXScriptConnection
+	connection = RunService.RenderStepped:Connect(function(dt)
+		elapsed += dt
+		if elapsed >= length then
+			connection:Disconnect()
+			return
 		end
+		local decay = 1 - elapsed / length
+		camera.CFrame *= CFrame.new((math.random() - 0.5) * 2 * intensity * decay, (math.random() - 0.5) * 2 * intensity * decay, 0)
 	end)
+end
+
+-- Quick zoom-in punch on a parry (snap in, ease back).
+local function fovPunch(amount: number)
+	local camera = Workspace.CurrentCamera
+	local base = 70
+	camera.FieldOfView = base - amount
+	TweenService:Create(camera, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = base }):Play()
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
@@ -135,20 +167,28 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			spark(pos, COLORS.Hit, if extra then 3 else 2)
 		end
 		if a == me then
-			shakeCamera(0.3)
+			shakeCamera(if extra then 0.6 else 0.35, 0.2)
+		elseif b == me then
+			shakeCamera(if extra then 0.25 else 0.1, 0.12) -- you landed it: small confirm shake
 		end
 	elseif kind == Net.FX.Block then
 		local pos = between(a, b)
 		if pos then
-			spark(pos, COLORS.Block, 2.5)
+			spark(pos, COLORS.Block, 2)
+		end
+		if a == me then
+			shakeCamera(0.2, 0.12)
 		end
 	elseif kind == Net.FX.Parry then
 		local pos = between(a, b)
 		if pos then
-			spark(pos, COLORS.Parry, 5)
+			spark(pos, COLORS.Parry, 4)
 		end
-		if a == me or b == me then
-			shakeCamera(0.5)
+		if a == me then
+			fovPunch(6)
+			shakeCamera(0.3, 0.15)
+		elseif b == me then
+			shakeCamera(0.5, 0.25)
 		end
 	elseif kind == Net.FX.PostureBreak then
 		flash(a, COLORS.Break, (extra :: number?) or 1.5, 0.2)
@@ -223,6 +263,9 @@ function FXController:Init()
 	_fxFolder = Instance.new("Folder")
 	_fxFolder.Name = "WB_FX"
 	_fxFolder.Parent = Workspace
+	_burstAnchor = Instance.new("Attachment")
+	_burstAnchor.Name = "WB_BurstAnchor"
+	_burstAnchor.Parent = Workspace.Terrain
 end
 
 function FXController:Start()

@@ -6,7 +6,7 @@ local Config = {}
 
 Config.Combat = table.freeze({
 	-- One button: press opens the parry window, holding past it = block.
-	PARRY_WINDOW = 0.38, -- seconds, vs NPCs (test 0.35-0.40)
+	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
 	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
 	PING_ALLOWANCE_MAX = 0.1, -- extra seconds of forgiveness for high ping
 
