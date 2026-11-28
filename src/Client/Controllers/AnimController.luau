@@ -32,6 +32,7 @@ local AnimClips = require(Modules:WaitForChild("AnimClips"))
 -- Real animation clips (AnimClips) drive the body; the procedural pose system below is the fallback
 -- and still provides timing for trail, glint, hit-stop and lunges.
 local USE_CLIPS = true
+local IDLE_OFFSET_POSE = { body = Poses.IdleStanceOffset } :: any
 local ArmIK = require(Modules:WaitForChild("ArmIK"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
 
@@ -99,6 +100,7 @@ type State = {
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
 	stanceLowerW: number, -- how much the combat stance owns the legs (1 standing, low while walking)
+	idleStanceW: number, -- clip mode: angled idle stance on top of the idle clip (standing still only)
 }
 
 local AnimController = {}
@@ -239,10 +241,13 @@ local function setupTrail(model: Model): Trail?
 	a0.Name = "WB_TrailBase"
 	a0.Position = Vector3.new(0, half * 0.3, 0)
 	a0.Parent = blade
+	-- trail tip at the very end of the (curved) blade
+	local tip = sword:FindFirstChild("BladeTip")
+	local tipPart: BasePart = if tip and tip:IsA("BasePart") then tip else blade
 	local a1 = Instance.new("Attachment")
 	a1.Name = "WB_TrailTip"
-	a1.Position = Vector3.new(0, -half, 0)
-	a1.Parent = blade
+	a1.Position = Vector3.new(0, -tipPart.Size.Y / 2, 0)
+	a1.Parent = tipPart
 	local trail = Instance.new("Trail")
 	trail.Name = "WB_Trail"
 	trail.Attachment0 = a0
@@ -320,6 +325,7 @@ local function getState(model: Model): State?
 		currentPose = nil,
 		currentW = 0,
 		stanceLowerW = 1,
+		idleStanceW = 0,
 	}
 	_states[model] = state
 	return state
@@ -601,15 +607,31 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		local v = if rootPart and rootPart:IsA("BasePart") then rootPart.AssemblyLinearVelocity else Vector3.zero
 		local moving = Vector3.new(v.X, 0, v.Z).Magnitude > 3
 		local blockData = AnimClips.Block
-		setHeld(model, "Block", state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
+		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
 		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
+			-- Angled idle stance (shift lock keeps the root squared to the camera; the body turns toward the sword side)
+			local still = not moving and not state.action and state.blockW < 0.1
+			state.idleStanceW += ((if still then 1 else 0) - state.idleStanceW) * math.min(1, dt * 6)
+			if state.idleStanceW > 0.01 then
+				local offset = compiled(IDLE_OFFSET_POSE)
+				for name, off in offset.body do
+					local joint = state.joints[name]
+					if joint then
+						writeJoint(state, name, (joint :: any).Transform * CFrame.identity:Lerp(off, state.idleStanceW))
+					end
+				end
+			end
 			-- Hybrid: the clip moves the body; the sword arms are ours (real grip, blade in arcs, timed to the hit).
 			local torso = model:FindFirstChild("UpperTorso")
 			if torso and torso:IsA("BasePart") and rootPart and rootPart:IsA("BasePart") then
 				applySwordArms(state, actionPose, actionW, torso.CFrame.Rotation:Inverse() * rootPart.CFrame.Rotation)
 			end
+		else
+			-- Sheathed (or unarmed): normal Roblox idle/walk animations only
+			setHeld(model, "Idle", false, 0)
+			state.idleStanceW = 0
 		end
 		return
 	end

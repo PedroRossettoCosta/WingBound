@@ -138,6 +138,18 @@ Poses.Attacks = table.freeze({
 -- Combat stance (always on for sword holders, under everything): side-on, feet wide and staggered
 -- (left foot forward), knees bent, hips low, chest turned back toward the target, free hand up.
 -- Sword hand low by the right hip, long blade angled forward-right and down (relaxed low guard).
+-- Idle stance offsets layered ON TOP of the idle clip while standing still (clip mode). Shift lock keeps the
+-- root facing the camera; this turns the body ~25 deg toward the sword side with a staggered, slightly wide stance.
+-- Applied multiplicatively (joint-local), so keep values small-ish.
+Poses.IdleStanceOffset = {
+	Root = { 0, -25, 0, 0, -0.08, 0 },
+	LeftHip = { 14, 0, -11 }, -- feet about shoulder width apart
+	RightHip = { -14, 0, 13 },
+	LeftKnee = { -8, 0, 0 },
+	RightKnee = { -6, 0, 0 },
+	LeftShoulder = { 0, 0, -10 },
+}
+
 Poses.Ready = {
 	body = {
 		Root = { 0, -28, 0, 0, -0.38, 0 },
@@ -150,7 +162,9 @@ Poses.Ready = {
 		LeftShoulder = { 30, 0, -22 },
 		LeftElbow = { 40, 0, 0 },
 	},
-	R = R({ 0.45, -0.85, -0.15 }, 0.8, { 0.35, -0.25, -0.9 }),
+	-- one-handed low guard: hand at hip height held out from the leg, elbow nearly straight,
+	-- blade pointing forward-right and RISING ~30 deg so the tip sits out in front around chest/head height
+	R = R({ 0.38, -0.88, -0.22 }, 0.9, { 0.35, 0.5, -0.8 }),
 } :: Pose
 -- Holding defend: two-handed guard, blade across in front of the face.
 Poses.Block = { body = body(SET, { Root = { 0, 8, 0, 0, -0.15, 0 }, Waist = { -4, 12, 0 } }), R = R({ 0.3, 0.35, -0.85 }, 0.62, { -1, 0.2, -0.15 }, { 1, -0.5, 0.2 }), L = "grip" } :: Pose

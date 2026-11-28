@@ -221,6 +221,10 @@ end
 
 -- Placeholder sword welded to the right hand like a real grip: the blade comes out of the fist
 -- along the hand's -Z (perpendicular to the forearm); the wrist aims it (see ArmIK).
+-- Sword handle on the left hip, pommel forward-up, blade running back and down (handle -Y = blade direction).
+local SHEATH_C0 = CFrame.new(-0.8, 0.1, -0.45) * CFrame.Angles(math.rad(-70), math.rad(-8), 0)
+local SHEATH_COOLDOWN = 0.4
+
 local function giveSword(model: Model)
 	local hand = model:FindFirstChild("RightHand")
 	if not hand or not hand:IsA("BasePart") or model:FindFirstChild("WB_Sword") then
@@ -246,23 +250,66 @@ local function giveSword(model: Model)
 	-- Katana-like proportions: long two-hand handle, small guard, long slim blade.
 	local handle = part("Handle", Vector3.new(0.2, 1.1, 0.2), Color3.fromRGB(40, 30, 30), Enum.Material.Fabric)
 	local guard = part("Guard", Vector3.new(0.12, 0.1, 0.55), Color3.fromRGB(150, 130, 70), Enum.Material.Metal)
-	local blade = part("Blade", Vector3.new(0.07, 4.2, 0.26), Color3.fromRGB(205, 210, 220), Enum.Material.Metal)
+	-- Curved katana: three blade segments, each bending a little more toward the spine (bows upward).
+	local steel = Color3.fromRGB(205, 210, 220)
+	local blade = part("Blade", Vector3.new(0.07, 1.6, 0.26), steel, Enum.Material.Metal)
+	local bladeMid = part("BladeMid", Vector3.new(0.07, 1.4, 0.24), steel, Enum.Material.Metal)
+	local bladeTip = part("BladeTip", Vector3.new(0.07, 1.2, 0.2), steel, Enum.Material.Metal)
 
-	local function weld(p0: BasePart, p1: BasePart, offset: CFrame)
+	local function weld(p0: BasePart, p1: BasePart, offset: CFrame): Weld
 		local w = Instance.new("Weld")
 		w.Part0 = p0
 		w.Part1 = p1
 		w.C0 = offset
 		w.Parent = p1
+		return w
 	end
 	local grip = hand:FindFirstChild("RightGripAttachment")
 	local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
 	-- Rotate the handle so its -Y (toward the blade) lines up with the hand's -Z.
-	weld(hand, handle, CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0))
+	local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
+	local gripWeld = weld(hand, handle, handC0)
+	gripWeld.Name = "GripWeld"
+	sword:SetAttribute("HandC0", handC0)
+	-- Scabbard on the left hip (stays there; the sword slides in when sheathed)
+	local hip = model:FindFirstChild("LowerTorso")
+	if hip and hip:IsA("BasePart") then
+		-- two segments so it follows the katana's curve
+		local dark = Color3.fromRGB(30, 22, 22)
+		local scabbard = part("Scabbard", Vector3.new(0.18, 2.3, 0.4), dark, Enum.Material.SmoothPlastic)
+		local scabbardTip = part("ScabbardTip", Vector3.new(0.18, 2.2, 0.34), dark, Enum.Material.SmoothPlastic)
+		weld(hip, scabbard, SHEATH_C0 * CFrame.new(0, -0.65 - 1.15, 0))
+		weld(scabbard, scabbardTip, CFrame.new(0, -1.15, 0) * CFrame.Angles(math.rad(10), 0, 0) * CFrame.new(0, -1.1, 0))
+	end
 	weld(handle, guard, CFrame.new(0, -0.6, 0))
-	weld(handle, blade, CFrame.new(0, -0.6 - 0.05 - 2.1, 0))
+	weld(handle, blade, CFrame.new(0, -0.6 - 0.05 - 0.8, 0))
+	weld(blade, bladeMid, CFrame.new(0, -0.8, 0) * CFrame.Angles(math.rad(5), 0, 0) * CFrame.new(0, -0.7, 0))
+	weld(bladeMid, bladeTip, CFrame.new(0, -0.7, 0) * CFrame.Angles(math.rad(7), 0, 0) * CFrame.new(0, -0.6, 0))
 	sword.Parent = model
 	model:SetAttribute("HasSword", true)
+	model:SetAttribute("Sheathed", false)
+end
+
+-- Sheathe (sword into the hip scabbard, normal Roblox idle/walk) or draw (sword in hand, combat animations).
+-- HasSword drives the client's combat animation layers.
+local function setSheathed(model: Model, sheathed: boolean)
+	local sword = model:FindFirstChild("WB_Sword")
+	local handle = sword and sword:FindFirstChild("Handle")
+	local gripWeld = handle and handle:FindFirstChild("GripWeld")
+	local hand = model:FindFirstChild("RightHand")
+	local hip = model:FindFirstChild("LowerTorso")
+	if not (sword and gripWeld and gripWeld:IsA("Weld") and hand and hip) then
+		return
+	end
+	if sheathed then
+		gripWeld.Part0 = hip :: BasePart
+		gripWeld.C0 = SHEATH_C0
+	else
+		gripWeld.Part0 = hand :: BasePart
+		gripWeld.C0 = (sword:GetAttribute("HandC0") :: CFrame?) or CFrame.new()
+	end
+	model:SetAttribute("Sheathed", sheathed)
+	model:SetAttribute("HasSword", not sheathed)
 end
 
 -- NPC steps forward during the end of its windup (stops short of whoever is in front).
@@ -476,6 +523,19 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	local t = now()
+
+	if action == Net.Actions.ToggleSheath then
+		if isStunned(e) or e.phase ~= "Idle" or e.defending or t - (e.model:GetAttribute("SheathToggledAt") or 0) < SHEATH_COOLDOWN then
+			return
+		end
+		e.model:SetAttribute("SheathToggledAt", t)
+		setSheathed(e.model, not e.model:GetAttribute("Sheathed"))
+		return
+	end
+	-- Sheathed: no attacking, parrying or blocking (movement still works)
+	if e.model:GetAttribute("Sheathed") and (action == Net.Actions.DefendDown or action == Net.Actions.Light or action == Net.Actions.Heavy) then
+		return
+	end
 
 	if action == Net.Actions.DefendDown then
 		if isStunned(e) or e.phase == "Windup" or e.defending then

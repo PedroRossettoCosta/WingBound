@@ -192,12 +192,22 @@ for _, m in moves do
 	end
 	table.insert(results, send(m[1], out, w / SLOWMO, (w + r) / SLOWMO))
 end
--- Idle (looping clip + low guard) and Block (held guard frame + two-handed block arms)
+-- Idle (looping clip + angled idle-stance offset + low guard) and Block (held guard frame + two-handed block arms)
+local JOINT_PART = { Root = "LowerTorso", Waist = "UpperTorso", Neck = "Head", LeftHip = "LeftUpperLeg", RightHip = "RightUpperLeg",
+	LeftKnee = "LeftLowerLeg", RightKnee = "RightLowerLeg", LeftShoulder = "LeftUpperArm", LeftElbow = "LeftLowerArm" }
+local function offsetCF(v)
+	local rot = CFrame.Angles(math.rad(v[1]), math.rad(v[2]), math.rad(v[3]))
+	return if v[4] then CFrame.new(v[4], v[5] or 0, v[6] or 0) * rot else rot
+end
 do
 	local frames = loadClip(CLIP_NAMES.Idle)
 	local out = {}
 	for i = 0, 90 do
 		local poses = clipAt(frames, i / FPS)
+		for joint, v in Poses.IdleStanceOffset do
+			local part = JOINT_PART[joint]
+			if part then poses[part] = (poses[part] or CFrame.new()) * offsetCF(v) end
+		end
 		applyArms(poses, readyArm, 0)
 		table.insert(out, { t = i / FPS, poses = poses })
 	end

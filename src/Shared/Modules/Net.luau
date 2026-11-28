@@ -18,6 +18,7 @@ Net.Actions = table.freeze({
 	SprintOn = "SprintOn",
 	SprintOff = "SprintOff",
 	Dash = "Dash",
+	ToggleSheath = "ToggleSheath", -- X: sheathe / draw the sword
 })
 
 -- Feedback the server broadcasts so clients can show effects.

@@ -130,6 +130,13 @@ local function onDash(_: string, state: Enum.UserInputState)
 	return Enum.ContextActionResult.Sink
 end
 
+local function onSheath(_: string, state: Enum.UserInputState)
+	if state == Enum.UserInputState.Begin then
+		send(A.ToggleSheath)
+	end
+	return Enum.ContextActionResult.Sink
+end
+
 local function styleTouchButton(name: string, title: string, position: UDim2, size: number)
 	ContextActionService:SetTitle(name, title)
 	ContextActionService:SetPosition(name, position)
@@ -148,6 +155,7 @@ function InputController:Start()
 	ContextActionService:BindAction("WB_Heavy", onHeavy, true, Enum.KeyCode.R, Enum.KeyCode.ButtonR1)
 	ContextActionService:BindAction("WB_Sprint", onSprint, true, Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3)
 	ContextActionService:BindAction("WB_Dash", onDash, true, Enum.KeyCode.Q, Enum.KeyCode.ButtonB)
+	ContextActionService:BindAction("WB_Sheath", onSheath, true, Enum.KeyCode.X, Enum.KeyCode.ButtonY)
 	-- Light attack: gamepad + touch here; mouse is handled below so clicks on UI don't attack.
 	ContextActionService:BindAction("WB_Light", onLight, true, Enum.KeyCode.ButtonR2)
 
@@ -157,6 +165,7 @@ function InputController:Start()
 	styleTouchButton("WB_Heavy", "Heavy", UDim2.new(1, -230, 1, -195), 60)
 	styleTouchButton("WB_Dash", "Dash", UDim2.new(1, -120, 1, -235), 60)
 	styleTouchButton("WB_Sprint", "Run", UDim2.new(1, -310, 1, -150), 60)
+	styleTouchButton("WB_Sheath", "Sword", UDim2.new(1, -310, 1, -235), 55)
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then
