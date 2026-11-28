@@ -1,33 +1,33 @@
 --!strict
--- Combat poses for the procedural animation system (Client/Controllers/AnimController).
+-- Combat poses for the procedural animation system (Client/Controllers/AnimController + Shared/Modules/ArmIK).
 --
--- Each pose = joint name -> { rotX, rotY, rotZ [, moveX, moveY, moveZ] }: degrees, in character space:
---   X+ = swing forward/up (arms, legs), lean back (Waist/Neck)   X- = arm/leg back, lean forward
---   Knees: X- = bend.   Y+ = turn left / swing arm toward the left.   Z+ = right arm out, Z- = left arm out
---   "Root" (LowerTorso) may also move (studs): Y- = dip, Z- = lunge forward. Moves the whole body visually.
--- Joints not listed keep whatever the normal walk/idle animation does.
+-- A pose has up to three parts:
+--   body  = joint -> { rotX, rotY, rotZ [, moveX, moveY, moveZ] } in degrees (character space):
+--           X+ = lean back (Waist/Neck), leg forward (Hip)   X- = lean forward, leg back   Knee X- = bend
+--           Y+ = turn left, Y- = turn right.   "Root" (LowerTorso) may also move (studs): Y- dip, Z- forward.
+--   R     = sword hand, solved with IK: { dir = {x,y,z}, reach = 0..1, blade = {x,y,z}, pole = {x,y,z}? }
+--           dir   = direction from the right shoulder to the wrist, relative to the CHARACTER's facing
+--                   (+X right, +Y up, -Z forward), independent of torso twist
+--           reach = 0 folded .. 1 fully extended
+--           blade = where the sword points (same space)
+--           pole  = where the elbow points (default: down, out, slightly back)
+--   L     = "grip" (left hand joins the handle: two-handed) or nil (left arm uses body joints / animation)
 --
--- Every attack is 5 keys (see AnimController for timing + easing per segment):
---   antic   - anticipation: readable pull-back (enemy telegraph)
---   coil    - deepest wind-up, held a moment (last chance to read it)
---   contact - THE hit moment (lands exactly when the server resolves the hit)
---   follow  - follow-through past the target (overshoot; trail is visible here)
---   settle  - recovering back toward guard
--- Poses are exaggerated ~25% past "realistic" so they read at a distance.
+-- Swings are authored as hand PATHS + blade directions, so they move in arcs around the shoulder.
+-- Every attack has 5 keys (timing + easing in AnimController):
+--   antic (readable pull-back) -> coil (held wind-up, glint) -> contact (the hit) -> follow (overshoot) -> settle
 
-export type Pose = { [string]: { number } }
+export type ArmSpec = { dir: { number }, reach: number, blade: { number }, pole: { number }? }
+export type Pose = { body: { [string]: { number } }?, R: ArmSpec?, L: string? }
 export type AttackPoses = { antic: Pose, coil: Pose, contact: Pose, follow: Pose, settle: Pose }
 
 local Poses = {}
 
--- Joints the combat poses may drive.
-Poses.JOINTS = table.freeze({
+-- Body joints the poses may drive (the sword arm is driven by IK separately).
+Poses.BODY_JOINTS = table.freeze({
 	"Root",
 	"Waist",
 	"Neck",
-	"RightShoulder",
-	"RightElbow",
-	"RightWrist",
 	"LeftShoulder",
 	"LeftElbow",
 	"RightHip",
@@ -35,106 +35,112 @@ Poses.JOINTS = table.freeze({
 	"LeftHip",
 	"LeftKnee",
 })
--- Leg/hip joints get less weight while the character is walking (avoids foot sliding).
+Poses.ARM_JOINTS = table.freeze({ "RightShoulder", "RightElbow", "RightWrist", "LeftShoulder", "LeftElbow", "LeftWrist" })
+-- Leg/hip joints get less weight while walking (avoids foot sliding).
 Poses.LOWER_BODY = table.freeze({ Root = true, RightHip = true, RightKnee = true, LeftHip = true, LeftKnee = true })
 
--- Stances shared by several attacks
-local LUNGE_LEFT = { LeftHip = { 35, 0, 0 }, LeftKnee = { -35, 0, 0 }, RightHip = { -30, 0, 0 }, RightKnee = { -20, 0, 0 } }
-local LUNGE_RIGHT = { RightHip = { 35, 0, 0 }, RightKnee = { -35, 0, 0 }, LeftHip = { -30, 0, 0 }, LeftKnee = { -20, 0, 0 } }
-local SET_FEET = { RightHip = { -12, 0, 0 }, RightKnee = { -15, 0, 0 }, LeftHip = { 12, 0, 0 }, LeftKnee = { -15, 0, 0 } }
-local CROUCH = { RightHip = { 25, 0, 0 }, RightKnee = { -40, 0, 0 }, LeftHip = { 25, 0, 0 }, LeftKnee = { -40, 0, 0 } }
+-- ===== stances =====
+local LUNGE_L = { LeftHip = { 38, 0, 0 }, LeftKnee = { -40, 0, 0 }, RightHip = { -32, 0, 0 }, RightKnee = { -18, 0, 0 } }
+local LUNGE_R = { RightHip = { 38, 0, 0 }, RightKnee = { -40, 0, 0 }, LeftHip = { -32, 0, 0 }, LeftKnee = { -18, 0, 0 } }
+local DEEP_LUNGE = { LeftHip = { 60, 0, 0 }, LeftKnee = { -65, 0, 0 }, RightHip = { -50, 0, 0 }, RightKnee = { -10, 0, 0 } }
+local SET = { RightHip = { -14, 0, 0 }, RightKnee = { -18, 0, 0 }, LeftHip = { 14, 0, 0 }, LeftKnee = { -18, 0, 0 } }
+local CROUCH = { RightHip = { 28, 0, 0 }, RightKnee = { -45, 0, 0 }, LeftHip = { 28, 0, 0 }, LeftKnee = { -45, 0, 0 } }
 
-local function with(base: Pose, extra: { [string]: { number } }?): Pose
-	local out: Pose = {}
-	for k, v in base do
-		out[k] = v
-	end
-	if extra then
-		for k, v in extra do
+local function body(base: { [string]: { number } }?, extra: { [string]: { number } }): { [string]: { number } }
+	local out = {}
+	if base then
+		for k, v in base do
 			out[k] = v
 		end
 	end
-	return table.freeze(out)
+	for k, v in extra do
+		out[k] = v
+	end
+	return out
 end
 
-local function attack(t: { antic: Pose, coil: Pose, contact: Pose, follow: Pose, settle: Pose }): AttackPoses
-	return table.freeze(t)
+local function R(dir: { number }, reach: number, blade: { number }, pole: { number }?): ArmSpec
+	return { dir = dir, reach = reach, blade = blade, pole = pole }
 end
+
+-- Free left arm hanging slightly forward for balance (one-handed swings).
+local LEFT_BALANCE = { LeftShoulder = { 20, 0, -18 }, LeftElbow = { 25, 0, 0 } }
+local LEFT_FLUNG = { LeftShoulder = { -25, 0, -45 }, LeftElbow = { 10, 0, 0 } }
 
 Poses.Attacks = table.freeze({
 	-- 1: flat slash right -> left
-	Light1 = attack({
-		antic = with(SET_FEET, { Root = { 0, -18, 0 }, Waist = { 0, -45, 0 }, Neck = { 0, 40, 0 }, RightShoulder = { 10, -50, 100 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { 40, 0, -30 }, LeftElbow = { 30, 0, 0 } }),
-		coil = with(SET_FEET, { Root = { 0, -25, 0, 0, -0.1, 0.1 }, Waist = { 0, -62, 0 }, Neck = { 0, 55, 0 }, RightShoulder = { 15, -72, 105 }, RightElbow = { 55, 0, 0 }, LeftShoulder = { 50, 0, -35 }, LeftElbow = { 40, 0, 0 } }),
-		contact = with(LUNGE_LEFT, { Root = { 0, 10, 0, 0, -0.25, -0.5 }, Waist = { -8, 12, 0 }, Neck = { 0, -12, 0 }, RightShoulder = { 0, 92, 95 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -20, 0, -40 }, LeftElbow = { 10, 0, 0 } }),
-		follow = with(LUNGE_LEFT, { Root = { 0, 25, 0, 0, -0.3, -0.6 }, Waist = { -10, 45, 0 }, Neck = { 0, -40, 0 }, RightShoulder = { -10, 155, 85 }, RightElbow = { 10, 0, 0 }, LeftShoulder = { -35, 0, -55 } }),
-		settle = with(SET_FEET, { Root = { 0, 10, 0, 0, -0.12, -0.25 }, Waist = { -4, 22, 0 }, Neck = { 0, -15, 0 }, RightShoulder = { 15, 110, 75 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { 10, 0, -30 } }),
-	}),
+	Light1 = {
+		antic = { body = body(SET, { Root = { 0, -11, 0 }, Waist = { 0, -28, 0 }, Neck = { 0, 26, 0 }, LeftShoulder = { 35, 0, -25 }, LeftElbow = { 40, 0, 0 } }), R = R({ 0.9, 0.15, 0.3 }, 0.75, { 0.35, 0.15, 1 }) },
+		coil = { body = body(SET, { Root = { 0, -16, 0, 0, -0.1, 0.12 }, Waist = { 0, -39, 0 }, Neck = { 0, 36, 0 }, LeftShoulder = { 45, 0, -30 }, LeftElbow = { 45, 0, 0 } }), R = R({ 0.85, 0.2, 0.45 }, 0.7, { 0.15, 0.2, 1 }) },
+		contact = { body = body(LUNGE_L, { Root = { 0, 6, 0, 0, -0.22, -0.45 }, Waist = { -6, 8, 0 }, Neck = { 0, -8, 0 }, LeftShoulder = { -10, 0, -35 } }), R = R({ 0.15, 0.0, -1 }, 0.97, { -0.65, 0, -0.75 }) },
+		follow = { body = body(LUNGE_L, { Root = { 0, 16, 0, 0, -0.28, -0.55 }, Waist = { -8, 28, 0 }, Neck = { 0, -26, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.75, -0.05, -0.65 }, 0.92, { -0.9, -0.1, 0.45 }) },
+		settle = { body = body(SET, { Root = { 0, 6, 0, 0, -0.1, -0.2 }, Waist = { -3, 11, 0 }, Neck = { 0, -9, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.15, -0.45, -0.85 }, 0.75, { -0.35, 0.15, -0.9 }) },
+	},
 	-- 2: backhand left -> right
-	Light2 = attack({
-		antic = with(SET_FEET, { Root = { 0, 15, 0 }, Waist = { 0, 40, 0 }, Neck = { 0, -35, 0 }, RightShoulder = { 20, 130, 75 }, RightElbow = { 90, 0, 0 }, LeftShoulder = { 10, 0, -40 } }),
-		coil = with(SET_FEET, { Root = { 0, 22, 0, 0, -0.1, 0.1 }, Waist = { 0, 60, 0 }, Neck = { 0, -52, 0 }, RightShoulder = { 25, 150, 70 }, RightElbow = { 105, 0, 0 }, LeftShoulder = { 0, 0, -50 } }),
-		contact = with(LUNGE_RIGHT, { Root = { 0, -8, 0, 0, -0.25, -0.5 }, Waist = { -8, -8, 0 }, Neck = { 0, 10, 0 }, RightShoulder = { 0, 80, 95 }, RightElbow = { 15, 0, 0 }, LeftShoulder = { 30, 0, -25 } }),
-		follow = with(LUNGE_RIGHT, { Root = { 0, -25, 0, 0, -0.3, -0.6 }, Waist = { -10, -45, 0 }, Neck = { 0, 40, 0 }, RightShoulder = { -5, -35, 95 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { 40, 0, -20 } }),
-		settle = with(SET_FEET, { Root = { 0, -10, 0, 0, -0.12, -0.25 }, Waist = { -4, -20, 0 }, Neck = { 0, 15, 0 }, RightShoulder = { 15, 10, 60 }, RightElbow = { 50, 0, 0 }, LeftShoulder = { 20, 0, -25 } }),
-	}),
-	-- 3: diagonal chop, high right -> low left
-	Light3 = attack({
-		antic = with(SET_FEET, { Root = { 0, -15, 0 }, Waist = { 10, -30, 0 }, Neck = { -5, 30, 0 }, RightShoulder = { 150, -20, 40 }, RightElbow = { 50, 0, 0 }, LeftShoulder = { 30, 0, -30 } }),
-		coil = with(SET_FEET, { Root = { 0, -20, 0, 0, 0.05, 0.1 }, Waist = { 16, -42, 0 }, Neck = { -8, 40, 0 }, RightShoulder = { 168, -30, 45 }, RightElbow = { 72, 0, 0 }, LeftShoulder = { 40, 0, -35 } }),
-		contact = with(LUNGE_LEFT, { Root = { 0, 10, 0, 0, -0.35, -0.5 }, Waist = { -20, 18, 0 }, Neck = { 5, -15, 0 }, RightShoulder = { 72, 38, 30 }, RightElbow = { 10, 0, 0 }, LeftShoulder = { -15, 0, -40 } }),
-		follow = with(LUNGE_LEFT, { Root = { 0, 20, 0, 0, -0.45, -0.6 }, Waist = { -30, 35, 0 }, Neck = { 10, -30, 0 }, RightShoulder = { 10, 80, 15 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -30, 0, -55 } }),
-		settle = with(SET_FEET, { Root = { 0, 8, 0, 0, -0.18, -0.25 }, Waist = { -10, 15, 0 }, Neck = { 0, -10, 0 }, RightShoulder = { 30, 50, 30 }, RightElbow = { 45, 0, 0 }, LeftShoulder = { 0, 0, -30 } }),
-	}),
-	-- 4: rising slash, low left -> high right (crouch, then spring up)
-	Light4 = attack({
-		antic = with(CROUCH, { Root = { 0, 20, 0, 0, -0.3, 0 }, Waist = { -15, 45, 0 }, Neck = { 10, -35, 0 }, RightShoulder = { 25, 0, -35 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { 20, 0, -45 } }),
-		coil = with(CROUCH, { Root = { 0, 25, 0, 0, -0.45, 0.05 }, Waist = { -25, 55, 0 }, Neck = { 18, -45, 0 }, RightShoulder = { 15, 0, -48 }, RightElbow = { 50, 0, 0 }, LeftShoulder = { 10, 0, -50 } }),
-		contact = with(LUNGE_RIGHT, { Root = { 0, -5, 0, 0, -0.05, -0.45 }, Waist = { 8, -10, 0 }, Neck = { 0, 8, 0 }, RightShoulder = { 112, -18, 40 }, RightElbow = { 10, 0, 0 }, LeftShoulder = { 30, 0, -50 } }),
-		follow = with(SET_FEET, { Root = { 0, -15, 0, 0, 0.15, -0.35 }, Waist = { 22, -30, 0 }, Neck = { 18, 20, 0 }, RightShoulder = { 172, -30, 60 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { 0, 0, -60 } }),
-		settle = with(SET_FEET, { Root = { 0, -6, 0, 0, 0, -0.15 }, Waist = { 8, -15, 0 }, Neck = { 5, 8, 0 }, RightShoulder = { 100, -10, 40 }, RightElbow = { 50, 0, 0 }, LeftShoulder = { 10, 0, -35 } }),
-	}),
-	-- 5 (finisher): wound-up lunging thrust with knockback
-	Light5 = attack({
-		antic = with(LUNGE_RIGHT, { Root = { 0, -25, 0, 0, -0.2, 0.3 }, Waist = { 10, -50, 0 }, Neck = { 0, 45, 0 }, RightShoulder = { -40, 0, 20 }, RightElbow = { 110, 0, 0 }, LeftShoulder = { 80, -20, 0 }, LeftElbow = { 20, 0, 0 } }),
-		coil = with(LUNGE_RIGHT, { Root = { 0, -32, 0, 0, -0.35, 0.45 }, Waist = { 15, -66, 0 }, Neck = { 0, 58, 0 }, RightShoulder = { -52, 0, 25 }, RightElbow = { 128, 0, 0 }, LeftShoulder = { 90, -25, 0 }, LeftElbow = { 10, 0, 0 } }),
-		contact = { Root = { 0, 10, 0, 0, -0.45, -1.0 }, Waist = { -20, 15, 0 }, Neck = { -5, -15, 0 }, RightShoulder = { 95, 5, 0 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -45, 0, -30 }, LeftElbow = { 0, 0, 0 }, LeftHip = { 50, 0, 0 }, LeftKnee = { -55, 0, 0 }, RightHip = { -45, 0, 0 }, RightKnee = { -10, 0, 0 } },
-		follow = { Root = { 0, 15, 0, 0, -0.5, -1.15 }, Waist = { -26, 20, 0 }, Neck = { -8, -18, 0 }, RightShoulder = { 100, 10, 0 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -55, 0, -35 }, LeftHip = { 52, 0, 0 }, LeftKnee = { -58, 0, 0 }, RightHip = { -48, 0, 0 }, RightKnee = { -8, 0, 0 } },
-		settle = with(LUNGE_LEFT, { Root = { 0, 8, 0, 0, -0.3, -0.6 }, Waist = { -12, 10, 0 }, Neck = { 0, -8, 0 }, RightShoulder = { 70, 5, 10 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { -20, 0, -30 } }),
-	}),
-	-- Heavy: two-handed overhead chop, rises up then slams down
-	Heavy = attack({
-		antic = with(SET_FEET, { Root = { 0, 0, 0, 0, 0.1, 0.2 }, Waist = { 20, 0, 0 }, Neck = { 15, 0, 0 }, RightShoulder = { 170, 15, 0 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { 165, -20, 0 }, LeftElbow = { 45, 0, 0 } }),
-		coil = with(SET_FEET, { Root = { 0, 0, 0, 0, 0.18, 0.3 }, Waist = { 30, 0, 0 }, Neck = { 20, 0, 0 }, RightShoulder = { 188, 15, 0 }, RightElbow = { 62, 0, 0 }, LeftShoulder = { 183, -20, 0 }, LeftElbow = { 62, 0, 0 } }),
-		contact = with(LUNGE_LEFT, { Root = { 0, 0, 0, 0, -0.5, -0.7 }, Waist = { -30, 0, 0 }, Neck = { -10, 0, 0 }, RightShoulder = { 72, 10, 0 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { 72, -15, 0 }, LeftElbow = { 0, 0, 0 } }),
-		follow = with(LUNGE_LEFT, { Root = { 0, 0, 0, 0, -0.62, -0.8 }, Waist = { -42, 0, 0 }, Neck = { -18, 0, 0 }, RightShoulder = { 32, 10, 0 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { 32, -15, 0 }, LeftElbow = { 0, 0, 0 } }),
-		settle = with(SET_FEET, { Root = { 0, 0, 0, 0, -0.3, -0.4 }, Waist = { -20, 0, 0 }, Neck = { -8, 0, 0 }, RightShoulder = { 45, 10, 0 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { 45, -15, 0 }, LeftElbow = { 30, 0, 0 } }),
-	}),
-	-- Sweep (unparryable): low crouching spin-slash
-	Sweep = attack({
-		antic = with(CROUCH, { Root = { 0, -35, 0, 0, -0.3, 0 }, Waist = { -10, -80, 0 }, Neck = { 0, 70, 0 }, RightShoulder = { 0, -70, 85 }, RightElbow = { 20, 0, 0 }, LeftShoulder = { 40, 0, -40 } }),
-		coil = with(CROUCH, { Root = { 0, -45, 0, 0, -0.45, 0 }, Waist = { -15, -100, 0 }, Neck = { 0, 85, 0 }, RightShoulder = { 0, -88, 85 }, RightElbow = { 25, 0, 0 }, LeftShoulder = { 50, 0, -45 } }),
-		contact = with(CROUCH, { Root = { 0, 30, 0, 0, -0.5, 0 }, Waist = { -20, 20, 0 }, Neck = { 0, -30, 0 }, RightShoulder = { 0, 95, 80 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -20, 0, -60 } }),
-		follow = with(CROUCH, { Root = { 0, 60, 0, 0, -0.5, 0 }, Waist = { -20, 92, 0 }, Neck = { 0, -60, 0 }, RightShoulder = { 0, 152, 75 }, RightElbow = { 0, 0, 0 }, LeftShoulder = { -30, 0, -70 } }),
-		settle = with(SET_FEET, { Root = { 0, 25, 0, 0, -0.2, 0 }, Waist = { -8, 40, 0 }, Neck = { 0, -25, 0 }, RightShoulder = { 10, 120, 70 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { 0, 0, -40 } }),
-	}),
+	Light2 = {
+		antic = { body = body(SET, { Root = { 0, 10, 0 }, Waist = { 0, 28, 0 }, Neck = { 0, -24, 0 }, LeftShoulder = { 10, 0, -40 } }), R = R({ -0.55, 0.35, -0.45 }, 0.55, { -0.45, 0.25, 0.85 }, { 0.6, -0.6, 0.3 }) },
+		coil = { body = body(SET, { Root = { 0, 15, 0, 0, -0.1, 0.12 }, Waist = { 0, 39, 0 }, Neck = { 0, -34, 0 }, LeftShoulder = { 0, 0, -50 } }), R = R({ -0.65, 0.4, -0.3 }, 0.5, { -0.25, 0.3, 1 }, { 0.7, -0.5, 0.3 }) },
+		contact = { body = body(LUNGE_R, { Root = { 0, -6, 0, 0, -0.22, -0.45 }, Waist = { -6, -6, 0 }, Neck = { 0, 6, 0 }, LeftShoulder = { 30, 0, -25 } }), R = R({ 0.1, 0.05, -1 }, 0.97, { 0.65, 0, -0.75 }) },
+		follow = { body = body(LUNGE_R, { Root = { 0, -16, 0, 0, -0.28, -0.55 }, Waist = { -8, -28, 0 }, Neck = { 0, 26, 0 }, LeftShoulder = { 40, 0, -20 } }), R = R({ 0.85, 0.0, -0.45 }, 0.92, { 0.9, -0.1, 0.45 }) },
+		settle = { body = body(SET, { Root = { 0, -6, 0, 0, -0.1, -0.2 }, Waist = { -3, -11, 0 }, Neck = { 0, 9, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ 0.35, -0.45, -0.8 }, 0.75, { 0.3, 0.15, -0.95 }) },
+	},
+	-- 3: overhead diagonal, high right -> low left
+	Light3 = {
+		antic = { body = body(SET, { Root = { 0, -12, 0 }, Waist = { 10, -25, 0 }, Neck = { -5, 22, 0 }, LeftShoulder = { 30, 0, -30 } }), R = R({ 0.45, 0.85, 0.15 }, 0.8, { 0.25, 0.25, 1 }, { 1, 0, 0.3 }) },
+		coil = { body = body(SET, { Root = { 0, -18, 0, 0, 0.06, 0.12 }, Waist = { 16, -35, 0 }, Neck = { -8, 32, 0 }, LeftShoulder = { 40, 0, -35 } }), R = R({ 0.4, 0.9, 0.25 }, 0.8, { 0.25, -0.3, 1 }, { 1, 0, 0.3 }) },
+		contact = { body = body(LUNGE_L, { Root = { 0, 8, 0, 0, -0.32, -0.45 }, Waist = { -18, 16, 0 }, Neck = { 5, -12, 0 }, LeftShoulder = { -10, 0, -40 } }), R = R({ 0.05, 0.25, -1 }, 0.97, { -0.45, -0.55, -0.7 }) },
+		follow = { body = body(LUNGE_L, { Root = { 0, 18, 0, 0, -0.42, -0.55 }, Waist = { -28, 30, 0 }, Neck = { 10, -25, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ -0.6, -0.55, -0.6 }, 0.92, { -0.6, -0.75, 0.25 }) },
+		settle = { body = body(SET, { Root = { 0, 6, 0, 0, -0.15, -0.2 }, Waist = { -10, 12, 0 }, Neck = { 0, -8, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.1, -0.5, -0.85 }, 0.75, { -0.3, 0.1, -0.95 }) },
+	},
+	-- 4: rising slash from a crouch, low left -> high right
+	Light4 = {
+		antic = { body = body(CROUCH, { Root = { 0, 18, 0, 0, -0.3, 0 }, Waist = { -15, 38, 0 }, Neck = { 10, -30, 0 }, LeftShoulder = { 20, 0, -45 } }), R = R({ -0.45, -0.75, -0.5 }, 0.8, { -0.6, -0.55, 0.55 }) },
+		coil = { body = body(CROUCH, { Root = { 0, 24, 0, 0, -0.42, 0.05 }, Waist = { -22, 48, 0 }, Neck = { 15, -40, 0 }, LeftShoulder = { 10, 0, -50 } }), R = R({ -0.5, -0.8, -0.35 }, 0.8, { -0.5, -0.65, 0.6 }) },
+		contact = { body = body(LUNGE_R, { Root = { 0, -5, 0, 0, -0.05, -0.42 }, Waist = { 8, -8, 0 }, Neck = { 0, 8, 0 }, LeftShoulder = { 30, 0, -50 } }), R = R({ 0.15, 0.15, -1 }, 0.97, { 0.5, 0.6, -0.6 }) },
+		follow = { body = body(SET, { Root = { 0, -14, 0, 0, 0.15, -0.32 }, Waist = { 20, -28, 0 }, Neck = { 16, 18, 0 }, LeftShoulder = LEFT_FLUNG.LeftShoulder }), R = R({ 0.6, 0.75, -0.3 }, 0.92, { 0.45, 0.85, 0.3 }, { 1, -0.3, 0.3 }) },
+		settle = { body = body(SET, { Root = { 0, -5, 0, 0, 0, -0.12 }, Waist = { 6, -12, 0 }, Neck = { 4, 6, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ 0.3, 0.05, -0.9 }, 0.75, { 0.2, 0.55, -0.8 }) },
+	},
+	-- 5 (finisher): two-handed lunging thrust
+	Light5 = {
+		antic = { body = body(LUNGE_R, { Root = { 0, -22, 0, 0, -0.18, 0.3 }, Waist = { 6, -40, 0 }, Neck = { 0, 38, 0 } }), R = R({ 0.55, -0.35, 0.45 }, 0.6, { -0.05, 0.1, -1 }), L = "grip" },
+		coil = { body = body(LUNGE_R, { Root = { 0, -28, 0, 0, -0.3, 0.42 }, Waist = { 12, -55, 0 }, Neck = { 0, 50, 0 } }), R = R({ 0.6, -0.3, 0.6 }, 0.55, { -0.05, 0.05, -1 }), L = "grip" },
+		contact = { body = body(DEEP_LUNGE, { Root = { 0, 6, 0, 0, -0.5, -1.0 }, Waist = { -20, 12, 0 }, Neck = { -5, -12, 0 } }), R = R({ 0, 0, -1 }, 1, { 0, 0, -1 }), L = "grip" },
+		follow = { body = body(DEEP_LUNGE, { Root = { 0, 10, 0, 0, -0.55, -1.12 }, Waist = { -26, 16, 0 }, Neck = { -8, -14, 0 } }), R = R({ 0, -0.05, -1 }, 1, { 0, -0.12, -1 }), L = "grip" },
+		settle = { body = body(LUNGE_L, { Root = { 0, 6, 0, 0, -0.28, -0.55 }, Waist = { -10, 8, 0 }, Neck = { 0, -6, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.75, { 0, 0.15, -1 }), L = "grip" },
+	},
+	-- Heavy: two-handed rising wind-up, then a diving overhead slam
+	Heavy = {
+		antic = { body = body(SET, { Root = { 0, 0, 0, 0, 0.1, 0.25 }, Waist = { 15, -10, 0 }, Neck = { 12, 6, 0 } }), R = R({ 0.3, 0.9, 0.25 }, 0.85, { 0, 0.35, 1 }, { 1, 0, 0.2 }), L = "grip" },
+		coil = { body = body(SET, { Root = { 0, 0, 0, 0, 0.18, 0.35 }, Waist = { 25, -10, 0 }, Neck = { 18, 6, 0 } }), R = R({ 0.25, 0.95, 0.35 }, 0.85, { 0, -0.25, 1 }, { 1, 0, 0.2 }), L = "grip" },
+		contact = { body = body(DEEP_LUNGE, { Root = { 0, 0, 0, 0, -0.6, -0.9 }, Waist = { -35, 0, 0 }, Neck = { -10, 0, 0 } }), R = R({ 0, 0.15, -1 }, 0.95, { 0, -0.55, -0.85 }), L = "grip" },
+		follow = { body = body(DEEP_LUNGE, { Root = { 0, 0, 0, 0, -0.72, -1.0 }, Waist = { -50, 0, 0 }, Neck = { -18, 0, 0 } }), R = R({ 0, -0.6, -0.8 }, 0.9, { 0, -0.95, -0.25 }), L = "grip" },
+		settle = { body = body(LUNGE_L, { Root = { 0, 0, 0, 0, -0.35, -0.5 }, Waist = { -20, 0, 0 }, Neck = { -6, 0, 0 } }), R = R({ 0.2, -0.4, -0.85 }, 0.8, { 0, -0.35, -0.95 }), L = "grip" },
+	},
+	-- Sweep (unparryable): crouching spin-slash
+	Sweep = {
+		antic = { body = body(CROUCH, { Root = { 0, -32, 0, 0, -0.32, 0 }, Waist = { -10, -75, 0 }, Neck = { 0, 65, 0 }, LeftShoulder = { 40, 0, -40 } }), R = R({ 0.9, -0.2, 0.35 }, 0.85, { 0.5, -0.2, 0.85 }) },
+		coil = { body = body(CROUCH, { Root = { 0, -42, 0, 0, -0.45, 0 }, Waist = { -15, -95, 0 }, Neck = { 0, 80, 0 }, LeftShoulder = { 50, 0, -45 } }), R = R({ 0.85, -0.25, 0.5 }, 0.85, { 0.3, -0.2, 1 }) },
+		contact = { body = body(CROUCH, { Root = { 0, 28, 0, 0, -0.5, 0 }, Waist = { -20, 18, 0 }, Neck = { 0, -28, 0 }, LeftShoulder = { -20, 0, -60 } }), R = R({ 0, -0.2, -1 }, 1, { -0.7, -0.15, -0.7 }) },
+		follow = { body = body(CROUCH, { Root = { 0, 55, 0, 0, -0.5, 0 }, Waist = { -20, 88, 0 }, Neck = { 0, -55, 0 }, LeftShoulder = { -30, 0, -70 } }), R = R({ -0.9, -0.2, -0.3 }, 0.95, { -0.8, -0.1, 0.6 }) },
+		settle = { body = body(SET, { Root = { 0, 22, 0, 0, -0.18, 0 }, Waist = { -6, 35, 0 }, Neck = { 0, -22, 0 }, LeftShoulder = LEFT_BALANCE.LeftShoulder }), R = R({ -0.3, -0.45, -0.8 }, 0.75, { -0.4, 0.05, -0.9 }) },
+	},
 })
 
--- Always on under everything for sword holders: forearm forward so the blade points ahead.
-Poses.Ready = with({ RightShoulder = { 15, 0, 8 }, RightElbow = { 75, 0, 0 } })
--- Holding the defend button: sword across the body in front of the face, weight down.
-Poses.Block = with(SET_FEET, { Root = { 0, 10, 0, 0, -0.15, 0 }, Waist = { -5, 10, 0 }, RightShoulder = { 92, 55, 0 }, RightElbow = { 65, 0, 0 }, LeftShoulder = { 80, -35, 0 }, LeftElbow = { 60, 0, 0 } })
--- Successful parry: sharp outward deflect.
-Poses.Parry = with(SET_FEET, { Root = { 0, -10, 0, 0, -0.1, 0.1 }, Waist = { 8, -28, 0 }, RightShoulder = { 135, -38, 25 }, RightElbow = { 15, 0, 0 }, LeftShoulder = { 40, 0, -50 } })
--- Got parried: arm knocked up and back, body rocked back.
-Poses.Recoil = { Root = { 0, -10, 0, 0, 0, 0.35 }, Waist = { 28, -15, 0 }, Neck = { 18, 0, 0 }, RightShoulder = { 155, -30, 40 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { 25, 0, -55 }, RightHip = { 20, 0, 0 }, RightKnee = { -25, 0, 0 } }
+-- Low relaxed guard (always on for sword holders): hand by the right hip, blade forward and slightly up.
+Poses.Ready = { R = R({ 0.3, -0.8, -0.5 }, 0.72, { -0.15, 0.3, -1 }) } :: Pose
+-- Holding defend: two-handed guard, blade across in front of the face.
+Poses.Block = { body = body(SET, { Root = { 0, 8, 0, 0, -0.15, 0 }, Waist = { -4, 12, 0 } }), R = R({ 0.3, 0.35, -0.85 }, 0.62, { -1, 0.2, -0.15 }, { 1, -0.5, 0.2 }), L = "grip" } :: Pose
+-- Successful parry: sharp outward deflect up and to the left.
+Poses.Parry = { body = body(SET, { Root = { 0, -10, 0, 0, -0.1, 0.1 }, Waist = { 8, -25, 0 }, LeftShoulder = { 40, 0, -50 } }), R = R({ 0.2, 0.8, -0.55 }, 0.85, { -0.6, 0.75, -0.25 }) } :: Pose
+-- Got parried: sword knocked up and back, body rocked back.
+Poses.Recoil = { body = { Root = { 0, -10, 0, 0, 0, 0.35 }, Waist = { 28, -15, 0 }, Neck = { 18, 0, 0 }, LeftShoulder = { 25, 0, -55 }, RightHip = { 20, 0, 0 }, RightKnee = { -25, 0, 0 } }, R = R({ 0.45, 0.85, 0.3 }, 0.85, { 0.3, 0.6, 0.75 }) } :: Pose
 -- Took a clean hit: flinch back.
-Poses.Flinch = { Root = { 0, 0, 0, 0, 0, 0.25 }, Waist = { 24, 10, 8 }, Neck = { 18, 0, 0 }, RightShoulder = { 25, 0, 40 }, LeftShoulder = { 25, 0, -40 } }
--- Posture broken / stunned: slumped, guard dropped.
-Poses.Broken = with(CROUCH, { Root = { 0, 0, 0, 0, -0.35, 0 }, Waist = { -30, 0, 6 }, Neck = { -25, 0, 0 }, RightShoulder = { -10, 0, 12 }, RightElbow = { 15, 0, 0 }, LeftShoulder = { -10, 0, -12 }, LeftElbow = { 15, 0, 0 } })
--- Dash: lean into the move, arms swept back.
-Poses.DashForward = { Root = { 0, 0, 0, 0, -0.2, 0 }, Waist = { -28, 0, 0 }, RightShoulder = { -50, 0, 15 }, LeftShoulder = { -50, 0, -15 } }
-Poses.DashBack = { Root = { 0, 0, 0, 0, -0.15, 0 }, Waist = { 22, 0, 0 }, RightShoulder = { 40, 0, 25 }, LeftShoulder = { 40, 0, -25 } }
+Poses.Flinch = { body = { Root = { 0, 0, 0, 0, 0, 0.25 }, Waist = { 24, 10, 8 }, Neck = { 18, 0, 0 }, LeftShoulder = { 25, 0, -40 } } } :: Pose
+-- Posture broken: slumped, sword point dropping to the ground.
+Poses.Broken = { body = body(CROUCH, { Root = { 0, 0, 0, 0, -0.35, 0 }, Waist = { -30, 0, 6 }, Neck = { -25, 0, 0 }, LeftShoulder = { -10, 0, -12 }, LeftElbow = { 15, 0, 0 } }), R = R({ 0.3, -0.95, -0.1 }, 0.9, { 0.1, -0.85, -0.5 }) } :: Pose
+-- Dash: lean into the move.
+Poses.DashForward = { body = { Root = { 0, 0, 0, 0, -0.2, 0 }, Waist = { -28, 0, 0 }, LeftShoulder = { -50, 0, -15 } } } :: Pose
+Poses.DashBack = { body = { Root = { 0, 0, 0, 0, -0.15, 0 }, Waist = { 22, 0, 0 }, LeftShoulder = { 40, 0, -25 } } } :: Pose
 
 local LIGHTS = { Poses.Attacks.Light1, Poses.Attacks.Light2, Poses.Attacks.Light3, Poses.Attacks.Light4, Poses.Attacks.Light5 }
 
@@ -147,8 +153,7 @@ function Poses.forAttack(attackName: string, combo: number?): AttackPoses
 	elseif attackName == "NpcSweep" then
 		return Poses.Attacks.Sweep
 	end
-	-- NpcLight: cycle through the first four slashes
 	return LIGHTS[((combo or 1) - 1) % 4 + 1]
 end
 
-return table.freeze(Poses)
+return Poses

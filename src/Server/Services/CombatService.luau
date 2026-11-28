@@ -219,7 +219,8 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 	return targets
 end
 
--- Placeholder sword welded to the right hand; the blade extends the forearm (-Y of the hand).
+-- Placeholder sword welded to the right hand like a real grip: the blade comes out of the fist
+-- along the hand's -Z (perpendicular to the forearm); the wrist aims it (see ArmIK).
 local function giveSword(model: Model)
 	local hand = model:FindFirstChild("RightHand")
 	if not hand or not hand:IsA("BasePart") or model:FindFirstChild("WB_Sword") then
@@ -253,11 +254,60 @@ local function giveSword(model: Model)
 		w.C0 = offset
 		w.Parent = p1
 	end
-	weld(hand, handle, CFrame.new(0, -0.25, 0))
+	local grip = hand:FindFirstChild("RightGripAttachment")
+	local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
+	-- Rotate the handle so its -Y (toward the blade) lines up with the hand's -Z.
+	weld(hand, handle, CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.15, 0))
 	weld(handle, guard, CFrame.new(0, -0.5, 0))
 	weld(handle, blade, CFrame.new(0, -0.5 - 0.07 - 1.6, 0))
 	sword.Parent = model
 	model:SetAttribute("HasSword", true)
+end
+
+-- NPC steps forward during the end of its windup (stops short of whoever is in front).
+local LUNGE_START = 0.6
+local LUNGE_STOP_DISTANCE = 3.2
+local function lungeNpc(e: Entity, def: Config.AttackDef, token: number)
+	local distance = def.lunge or 0
+	task.delay(def.windup * LUNGE_START, function()
+		if e.attackToken ~= token or not isAlive(e) then
+			return
+		end
+		local root = e.root
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local room = math.huge
+		for other in _entities do
+			if other ~= e.model then
+				local otherRoot = other:FindFirstChild("HumanoidRootPart")
+				if otherRoot and otherRoot:IsA("BasePart") then
+					local offset = otherRoot.Position - root.Position
+					if offset:Dot(look) > 0 then
+						room = math.min(room, offset.Magnitude)
+					end
+				end
+			end
+		end
+		local travel = math.clamp(math.min(distance, room - LUNGE_STOP_DISTANCE), 0, distance)
+		if travel < 0.3 or look.Magnitude < 0.01 then
+			return
+		end
+		local duration = def.windup * (1 - LUNGE_START)
+		local attachment = Instance.new("Attachment")
+		attachment.Parent = root
+		local velocity = Instance.new("LinearVelocity")
+		velocity.Attachment0 = attachment
+		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		velocity.PrimaryTangentAxis = Vector3.xAxis
+		velocity.SecondaryTangentAxis = Vector3.zAxis
+		velocity.PlaneVelocity = Vector2.new(look.Unit.X, look.Unit.Z) * (travel / duration)
+		velocity.MaxForce = math.huge
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.Parent = root
+		task.delay(duration, function()
+			velocity:Destroy()
+			attachment:Destroy()
+		end)
+	end)
 end
 
 -- ===== public API =====
@@ -303,6 +353,11 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	local token = e.attackToken
 	e.phase = "Windup"
 	e.sprinting = false
+	-- NPCs step into their swings (players lunge on their own client; see AnimController).
+	if e.isNpc and def.lunge then
+		lungeNpc(e, def, token)
+	end
+
 	-- Clients time the swing animation off the server clock so it lands exactly when the hit does.
 	fx(Net.FX.Windup, e.model, nil, { attack = attackName, t = workspace:GetServerTimeNow(), combo = e.comboIndex })
 

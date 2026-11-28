@@ -1,20 +1,20 @@
 --!strict
 -- Procedural combat animation for every fighter on screen (you, other players, NPCs).
--- Poses come from Shared/Modules/Poses. Attacks are timed off the SERVER clock
--- (Windup event carries the server start time), so the contact pose lands exactly when
--- the server resolves the hit.
+--
+-- * Sword arm is driven by IK (Shared/Modules/ArmIK): poses give a hand path + blade direction, and
+--   keys are blended in polar form around the shoulder, so the blade travels in real arcs.
+-- * Left hand can join the handle ("grip") for two-handed moves.
+-- * Body (hips, torso, head, legs, free left arm) uses joint rotations from Shared/Modules/Poses.
+-- * Attacks are timed off the SERVER clock (Windup event carries the server start time): the contact
+--   key lands exactly when the server resolves the hit.
 --
 -- Attack timeline (W = windup, R = recovery), easing per segment:
---   0 -> 0.5W     ease into ANTIC (out-sine; weight fades in)      readable telegraph
---   -> 0.82W      ANTIC -> COIL (in-out sine, slow)                 held "last chance" moment
---   -> W          COIL -> CONTACT (in-quad, very fast)              the hit
---   -> W+0.18R    CONTACT -> FOLLOW (out-cubic, overshoot)          trail visible coil..follow
---   -> W+0.55R    FOLLOW -> SETTLE (in-out sine)
---   -> W+R        fade back to normal animation
--- Plus: ~60 ms hit-stop on impact, lower body eased off while walking, blade trail.
---
--- Layers on top of the walk/idle animation: Ready -> Block -> Broken -> Action.
--- Written to joint Transforms in PreSimulation (after the Animator), so ours win.
+--   0 -> 0.5W antic (out-sine, fades in) | -> 0.82W coil (in-out sine, slow hold + glint tell)
+--   -> W contact (in-quad, very fast) | -> W+0.18R follow (out-cubic overshoot, trail on)
+--   -> W+0.55R settle (in-out sine) | -> W+R fade back to guard
+-- Extras: 60 ms hit-stop, overlap springs on secondary joints, physical lunge for your own attacks.
+-- Layers each frame: Ready (low guard) -> Block -> Broken -> Action.
+-- Written in PreSimulation (after the Animator), so ours win.
 
 local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
@@ -23,9 +23,11 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Modules = Shared:WaitForChild("Modules")
 local Config = require(Shared:WaitForChild("Config"))
-local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
-local Poses = require(Shared:WaitForChild("Modules"):WaitForChild("Poses"))
+local Net = require(Modules:WaitForChild("Net"))
+local Poses = require(Modules:WaitForChild("Poses"))
+local ArmIK = require(Modules:WaitForChild("ArmIK"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
 
 local NPC_TAG = "CombatNPC"
@@ -36,10 +38,12 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local TRAIL_LIFETIME = 0.18
--- Exaggerated clarity: attack poses pushed past the authored values so they read from far away.
-local ATTACK_EXAGGERATION = 1.2
--- Overlapping action: these joints chase their target with a slight lag (higher = snappier).
--- The sword arm (RightShoulder/RightElbow) is NOT lagged: its timing is gameplay.
+local ATTACK_EXAGGERATION = 1.2 -- body poses of attacks pushed past authored values
+local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
+local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
+local DEFAULT_POLE_L = Vector3.new(-0.5, -1, 0.3).Unit
+local LUNGE_START = 0.6 -- your own lunge runs from 0.6W to W
+local LUNGE_STOP_DISTANCE = 3.2 -- don't lunge into someone closer than this
 local OVERLAP_SPEED: { [string]: number } = {
 	Neck = 16,
 	LeftShoulder = 14,
@@ -54,42 +58,46 @@ local OVERLAP_SPEED: { [string]: number } = {
 local GLINT_TEXTURE = "rbxasset://textures/particles/sparkles_main.dds"
 
 type CFPose = { [string]: CFrame }
+type Arm = { dir: Vector3, reach: number, blade: Vector3, pole: Vector3 }
+type Compiled = { body: CFPose, arm: Arm?, grip: number }
 type EaseFn = (number) -> number
-type Key = { t: number, pose: CFPose, ease: EaseFn }
+type Key = { t: number, pose: Compiled, ease: EaseFn }
 type Action = {
 	kind: "Attack" | "Transient",
-	start: number, -- server time for attacks, os.clock() for transients
+	start: number,
 	duration: number,
 	keys: { Key }?,
 	trailFrom: number,
 	trailTo: number,
-	pose: CFPose?,
+	pose: Compiled?,
 	fadeIn: number,
 	hold: number,
 	fadeOut: number,
-	frozenAt: number?, -- hit-stop: elapsed time to hold
+	frozenAt: number?,
 	frozenUntil: number,
 }
 type State = {
 	model: Model,
 	joints: { [string]: Instance },
+	rigR: ArmIK.Rig?,
+	rigL: ArmIK.Rig?,
 	lastWritten: { [string]: CFrame },
+	smoothed: { [string]: CFrame },
 	action: Action?,
 	blockW: number,
 	brokenW: number,
 	isNpc: boolean,
 	trail: Trail?,
-	glint: ParticleEmitter?,
-	smoothed: { [string]: CFrame },
 }
 
 local AnimController = {}
 
 local _player = Players.LocalPlayer
 local _states: { [Model]: State } = {}
-local _cf: { [any]: CFPose } = {}
+local _compiled: { [any]: Compiled } = {}
+local _compiledAttack: { [any]: Compiled } = {}
 
--- ===== easing =====
+-- ===== math helpers =====
 
 local function clamp01(x: number): number
 	return math.clamp(x, 0, 1)
@@ -115,50 +123,95 @@ local Ease = {
 	end,
 }
 
--- ===== helpers =====
-
-local _cfScaled: { [any]: CFPose } = {}
-
-local function buildCF(pose: Poses.Pose, scale: number): CFPose
-	local out: CFPose = {}
-	for joint, v in pose do
-		local rot = CFrame.Angles(math.rad(v[1] * scale), math.rad(v[2] * scale), math.rad(v[3] * scale))
-		out[joint] = if v[4] then CFrame.new(v[4] * scale, (v[5] or 0) * scale, (v[6] or 0) * scale) * rot else rot
-	end
-	return out
+local function vec(t: { number }?): Vector3?
+	return if t then Vector3.new(t[1], t[2], t[3]) else nil
 end
 
-local function toCF(pose: Poses.Pose): CFPose
-	local cached = _cf[pose]
-	if not cached then
-		cached = buildCF(pose, 1)
-		_cf[pose] = cached
+-- Spherical interpolation between directions (keeps arcs round; handles near-opposite vectors).
+local function slerp(a: Vector3, b: Vector3, t: number): Vector3
+	local dot = math.clamp(a:Dot(b), -1, 1)
+	local angle = math.acos(dot)
+	if angle < 1e-3 then
+		return a:Lerp(b, t)
 	end
-	return cached
-end
-
--- Attack keys get the exaggeration multiplier.
-local function toAttackCF(pose: Poses.Pose): CFPose
-	local cached = _cfScaled[pose]
-	if not cached then
-		cached = buildCF(pose, ATTACK_EXAGGERATION)
-		_cfScaled[pose] = cached
-	end
-	return cached
-end
-
-local function blendPoses(a: CFPose, b: CFPose, alpha: number): CFPose
-	local out: CFPose = {}
-	for joint, cf in a do
-		out[joint] = cf:Lerp(b[joint] or CFrame.identity, alpha)
-	end
-	for joint, cf in b do
-		if not a[joint] then
-			out[joint] = CFrame.identity:Lerp(cf, alpha)
+	local axis = a:Cross(b)
+	if axis.Magnitude < 1e-3 then
+		axis = a:Cross(Vector3.yAxis)
+		if axis.Magnitude < 1e-3 then
+			axis = a:Cross(Vector3.xAxis)
 		end
 	end
-	return out
+	return CFrame.fromAxisAngle(axis.Unit, angle * t) * a
 end
+
+local function blendArm(a: Arm?, b: Arm?, t: number): Arm?
+	if not a then
+		return if t >= 0.5 then b else nil
+	end
+	if not b or t <= 0 then
+		return a
+	end
+	return {
+		dir = slerp(a.dir, b.dir, t),
+		reach = a.reach + (b.reach - a.reach) * t,
+		blade = slerp(a.blade, b.blade, t),
+		pole = slerp(a.pole, b.pole, t),
+	}
+end
+
+local function compile(pose: Poses.Pose, scale: number): Compiled
+	local bodyCF: CFPose = {}
+	if pose.body then
+		for joint, v in pose.body do
+			local rot = CFrame.Angles(math.rad(v[1] * scale), math.rad(v[2] * scale), math.rad(v[3] * scale))
+			bodyCF[joint] = if v[4] then CFrame.new(v[4] * scale, (v[5] or 0) * scale, (v[6] or 0) * scale) * rot else rot
+		end
+	end
+	local arm: Arm? = nil
+	if pose.R then
+		local spec = pose.R
+		arm = {
+			dir = (vec(spec.dir) :: Vector3).Unit,
+			reach = spec.reach,
+			blade = (vec(spec.blade) :: Vector3).Unit,
+			pole = (vec(spec.pole) or DEFAULT_POLE_R).Unit,
+		}
+	end
+	return { body = bodyCF, arm = arm, grip = if pose.L == "grip" then 1 else 0 }
+end
+
+local function compiled(pose: Poses.Pose): Compiled
+	local c = _compiled[pose]
+	if not c then
+		c = compile(pose, 1)
+		_compiled[pose] = c
+	end
+	return c
+end
+
+local function compiledAttack(pose: Poses.Pose): Compiled
+	local c = _compiledAttack[pose]
+	if not c then
+		c = compile(pose, ATTACK_EXAGGERATION)
+		_compiledAttack[pose] = c
+	end
+	return c
+end
+
+local function blendCompiled(a: Compiled, b: Compiled, t: number): Compiled
+	local body: CFPose = {}
+	for joint, cf in a.body do
+		body[joint] = cf:Lerp(b.body[joint] or CFrame.identity, t)
+	end
+	for joint, cf in b.body do
+		if not a.body[joint] then
+			body[joint] = CFrame.identity:Lerp(cf, t)
+		end
+	end
+	return { body = body, arm = blendArm(a.arm, b.arm, t), grip = a.grip + (b.grip - a.grip) * t }
+end
+
+-- ===== sword trail + glint =====
 
 local function setupTrail(model: Model): Trail?
 	local sword = model:FindFirstChild("WB_Sword")
@@ -185,18 +238,13 @@ local function setupTrail(model: Model): Trail?
 	trail.Attachment1 = a1
 	trail.Lifetime = TRAIL_LIFETIME
 	trail.MinLength = 0.05
-	trail.FaceCamera = false
 	trail.LightEmission = 0.7
 	trail.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 200, 255))
-	trail.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.15),
-		NumberSequenceKeypoint.new(1, 1),
-	})
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
 	trail.WidthScale = NumberSequence.new(1, 0.4)
 	trail.Enabled = false
 	trail.Parent = blade
 
-	-- Glint at the blade tip: the "it's coming, parry now" tell at the top of the wind-up.
 	local glint = Instance.new("ParticleEmitter")
 	glint.Name = "WB_Glint"
 	glint.Texture = GLINT_TEXTURE
@@ -208,10 +256,7 @@ local function setupTrail(model: Model): Trail?
 		NumberSequenceKeypoint.new(0.3, 2.6),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	glint.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(1, 0.6),
-	})
+	glint.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.6) })
 	glint.Rotation = NumberRange.new(0, 45)
 	glint.RotSpeed = NumberRange.new(180)
 	glint.LightEmission = 1
@@ -230,6 +275,8 @@ local function emitGlint(state: State, unparryable: boolean)
 	end
 end
 
+-- ===== state =====
+
 local function getState(model: Model): State?
 	local existing = _states[model]
 	if existing then
@@ -237,24 +284,28 @@ local function getState(model: Model): State?
 	end
 	local joints: { [string]: Instance } = {}
 	for _, d in model:GetDescendants() do
-		if (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) and table.find(Poses.JOINTS, d.Name) then
+		if
+			(d:IsA("Motor6D") or d:IsA("AnimationConstraint"))
+			and (table.find(Poses.BODY_JOINTS, d.Name) or table.find(Poses.ARM_JOINTS, d.Name))
+		then
 			joints[d.Name] = d
 		end
 	end
-	if not joints.RightShoulder then
+	if not joints.RightShoulder or not joints.RightElbow or not joints.RightWrist then
 		return nil
 	end
 	local state: State = {
 		model = model,
 		joints = joints,
+		rigR = ArmIK.measure(model, "Right"),
+		rigL = ArmIK.measure(model, "Left"),
 		lastWritten = {},
+		smoothed = {},
 		action = nil,
 		blockW = 0,
 		brokenW = 0,
 		isNpc = CollectionService:HasTag(model, NPC_TAG),
 		trail = nil,
-		glint = nil,
-		smoothed = {},
 	}
 	_states[model] = state
 	return state
@@ -276,7 +327,7 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 		keys = nil,
 		trailFrom = 0,
 		trailTo = 0,
-		pose = toCF(pose),
+		pose = compiled(pose),
 		fadeIn = fadeIn,
 		hold = hold,
 		fadeOut = fadeOut,
@@ -291,15 +342,12 @@ local function hitStop(model: Model?)
 	if not action or action.kind ~= "Attack" then
 		return
 	end
-	local now = os.clock()
-	local elapsed = Workspace:GetServerTimeNow() - action.start
-	action.frozenAt = elapsed
-	action.frozenUntil = now + HITSTOP
-	action.start += HITSTOP -- the rest of the attack plays HITSTOP later
+	action.frozenAt = Workspace:GetServerTimeNow() - action.start
+	action.frozenUntil = os.clock() + HITSTOP
+	action.start += HITSTOP
 end
 
--- Returns the target pose + weight for an action, or nil when it's over. Also the elapsed time.
-local function sampleAction(action: Action, serverNow: number, clockNow: number): (CFPose?, number, number)
+local function sampleAction(action: Action, serverNow: number, clockNow: number): (Compiled?, number, number)
 	if action.kind == "Transient" then
 		local e = clockNow - action.start
 		if e >= action.duration then
@@ -311,7 +359,6 @@ local function sampleAction(action: Action, serverNow: number, clockNow: number)
 			else 1 - Ease.smooth((e - action.fadeIn - action.hold) / action.fadeOut)
 		return action.pose, weight, e
 	end
-
 	local e = math.max(0, serverNow - action.start)
 	if action.frozenAt and clockNow < action.frozenUntil then
 		e = action.frozenAt
@@ -327,7 +374,7 @@ local function sampleAction(action: Action, serverNow: number, clockNow: number)
 	for i = 1, #keys - 1 do
 		local a, b = keys[i], keys[i + 1]
 		if e < b.t then
-			return blendPoses(a.pose, b.pose, b.ease((e - a.t) / (b.t - a.t))), 1, e
+			return blendCompiled(a.pose, b.pose, b.ease((e - a.t) / (b.t - a.t))), 1, e
 		end
 	end
 	local last = keys[#keys]
@@ -336,23 +383,32 @@ end
 
 -- ===== per frame =====
 
+local function writeJoint(state: State, name: string, cf: CFrame)
+	local joint = state.joints[name]
+	if joint then
+		(joint :: any).Transform = cf
+		state.lastWritten[name] = cf
+	end
+end
+
 local function stepModel(state: State, dt: number, serverNow: number, clockNow: number)
 	local model = state.model
 	local isMe = model == _player.Character
+	local hasSword = model:GetAttribute("HasSword") == true
 
 	local defending = if isMe then InputController.isDefending else model:GetAttribute("Defending") == true
 	local broken = model:GetAttribute("Broken") == true
 	state.blockW += ((if defending and not broken then 1 else 0) - state.blockW) * math.min(1, dt * BLOCK_BLEND_SPEED)
 	state.brokenW += ((if broken then 1 else 0) - state.brokenW) * math.min(1, dt * BROKEN_BLEND_SPEED)
 
-	local actionPose: CFPose?, actionW, elapsed = nil, 0, 0
+	-- Action layer (or a frozen debug pose)
+	local actionPose: Compiled?, actionW, elapsed = nil, 0, 0
 	local debugPose = model:GetAttribute("DebugPose")
 	if type(debugPose) == "string" and debugPose ~= "" then
-		-- Tuning aid: "Block", "Light1.contact", ...
 		local group, part = string.match(debugPose, "^(%w+)%.?(%w*)$")
 		local p = if group and part ~= "" then ((Poses.Attacks :: any)[group] or {})[part] else (Poses :: any)[group or ""]
 		if type(p) == "table" then
-			actionPose, actionW = toCF(p), 1
+			actionPose, actionW = compiledAttack(p), 1
 		end
 	elseif state.action then
 		actionPose, actionW, elapsed = sampleAction(state.action, serverNow, clockNow)
@@ -361,17 +417,14 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		end
 	end
 
-	-- Blade trail during the swing
-	if model:GetAttribute("HasSword") then
+	-- Trail during the swing
+	if hasSword then
 		if not state.trail or not state.trail.Parent then
 			state.trail = setupTrail(model)
 		end
 		local action = state.action
 		if state.trail then
-			state.trail.Enabled = action ~= nil
-				and action.kind == "Attack"
-				and elapsed >= action.trailFrom
-				and elapsed <= action.trailTo
+			state.trail.Enabled = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
 		end
 	end
 
@@ -380,35 +433,32 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	local walking = Vector3.new(velocity.X, 0, velocity.Z).Magnitude > 3
 	local lowerScale = if walking then WALKING_LOWER_BODY_WEIGHT else 1
 
-	local ready = if model:GetAttribute("HasSword") then toCF(Poses.Ready) else nil
-	local block = toCF(Poses.Block)
-	local brokenPose = toCF(Poses.Broken)
+	local ready = compiled(Poses.Ready)
+	local block = compiled(Poses.Block)
+	local brokenPose = compiled(Poses.Broken)
 
-	for name, joint in state.joints do
-		local j = joint :: any
-		local current: CFrame = j.Transform
-		-- If nothing (Animator) wrote this joint since our last write, start from rest, not our own output.
+	-- ----- body joints -----
+	for _, name in Poses.BODY_JOINTS do
+		local joint = state.joints[name]
+		if not joint then
+			continue
+		end
+		local current: CFrame = (joint :: any).Transform
 		local last = state.lastWritten[name]
 		if last and current == last then
-			current = CFrame.identity
+			current = CFrame.identity -- nothing else wrote it since us: start from rest
 		end
 		local scale = if Poses.LOWER_BODY[name] then lowerScale else 1
-
 		local cf = current
-		if ready and ready[name] then
-			cf = cf:Lerp(ready[name], 1)
+		if block.body[name] and state.blockW > 0 then
+			cf = cf:Lerp(block.body[name], state.blockW * scale)
 		end
-		if block[name] and state.blockW > 0 then
-			cf = cf:Lerp(block[name], state.blockW * scale)
+		if brokenPose.body[name] and state.brokenW > 0 then
+			cf = cf:Lerp(brokenPose.body[name], state.brokenW * scale)
 		end
-		if brokenPose[name] and state.brokenW > 0 then
-			cf = cf:Lerp(brokenPose[name], state.brokenW * scale)
+		if actionPose and actionPose.body[name] and actionW > 0 then
+			cf = cf:Lerp(actionPose.body[name], actionW * scale)
 		end
-		if actionPose and actionPose[name] and actionW > 0 then
-			cf = cf:Lerp(actionPose[name], actionW * scale)
-		end
-
-		-- Overlapping action: secondary joints trail behind their target a little.
 		local speed = OVERLAP_SPEED[name]
 		if speed then
 			local prev = state.smoothed[name]
@@ -417,17 +467,74 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 			end
 			state.smoothed[name] = cf
 		end
+		writeJoint(state, name, cf)
+	end
 
-		j.Transform = cf
-		state.lastWritten[name] = cf
+	-- ----- sword arm (IK) -----
+	local rigR = state.rigR
+	if not hasSword or not rigR then
+		return
+	end
+	local arm = ready.arm :: Arm
+	local grip = 0
+	if state.blockW > 0.001 then
+		arm = blendArm(arm, block.arm, state.blockW) :: Arm
+		grip += (block.grip - grip) * state.blockW
+	end
+	if state.brokenW > 0.001 then
+		arm = blendArm(arm, brokenPose.arm, state.brokenW) :: Arm
+		grip += (brokenPose.grip - grip) * state.brokenW
+	end
+	if actionPose and actionW > 0 then
+		if actionPose.arm then
+			arm = blendArm(arm, actionPose.arm, actionW) :: Arm
+		end
+		grip += (actionPose.grip - grip) * actionW
+	end
+
+	-- Poses give arm directions relative to the CHARACTER's facing; IK works in UpperTorso space.
+	-- Undo the hip + waist twist we just wrote, so the blade goes where the pose says however the torso turns.
+	local rootT = state.lastWritten.Root or CFrame.identity
+	local waistT = state.lastWritten.Waist or CFrame.identity
+	local toTorso = (rootT.Rotation * waistT.Rotation):Inverse()
+	local dirT = toTorso * arm.dir
+	local bladeT = toTorso * arm.blade
+	local poleT = toTorso * arm.pole
+
+	local target = ArmIK.targetFrom(rigR, dirT, arm.reach)
+	local sR, eR, wR = ArmIK.solve(rigR, target, bladeT, poleT)
+	writeJoint(state, "RightShoulder", sR)
+	writeJoint(state, "RightElbow", eR)
+	writeJoint(state, "RightWrist", wR)
+
+	-- ----- left hand joins the handle -----
+	local rigL = state.rigL
+	if grip > 0.01 and rigL then
+		local wristPos = rigR.shoulder + sR * (rigR.u0 + eR * rigR.f0)
+		local handle = wristPos - bladeT * GRIP_HANDLE_OFFSET
+		local sL, eL, wL = ArmIK.solve(rigL, handle, bladeT, toTorso * DEFAULT_POLE_L)
+		local function mix(name: string, ik: CFrame)
+			local joint = state.joints[name]
+			if joint then
+				local base: CFrame = (joint :: any).Transform -- body pass already wrote shoulders/elbow
+				if name == "LeftWrist" then
+					local last = state.lastWritten[name]
+					if last and base == last then
+						base = CFrame.identity
+					end
+				end
+				writeJoint(state, name, base:Lerp(ik, grip))
+			end
+		end
+		mix("LeftShoulder", sL)
+		mix("LeftElbow", eL)
+		mix("LeftWrist", wL)
 	end
 end
 
 local function onStep(dt: number)
 	local serverNow = Workspace:GetServerTimeNow()
 	local clockNow = os.clock()
-
-	-- Track every player character + NPC fighter (they may stream in late).
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		if character then
@@ -439,7 +546,6 @@ local function onStep(dt: number)
 			getState(model)
 		end
 	end
-
 	for model, state in _states do
 		local humanoid = model.Parent and model:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then
@@ -448,6 +554,74 @@ local function onStep(dt: number)
 		end
 		stepModel(state, dt, serverNow, clockNow)
 	end
+end
+
+-- ===== your own lunge =====
+
+local function nearestOtherFighter(root: BasePart): number
+	local best = math.huge
+	local function check(model: Instance)
+		if model:IsA("Model") and model ~= _player.Character then
+			local r = model:FindFirstChild("HumanoidRootPart")
+			if r and r:IsA("BasePart") then
+				local offset = r.Position - root.Position
+				-- only people roughly in front of us
+				if offset:Dot(root.CFrame.LookVector) > 0 then
+					best = math.min(best, offset.Magnitude)
+				end
+			end
+		end
+	end
+	for _, npc in CollectionService:GetTagged(NPC_TAG) do
+		check(npc)
+	end
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			check(player.Character)
+		end
+	end
+	return best
+end
+
+local function lungeSelf(def: Config.AttackDef, serverStart: number, finisher: boolean)
+	local distance = def.lunge or 0
+	if finisher then
+		distance *= 2
+	end
+	if distance <= 0 then
+		return
+	end
+	local startIn = def.windup * LUNGE_START - (Workspace:GetServerTimeNow() - serverStart)
+	local duration = def.windup * (1 - LUNGE_START)
+	task.delay(math.max(0, startIn), function()
+		local character = _player.Character
+		local root = character and character:FindFirstChild("HumanoidRootPart")
+		if not root or not root:IsA("BasePart") or character:GetAttribute("Stunned") then
+			return
+		end
+		local room = nearestOtherFighter(root) - LUNGE_STOP_DISTANCE
+		local travel = math.clamp(math.min(distance, room), 0, distance)
+		if travel < 0.3 then
+			return
+		end
+		local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+		local attachment = Instance.new("Attachment")
+		attachment.Parent = root
+		local velocity = Instance.new("LinearVelocity")
+		velocity.Attachment0 = attachment
+		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		velocity.PrimaryTangentAxis = Vector3.xAxis
+		velocity.SecondaryTangentAxis = Vector3.zAxis
+		local speed = travel / duration
+		velocity.PlaneVelocity = Vector2.new(look.Unit.X, look.Unit.Z) * speed
+		velocity.MaxForce = math.huge
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.Parent = root
+		task.delay(duration, function()
+			velocity:Destroy()
+			attachment:Destroy()
+		end)
+	end)
 end
 
 -- ===== combat events =====
@@ -461,22 +635,12 @@ local function startAttack(model: Model, attackName: string, combo: number?, ser
 	local p = Poses.forAttack(attackName, combo)
 	local w, r = def.windup, def.recovery
 	local keys: { Key } = {
-		{ t = w * KEY_TIMES.antic, pose = toAttackCF(p.antic), ease = Ease.outSine },
-		{ t = w * KEY_TIMES.coil, pose = toAttackCF(p.coil), ease = Ease.inOutSine },
-		{ t = w, pose = toAttackCF(p.contact), ease = Ease.inQuad },
-		{ t = w + r * FOLLOW_AT, pose = toAttackCF(p.follow), ease = Ease.outCubic },
-		{ t = w + r * SETTLE_AT, pose = toAttackCF(p.settle), ease = Ease.inOutSine },
+		{ t = w * KEY_TIMES.antic, pose = compiledAttack(p.antic), ease = Ease.outSine },
+		{ t = w * KEY_TIMES.coil, pose = compiledAttack(p.coil), ease = Ease.inOutSine },
+		{ t = w, pose = compiledAttack(p.contact), ease = Ease.inQuad },
+		{ t = w + r * FOLLOW_AT, pose = compiledAttack(p.follow), ease = Ease.outCubic },
+		{ t = w + r * SETTLE_AT, pose = compiledAttack(p.settle), ease = Ease.inOutSine },
 	}
-
-	-- Glint at the coil (top of the wind-up) for anyone attacking you; your own swings don't need a tell.
-	if model ~= _player.Character then
-		local delayToCoil = w * KEY_TIMES.coil - (Workspace:GetServerTimeNow() - serverStart)
-		task.delay(math.max(0, delayToCoil), function()
-			if state.action and state.action.start == serverStart then
-				emitGlint(state, def.unparryable == true)
-			end
-		end)
-	end
 	state.action = {
 		kind = "Attack",
 		start = serverStart,
@@ -491,6 +655,19 @@ local function startAttack(model: Model, attackName: string, combo: number?, ser
 		frozenAt = nil,
 		frozenUntil = 0,
 	}
+
+	if model == _player.Character then
+		local finisher = attackName == "PlayerLight" and combo == Config.Combat.LIGHT_ATTACK_CHAIN
+		lungeSelf(def, serverStart, finisher)
+	else
+		-- Glint at the coil: the "parry now" tell (red = unparryable, dodge it).
+		local delayToCoil = w * KEY_TIMES.coil - (Workspace:GetServerTimeNow() - serverStart)
+		task.delay(math.max(0, delayToCoil), function()
+			if state.action and state.action.keys == keys then
+				emitGlint(state, def.unparryable == true)
+			end
+		end)
+	end
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
@@ -503,11 +680,10 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2)
 		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2)
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
-		hitStop(asModel(b)) -- attacker freezes a beat on impact
+		hitStop(asModel(b))
 		local model = asModel(a)
 		local state = model and getState(model)
 		if kind == Net.FX.Hit and state then
-			-- NPCs keep swinging through hits during their windup (server gives them armor).
 			if not (state.isNpc and state.action and state.action.kind == "Attack") then
 				startTransient(model, Poses.Flinch, 0.04, if extra then 0.22 else 0.08, 0.18)
 			end
@@ -516,7 +692,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		local model = asModel(a)
 		local state = model and getState(model)
 		if state then
-			state.action = nil -- Broken layer takes over
+			state.action = nil
 		end
 	elseif kind == Net.FX.Dash then
 		local model = asModel(a)

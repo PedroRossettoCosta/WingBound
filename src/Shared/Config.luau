@@ -43,6 +43,7 @@ export type AttackDef = {
 	width: number,
 	stamina: number?,
 	unparryable: boolean?,
+	lunge: number?, -- studs the attacker steps forward during the end of the windup (x2 on the combo finisher)
 }
 
 local function attack(def: AttackDef): AttackDef
@@ -50,11 +51,11 @@ local function attack(def: AttackDef): AttackDef
 end
 
 Config.Attacks = table.freeze({
-	PlayerLight = attack({ windup = 0.22, recovery = 0.28, damage = 10, posture = 8, range = 6, width = 5 }),
-	PlayerHeavy = attack({ windup = 0.55, recovery = 0.5, damage = 18, posture = 22, range = 7, width = 6, stamina = 15 }),
-	NpcLight = attack({ windup = 0.55, recovery = 0.6, damage = 8, posture = 10, range = 6.5, width = 5 }),
-	NpcHeavy = attack({ windup = 0.85, recovery = 0.8, damage = 15, posture = 20, range = 7.5, width = 6 }),
-	NpcSweep = attack({ windup = 0.9, recovery = 1.0, damage = 20, posture = 0, range = 9, width = 10, unparryable = true }),
+	PlayerLight = attack({ windup = 0.22, recovery = 0.28, damage = 10, posture = 8, range = 6, width = 5, lunge = 1.5 }),
+	PlayerHeavy = attack({ windup = 0.55, recovery = 0.5, damage = 18, posture = 22, range = 7, width = 6, stamina = 15, lunge = 4 }),
+	NpcLight = attack({ windup = 0.55, recovery = 0.6, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
+	NpcHeavy = attack({ windup = 0.85, recovery = 0.8, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
+	NpcSweep = attack({ windup = 0.9, recovery = 1.0, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
 })
 
 Config.Movement = table.freeze({
