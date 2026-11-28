@@ -219,6 +219,47 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 	return targets
 end
 
+-- Placeholder sword welded to the right hand; the blade extends the forearm (-Y of the hand).
+local function giveSword(model: Model)
+	local hand = model:FindFirstChild("RightHand")
+	if not hand or not hand:IsA("BasePart") or model:FindFirstChild("WB_Sword") then
+		return
+	end
+	local sword = Instance.new("Model")
+	sword.Name = "WB_Sword"
+
+	local function part(name: string, size: Vector3, color: Color3, material: Enum.Material): Part
+		local p = Instance.new("Part")
+		p.Name = name
+		p.Size = size
+		p.Color = color
+		p.Material = material
+		p.CanCollide = false
+		p.CanQuery = false
+		p.CanTouch = false
+		p.Massless = true
+		p.CastShadow = false
+		p.Parent = sword
+		return p
+	end
+	local handle = part("Handle", Vector3.new(0.22, 0.9, 0.22), Color3.fromRGB(90, 60, 40), Enum.Material.Wood)
+	local guard = part("Guard", Vector3.new(0.18, 0.14, 0.9), Color3.fromRGB(150, 130, 70), Enum.Material.Metal)
+	local blade = part("Blade", Vector3.new(0.1, 3.2, 0.36), Color3.fromRGB(200, 205, 215), Enum.Material.Metal)
+
+	local function weld(p0: BasePart, p1: BasePart, offset: CFrame)
+		local w = Instance.new("Weld")
+		w.Part0 = p0
+		w.Part1 = p1
+		w.C0 = offset
+		w.Parent = p1
+	end
+	weld(hand, handle, CFrame.new(0, -0.25, 0))
+	weld(handle, guard, CFrame.new(0, -0.5, 0))
+	weld(handle, blade, CFrame.new(0, -0.5 - 0.07 - 1.6, 0))
+	sword.Parent = model
+	model:SetAttribute("HasSword", true)
+end
+
 -- ===== public API =====
 
 function CombatService.getEntity(model: Model): Entity?
@@ -251,6 +292,8 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 		end
 		e.comboIndex = (e.comboIndex % COMBAT.LIGHT_ATTACK_CHAIN) + 1
 		finisher = e.comboIndex == COMBAT.LIGHT_ATTACK_CHAIN
+	elseif attackName == "NpcLight" then
+		e.comboIndex += 1 -- only used so NPC slashes alternate direction
 	else
 		e.comboIndex = 0
 	end
@@ -260,7 +303,8 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	local token = e.attackToken
 	e.phase = "Windup"
 	e.sprinting = false
-	fx(Net.FX.Windup, e.model, nil, attackName)
+	-- Clients time the swing animation off the server clock so it lands exactly when the hit does.
+	fx(Net.FX.Windup, e.model, nil, { attack = attackName, t = workspace:GetServerTimeNow(), combo = e.comboIndex })
 
 	task.delay(def.windup, function()
 		if e.attackToken ~= token or not isAlive(e) then
@@ -327,6 +371,9 @@ function CombatService.register(model: Model, player: Player?): Entity?
 
 	model:SetAttribute("MaxPosture", COMBAT.MAX_POSTURE)
 	model:SetAttribute("MaxStamina", STAMINA.MAX)
+	if model:GetAttribute("Behavior") ~= "Dummy" then
+		giveSword(model)
+	end
 
 	table.insert(e.connections, humanoid.Died:Connect(function()
 		CombatService.unregister(model)
@@ -413,6 +460,7 @@ local function onAction(player: Player, action: unknown)
 		e.dashReadyAt = t + MOVE.DASH_COOLDOWN
 		-- The client already started moving before this arrived, so extend i-frames by its ping.
 		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
+		fx(Net.FX.Dash, e.model)
 	end
 end
 

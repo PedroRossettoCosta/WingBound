@@ -23,6 +23,9 @@ local A = Net.Actions
 
 local InputController = {}
 
+-- Read by AnimController so your own guard comes up instantly (no wait for the server).
+InputController.isDefending = false
+
 local _player = Players.LocalPlayer
 local _remote: RemoteEvent
 local _sprintToggled = false
@@ -82,8 +85,10 @@ end
 
 local function onDefend(_: string, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then
+		InputController.isDefending = true
 		send(A.DefendDown)
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+		InputController.isDefending = false
 		send(A.DefendUp)
 	end
 	return Enum.ContextActionResult.Sink

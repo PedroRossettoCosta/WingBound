@@ -119,7 +119,7 @@ end
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	local me = _player.Character
 	if kind == Net.FX.Windup then
-		local def = (Config.Attacks :: any)[extra] :: Config.AttackDef?
+		local def = (Config.Attacks :: any)[extra and extra.attack] :: Config.AttackDef?
 		if def and a ~= me then
 			flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup, def.windup, 0.35)
 		end

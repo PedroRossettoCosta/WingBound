@@ -6,8 +6,9 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 ## Current state (updated 2026-11-27)
 - **Milestone:** M2 Combat core (gate: parry feels fair). Systems built + auto-tested 2026-11-28; needs the user's hands-on playtest.
 - **Review/Test:** project setup; combat (parry/block, posture, light/heavy, NPCs); movement (sprint, stamina, dash, shift-lock camera).
-- **Known gaps:** no animations or sounds yet (placeholder neon slashes + highlight flashes); mobile buttons not yet tested in Device Simulator; Raider/Captain sit in a temporary `RaiderTestArea`.
-- **Next:** user playtests and tunes feel (numbers in Config) -> animations (Studio `generate_animation` or Blender) + sounds -> DataStore saving -> bridge tutorial. Dragon modeling in Blender can run alongside.
+- **Animations:** procedural combat poses done (2026-11-28), synced to the server clock. Placeholder sword on every fighter.
+- **Known gaps:** no sounds yet; poses are a first pass (tune in `Shared/Modules/Poses.luau`); mobile buttons not yet tested in Device Simulator; Raider/Captain sit in a temporary `RaiderTestArea`.
+- **Next:** user playtests and tunes feel (numbers in Config, poses in Poses) -> sounds -> DataStore saving -> bridge tutorial. Dragon modeling in Blender can run alongside.
 - **Next up (To do):** combat one-button parry/block, posture system, test NPC with telegraphed attacks, mobile button, DataStore saving, bridge tutorial.
 - **Open decisions:** see `docs/design.md` > Open decisions.
 
@@ -28,12 +29,16 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - `Shared.Modules.Net`: remotes `Action` (client -> server button presses) and `CombatFX` (server -> clients effects).
 - `Server.Services.CombatService`: all fighter state (posture, stamina, defend/parry, attacks, stun, i-frames, sprint, WalkSpeed). Mirrors state as character attributes.
 - `Server.Services.NPCService`: models tagged `CombatNPC` fight; `Behavior` attribute = Dummy / Sparring / Raider / Captain; respawn on death.
+- `Shared.Modules.Poses` + `Client.Controllers.AnimController`: procedural upper-body combat animation (layers Ready -> Block -> Broken -> Action), written to joint Transforms in PreSimulation after the Animator. Attacks timed by server time from the Windup event. Debug: set attribute `DebugPose` ("Block", "Light1.strike") on a fighter to freeze a pose. Works with Motor6D and AnimationConstraint joints.
+- NPCs: their `Animate` was converted to a server Script (place file only, not synced) with the LocalPlayer chat hook disabled, so they walk/idle.
+- CombatService welds a placeholder sword (`WB_Sword`, attribute `HasSword`) to every non-Dummy fighter.
 - `Client.Controllers`: InputController (keys + touch buttons, client-side dash), CameraController (shift-lock), HUDController (bars + PARRY! text), FXController (telegraph flashes, sparks, NPC bars).
 - Workspace: baseplate, spawn, `TrainingYard` (Training Dummy, Sparring Partner), `RaiderTestArea` (Raider, Raider Captain at z ~ -135).
 - Verified by automated playtest 2026-11-28: parry, block, missed tap = hit, no press = hit, light combo + finisher, heavy, posture break = 2x damage, sprint speed/stamina, dash dodges unparryable sweep, block can't stop the sweep. No console errors.
 
 ## Log
 ### 2026-11-28
+- Combat animations: tried Studio `generate_animation` (3 s clips with several strike peaks, hard to time) -> chose procedural poses timed off the server clock instead. Verified: arm is exactly in the strike pose when the server resolves the hit.
 - Built movement + combat foundation (user chose: hold-sprint + stamina, dash with i-frames, shift-lock camera, light combo + heavy). Controls table in `docs/design.md`.
 - Decided: each Bonding Trial dragon has one pre-defined ability, hidden until you bond it; bonding links the player to that ability and reveals it (no separate power roll). In `docs/design.md`.
 - Script Sync running: `src/Shared`, `src/Server`, `src/Client` (empty subfolders kept with .gitkeep). Repo on GitHub, branch `main`.
