@@ -251,8 +251,9 @@ local function giveSword(model: Model)
 		gripWeld.C0 = handC0
 		gripWeld.Parent = handle
 		sword:SetAttribute("HandC0", handC0)
-		-- straight scabbard on the left hip, sized to the blade
-		local hip = model:FindFirstChild("LowerTorso")
+		sword:SetAttribute("BackSheath", true)
+		-- straight scabbard across the back (hilt over the right shoulder), sized to the blade
+		local hip = model:FindFirstChild("UpperTorso")
 		if hip and hip:IsA("BasePart") then
 			local scabbard = Instance.new("Part")
 			scabbard.Name = "Scabbard"
@@ -267,8 +268,7 @@ local function giveSword(model: Model)
 			local w = Instance.new("Weld")
 			w.Part0 = hip
 			w.Part1 = scabbard
-			-- blade runs 0.77 -> 4.73 from the fist (fist = handle centre - 0.3); scabbard mouth at the guard
-			w.C0 = SHEATH_C0 * CFrame.new(0, -0.3 - 0.77 - 4.1 / 2, 0)
+			w.C0 = Config.Sword.BACK_SCABBARD_C0
 			w.Parent = scabbard
 		end
 		sword.Parent = model
@@ -338,24 +338,51 @@ end
 
 -- Sheathe (sword into the hip scabbard, normal Roblox idle/walk) or draw (sword in hand, combat animations).
 -- HasSword drives the client's combat animation layers.
-local function setSheathed(model: Model, sheathed: boolean)
+local function setSheathed(model: Model, sheathed: boolean, keepCombatOff: boolean?)
 	local sword = model:FindFirstChild("WB_Sword")
 	local handle = sword and sword:FindFirstChild("Handle")
 	local gripWeld = handle and handle:FindFirstChild("GripWeld")
 	local hand = model:FindFirstChild("RightHand")
-	local hip = model:FindFirstChild("LowerTorso")
+	local back = sword and sword:GetAttribute("BackSheath") == true
+	local hip = model:FindFirstChild(if back then "UpperTorso" else "LowerTorso")
 	if not (sword and gripWeld and gripWeld:IsA("Weld") and hand and hip) then
 		return
 	end
 	if sheathed then
 		gripWeld.Part0 = hip :: BasePart
-		gripWeld.C0 = SHEATH_C0
+		gripWeld.C0 = if back then Config.Sword.BACK_SHEATH_C0 else SHEATH_C0
 	else
 		gripWeld.Part0 = hand :: BasePart
 		gripWeld.C0 = (sword:GetAttribute("HandC0") :: CFrame?) or CFrame.new()
 	end
 	model:SetAttribute("Sheathed", sheathed)
-	model:SetAttribute("HasSword", not sheathed)
+	model:SetAttribute("HasSword", not sheathed and not keepCombatOff)
+end
+
+-- Draw / sheathe with an animation: clients play the arm motion (FX.Sheath, timed on the server clock);
+-- the sword changes hands exactly when the hand grabs the hilt / lets go in the scabbard. Busy until done.
+local function toggleSheath(e: Entity)
+	local model = e.model
+	local SW = Config.Sword
+	local drawing = model:GetAttribute("Sheathed") == true
+	model:SetAttribute("SheathBusy", true)
+	if not drawing then
+		model:SetAttribute("HasSword", false) -- combat stance off right away
+	end
+	fx(Net.FX.Sheath, model, nil, { draw = drawing, t = workspace:GetServerTimeNow() })
+	task.delay(if drawing then SW.DRAW_GRAB else SW.SHEATHE_INSERT, function()
+		if model.Parent then
+			setSheathed(model, not drawing, drawing) -- drawing: sword in hand, combat waits for the end
+		end
+	end)
+	task.delay(if drawing then SW.DRAW_TIME else SW.SHEATHE_TIME, function()
+		if model.Parent then
+			if drawing and model:GetAttribute("Sheathed") == false then
+				model:SetAttribute("HasSword", true)
+			end
+			model:SetAttribute("SheathBusy", false)
+		end
+	end)
 end
 
 -- NPC steps forward during the end of its windup (stops short of whoever is in front).
@@ -600,15 +627,15 @@ local function onAction(player: Player, action: unknown)
 	local t = now()
 
 	if action == Net.Actions.ToggleSheath then
-		if isStunned(e) or e.phase ~= "Idle" or e.defending or t - (e.model:GetAttribute("SheathToggledAt") or 0) < SHEATH_COOLDOWN then
+		if isStunned(e) or e.phase ~= "Idle" or e.defending or e.model:GetAttribute("SheathBusy") or t - (e.model:GetAttribute("SheathToggledAt") or 0) < SHEATH_COOLDOWN then
 			return
 		end
 		e.model:SetAttribute("SheathToggledAt", t)
-		setSheathed(e.model, not e.model:GetAttribute("Sheathed"))
+		toggleSheath(e)
 		return
 	end
-	-- Sheathed: no attacking, parrying or blocking (movement still works)
-	if e.model:GetAttribute("Sheathed") and (action == Net.Actions.DefendDown or action == Net.Actions.Light or action == Net.Actions.Heavy) then
+	-- Sheathed (or mid draw/sheathe): no attacking, parrying or blocking (movement still works)
+	if (e.model:GetAttribute("Sheathed") or e.model:GetAttribute("SheathBusy")) and (action == Net.Actions.DefendDown or action == Net.Actions.Light or action == Net.Actions.Heavy) then
 		return
 	end
 

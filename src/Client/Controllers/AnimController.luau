@@ -61,6 +61,9 @@ local MOCAP_EDGE_MIN_SPEED = 6 -- studs/s of tip motion before the edge starts t
 local MOCAP_EDGE_FOLLOW = 45 -- how quickly the edge turns to lead the swing
 -- travel direction of each walk clip relative to its hips (measured from the clips' root motion, + = right)
 local MOCAP_WALK_HEADINGS = { fwd = math.rad(34), left = math.rad(-54) }
+-- light combo hit -> strike of the combo clip. The clip has 4 strikes and the combo 5 hits: the 5th used to
+-- wrap to strike 1, so it and the next combo's 1st hit were the same swing twice in a row.
+local MOCAP_COMBO_STRIKES = { 1, 2, 3, 4, 2 }
 local MOCAP_RUN_SPEED = 10 -- studs/s the run clip was captured at (playback speeds up to match)
 local MOCAP_FADE_ATTACK = 0.12 -- crossfade into an attack (from idle or from the previous hit)
 local MOCAP_FADE_IDLE = 0.4 -- crossfade back to idle/run after the hold
@@ -690,6 +693,73 @@ local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: b
 	weld.C0 = clip.grip * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, roll, 0)
 end
 
+-- Combo finisher thrust (IK sword arm on top of the idle stance), timed to the server windup/recovery:
+-- coil (hand pulled back by the hip, blade level and pointing at the target, chest turned away) ->
+-- thrust (arm fully extended, blade straight ahead, chest turned into it, leaning in) -> hold -> back to guard.
+local THRUST_FORWARD = Vector3.new(0, -0.06, -1).Unit
+local THRUST_ARM_BLEND = 0.15 -- seconds to ease the sword arm from the previous swing into the thrust -- blade direction at full extension (character space)
+local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: number, w: number, r: number, from: any): { [string]: CFrame }
+	local rig = state.rigR
+	if not rig or not base.Root or not base.Waist then
+		return base
+	end
+	local out = table.clone(base)
+	-- 0 at guard, 1 fully coiled, then 2 fully extended
+	local phase: number
+	if elapsed < w * 0.6 then
+		local u = elapsed / (w * 0.6)
+		phase = u * u * (3 - 2 * u)
+	elseif elapsed < w then
+		local u = (elapsed - w * 0.6) / (w * 0.4)
+		phase = 1 + u * u -- accelerate into the thrust
+	elseif elapsed < w + r * 0.45 then
+		phase = 2
+	else
+		local u = math.clamp((elapsed - w - r * 0.45) / (r * 0.55), 0, 1)
+		phase = 2 * (1 - u * u * (3 - 2 * u)) -- back toward guard (the crossfade does the rest)
+	end
+	local coil = math.min(phase, 1)
+	local ext = math.max(phase - 1, 0)
+	local relax = if phase > 1 then 1 - ext else coil -- body twist follows coil, then reverses on the thrust
+	-- torso: turn back on the coil, square up and lean in on the thrust
+	local twist = math.rad(20) * relax - math.rad(35) * ext
+	local lean = math.rad(12) * ext
+	out.Waist = CFrame.Angles(-lean, twist, 0) * base.Waist
+	local toTorso = (out.Root.Rotation * out.Waist.Rotation):Inverse()
+	-- hand: from the guard to the hip (coil) to full reach straight ahead (thrust)
+	local coilDir = toTorso * Vector3.new(0.35, -0.75, 0.55)
+	local thrustDir = toTorso * Vector3.new(-0.15, -0.2, -1)
+	-- the arm starts from wherever the previous swing left it (no detour through the guard)
+	local startTarget = if from and from.wrist then from.wrist else ArmIK.targetFrom(rig, MOCAP_IDLE_HAND, MOCAP_IDLE_REACH)
+	local coilTarget = ArmIK.targetFrom(rig, coilDir, 0.45)
+	local thrustTarget = ArmIK.targetFrom(rig, thrustDir, 1)
+	local target = if phase <= 1 then startTarget:Lerp(coilTarget, coil) else coilTarget:Lerp(thrustTarget, ext)
+	local blade = toTorso * THRUST_FORWARD
+	if from and from.blade and phase <= 1 then
+		blade = slerp(from.blade, blade, coil) -- the blade turns from where it was to pointing at the target
+	end
+	local sR, eR, wR = ArmIK.solve(rig, target, blade, Vector3.new(0.6, -0.6, 0.4).Unit)
+	local grip = (MocapPlayer.get(MOCAP_SET.combo) :: MocapPlayer.Clip).grip
+	local bladeInHand = (grip.Rotation * Vector3.new(0, -1, 0)).Unit
+	out.RightShoulder, out.RightElbow = sR, eR
+	out.RightWrist = wR * CFrame.fromRotationBetweenVectors(bladeInHand, Vector3.new(0, 0, -1))
+	-- the IK arm is rebuilt a little differently from how the previous swing left it: ease the joints over
+	-- from their exact previous values during the first moments, so there is no pop
+	if from and from.pose then
+		local k = math.clamp((from.localT or elapsed) / THRUST_ARM_BLEND, 0, 1)
+		k = k * k * (3 - 2 * k)
+		for _, name in { "RightShoulder", "RightElbow", "RightWrist" } do
+			local prev = from.pose[name]
+			if prev and k < 1 then
+				out[name] = prev:Lerp(out[name], k)
+			end
+		end
+	end
+	-- free arm swings back for balance on the thrust
+	out.LeftShoulder = CFrame.Angles(math.rad(-35) * ext, 0, math.rad(-20) * ext) * (base.LeftShoulder or CFrame.identity)
+	return out
+end
+
 -- Returns true when mocap drove this frame.
 local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
 	local action = state.action :: any
@@ -714,15 +784,50 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
 	-- that pose, so quick clicks chain seamlessly), then relax into idle.
 	if not action and s.mocapPrevAction then
-		s.mocapLingerT = s.mocapPrevFinish
-		s.mocapLingerStart = now
-		s.mocapLingerUntil = now + MOCAP_LINGER
+		if s.mocapPrevAction.thrustFrom then
+			s.mocapLingerUntil = nil -- after the thrust: straight back to the stance, no extra pose
+		else
+			s.mocapLingerT = s.mocapPrevFinish
+			s.mocapLingerStart = now
+			s.mocapLingerUntil = now + MOCAP_LINGER
+		end
 	end
 	s.mocapPrevAction = action
 
 	local key: any, target: { [string]: CFrame }, fade: number
-	if action then
-		local a, strike, b = MocapPlayer.segment(combo, action.combo or 1)
+	if action and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
+		-- combo finisher: a straight thrust (the mocap combo has no thrust), built on the idle stance
+		local w, r = action.windup or 0.3, action.recovery or 0.3
+		local stance = applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip)
+		if not action.thrustFrom then
+			-- remember where the previous swing left the body and the sword arm (UpperTorso space)
+			local from: any = { pose = table.clone(state.lastWritten) }
+			local ut = state.model:FindFirstChild("UpperTorso")
+			local la = state.model:FindFirstChild("RightLowerArm")
+			local wristAtt = la and la:FindFirstChild("RightWristRigAttachment")
+			local sword = state.model:FindFirstChild("WB_Sword")
+			local blade = sword and sword:FindFirstChild("Blade")
+			local tipAtt = blade and blade:FindFirstChild("WB_TrailTip")
+			local handle = sword and sword:FindFirstChild("Handle")
+			if ut and ut:IsA("BasePart") and wristAtt and wristAtt:IsA("Attachment") then
+				from.wrist = ut.CFrame:PointToObjectSpace(wristAtt.WorldPosition)
+				if tipAtt and tipAtt:IsA("Attachment") and handle and handle:IsA("BasePart") then
+					from.blade = ut.CFrame:VectorToObjectSpace((tipAtt.WorldPosition - handle.Position).Unit)
+				end
+			end
+			from.clock = now -- local time the thrust appeared here (the server's start reaches us late)
+			action.thrustFrom = from
+		end
+		-- body: from the previous swing's pose into the stance (local time, so a late start doesn't pop)
+		local k = math.clamp((now - action.thrustFrom.clock) / math.max(w * 0.8, 0.15), 0, 1)
+		local base = MocapPlayer.blend(action.thrustFrom.pose, stance, k * k * (3 - 2 * k))
+		-- no extra crossfade: the thrust already starts from the current pose
+		action.thrustFrom.localT = now - action.thrustFrom.clock
+		key, target, fade = action, thrustPose(state, base, elapsed, w, r, action.thrustFrom), 0.01
+	elseif action then
+		-- (NPC light counters keep counting up, so wrap them onto the table too)
+		local hit = MOCAP_COMBO_STRIKES[((action.combo or 1) - 1) % #MOCAP_COMBO_STRIKES + 1]
+		local a, strike, b = MocapPlayer.segment(combo, hit)
 		local w, r = action.windup or 0.3, action.recovery or 0.3
 		local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
 		s.mocapPrevFinish = b
@@ -825,6 +930,96 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	end
 	updateEdgeRoll(state, combo, action ~= nil, dt)
 	return true
+end
+
+
+-- ===== draw / sheathe (sword on the back) =====
+-- Right arm by IK through keyframes in UpperTorso space (+X right, +Y up, -Z forward, +Z back), timed on the
+-- server clock so the hand is on the hilt exactly when the server moves the sword between back and hand.
+-- Blade swings through the back plane and over the shoulder, so it stays clear of the body.
+type SheathKey = { t: number, wrist: Vector3, blade: Vector3 }
+local SW = Config.Sword
+local _sheathKeys: { draw: { SheathKey }, sheathe: { SheathKey } }? = nil
+local function sheathKeys(rig: ArmIK.Rig)
+	if _sheathKeys then
+		return _sheathKeys
+	end
+	local fist = (SW.BACK_SHEATH_C0 * CFrame.new(0, -0.3, 0)).Position -- where the hand holds the hilt
+	local d = SW.BACK_BLADE_DIR
+	local sh = rig.shoulder
+	local raise = sh + Vector3.new(0.3, 0.5, -0.3)
+	local behind = fist + Vector3.new(0.1, 0.3, 0)
+	local over = sh + Vector3.new(0.4, 1.0, -0.2)
+	local left = Vector3.new(-0.9, 0.4, 0).Unit
+	local up = Vector3.new(0, 1, 0.2).Unit
+	_sheathKeys = {
+		draw = {
+			{ t = 0.18, wrist = raise, blade = Vector3.new(0, -1, 0) },
+			{ t = SW.DRAW_GRAB / SW.DRAW_TIME, wrist = fist, blade = d }, -- grab
+			{ t = 0.62, wrist = behind, blade = left }, -- blade sweeps up behind the back
+			{ t = 0.8, wrist = over, blade = up }, -- over the shoulder, then into guard
+		},
+		sheathe = {
+			{ t = 0.25, wrist = over, blade = up },
+			{ t = 0.45, wrist = behind, blade = left },
+			{ t = SW.SHEATHE_INSERT / SW.SHEATHE_TIME, wrist = fist, blade = d }, -- blade in, let go
+			{ t = 0.8, wrist = raise, blade = Vector3.new(0, -1, 0) },
+		},
+	}
+	return _sheathKeys
+end
+
+local function applySheathOverlay(state: State, serverNow: number)
+	local s = state :: any
+	local act = s.sheathAction
+	local rig = state.rigR
+	if not act or not rig then
+		return
+	end
+	local dur = if act.draw then SW.DRAW_TIME else SW.SHEATHE_TIME
+	local k = (serverNow - act.start) / dur
+	if k >= 1 or k < 0 then
+		if k >= 1 then
+			s.sheathAction = nil
+		end
+		return
+	end
+	local keys = if act.draw then sheathKeys(rig).draw else sheathKeys(rig).sheathe
+	-- before the first key: the arm starts from wherever it is (weight ramps in)
+	local wrist, blade = keys[1].wrist, keys[1].blade
+	for i = 1, #keys - 1 do
+		local a, b = keys[i], keys[i + 1]
+		if k >= a.t and k < b.t then
+			local u = (k - a.t) / (b.t - a.t)
+			u = u * u * (3 - 2 * u)
+			wrist = a.wrist:Lerp(b.wrist, u)
+			blade = slerp(a.blade, b.blade, u)
+			break
+		elseif k >= b.t then
+			wrist, blade = b.wrist, b.blade
+		end
+	end
+	local w = math.min(1, k / keys[1].t) -- ramp in
+	if k > keys[#keys].t then
+		w = 1 - (k - keys[#keys].t) / (1 - keys[#keys].t) -- ramp out into whatever pose follows
+	end
+	w = math.clamp(w, 0, 1)
+	local sR, eR, wR = ArmIK.solve(rig, wrist, blade, Vector3.new(1, 0.3, 0.3).Unit)
+	-- if the sword is in the hand, aim the actual blade (its axis in hand space comes from the grip weld)
+	local sword = state.model:FindFirstChild("WB_Sword")
+	local handle = sword and sword:FindFirstChild("Handle")
+	local weld = handle and handle:FindFirstChild("GripWeld")
+	if weld and weld:IsA("Weld") and weld.Part0 == state.model:FindFirstChild("RightHand") then
+		local bladeInHand = (weld.C0.Rotation * Vector3.new(0, -1, 0)).Unit
+		wR = wR * CFrame.fromRotationBetweenVectors(bladeInHand, Vector3.new(0, 0, -1))
+	end
+	for name, ik in { RightShoulder = sR, RightElbow = eR, RightWrist = wR } do
+		local joint = state.joints[name]
+		if joint then
+			local current: CFrame = (joint :: any).Transform
+			writeJoint(state, name, current:Lerp(ik, w))
+		end
+	end
 end
 
 local function stepModel(state: State, dt: number, serverNow: number, clockNow: number)
@@ -1069,6 +1264,7 @@ local function onStep(dt: number)
 			continue
 		end
 		stepModel(state, dt, serverNow, clockNow)
+		applySheathOverlay(state, serverNow)
 	end
 end
 
@@ -1176,6 +1372,7 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 	;(state.action :: any).windup = w
 	;(state.action :: any).recovery = r
 	;(state.action :: any).combo = combo or 1 -- mocap: which strike of the combo clip
+	;(state.action :: any).attackName = attackName
 	playClip(model, AnimClips.forAttack(attackName, combo), state.action)
 
 	if model == _player.Character then
@@ -1193,6 +1390,14 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
+	if kind == Net.FX.Sheath then
+		local model = asModel(a)
+		local state = model and getState(model)
+		if state and type(extra) == "table" then
+			(state :: any).sheathAction = { draw = extra.draw == true, start = (extra.t :: number?) or Workspace:GetServerTimeNow() }
+		end
+		return
+	end
 	if kind == Net.FX.Windup then
 		local model = asModel(a)
 		if model and type(extra) == "table" then

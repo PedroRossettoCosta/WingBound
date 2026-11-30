@@ -31,6 +31,7 @@ Net.FX = table.freeze({
 	Parry = "Parry", -- parried (defender, attacker)
 	PostureBreak = "PostureBreak", -- posture broken (target)
 	Dodge = "Dodge", -- hit avoided with dash i-frames (target)
+	Sheath = "Sheath", -- draw/sheathe animation started (model, nil, { draw = bool, t = server time })
 })
 
 local REMOTES = { "Action", "CombatFX" }

@@ -102,4 +102,22 @@ Config.Dragon = table.freeze({
 	COLORS = table.freeze({ "DarkNavyBlue", "Brown", "WhiteBlueEyes", "Red", "Black", "Green", "Gray" }),
 })
 
+-- Sword on the back: hilt over the right shoulder, blade running down to the left hip, flat against the back.
+-- Positions are in UpperTorso space (+X right, +Y up, +Z back). The Handle convention: -Y = blade direction,
+-- centre 0.3 toward the pommel from the fist; the guard is 0.66-0.77 from the fist.
+local BACK_GUARD = Vector3.new(0.55, 0.85, 0.62)
+local BACK_BLADE = Vector3.new(-0.45, -1, 0).Unit
+local function backFrame(centre: Vector3): CFrame
+	return CFrame.fromMatrix(centre, Vector3.new(0, 0, 1), -BACK_BLADE)
+end
+Config.Sword = table.freeze({
+	BACK_SHEATH_C0 = backFrame(BACK_GUARD - BACK_BLADE * 1.01), -- Handle, relative to UpperTorso
+	BACK_SCABBARD_C0 = backFrame(BACK_GUARD + BACK_BLADE * 2.16), -- scabbard centre, mouth at the guard
+	BACK_BLADE_DIR = BACK_BLADE,
+	DRAW_TIME = 0.6, -- reach back, grab, pull over the shoulder, into guard
+	DRAW_GRAB = 0.24, -- when the hand closes on the hilt (sword moves from back to hand)
+	SHEATHE_TIME = 0.6,
+	SHEATHE_INSERT = 0.36, -- when the blade is in and the sword moves from hand to back
+})
+
 return table.freeze(Config)
