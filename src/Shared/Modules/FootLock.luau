@@ -1,0 +1,334 @@
+--!strict
+-- Foot locking for R15 walk animations: while the animation has a foot down, that foot stays pinned to the
+-- spot in the world where it landed, and two-bone leg IK bends hip + knee to keep it there. When the
+-- animation lifts the foot, it is released and eases back to where the animation wants it. Stops the
+-- "gliding" look when the body moves faster or in a different direction than the clip's feet.
+--
+-- Works on a pose (joint name -> Transform) before it is written; returns a new pose.
+
+export type Pose = { [string]: CFrame }
+
+type Leg = {
+	hip0: CFrame, -- LowerTorso hip attachment
+	hip1: CFrame, -- UpperLeg hip attachment
+	knee0: CFrame, -- UpperLeg knee attachment
+	knee1: CFrame, -- LowerLeg knee attachment
+	ankle0: CFrame, -- LowerLeg ankle attachment
+	ankle1: CFrame, -- Foot ankle attachment
+	L1: number,
+	L2: number,
+	lock: Vector3?, -- pinned ankle position (world)
+	releaseFrom: Vector3?,
+	releaseT: number,
+	-- procedural stepping
+	planted: Vector3?, -- where this foot stands (world, horizontal position used)
+	stepFrom: Vector3?,
+	stepTo: Vector3?,
+	stepT: number,
+}
+type Rig = { root0: CFrame, root1: CFrame, legs: { [string]: Leg } }
+
+local FootLock = {}
+
+local PLANT_HEIGHT = 0.12 -- a foot this close to the lower foot's height counts as down
+local MAX_DRIFT = 1.8 -- if the pinned foot gets this far from where the animation wants it, re-plant it
+local RELEASE_TIME = 0.12 -- ease from the pinned spot back to the animation after lift-off
+
+local _rigs: { [Model]: Rig | false } = setmetatable({}, { __mode = "k" }) :: any
+
+local function att(model: Model, part: string, name: string): CFrame?
+	local p = model:FindFirstChild(part)
+	local a = p and p:FindFirstChild(name)
+	return if a and a:IsA("Attachment") then a.CFrame else nil
+end
+
+local function getRig(model: Model): Rig?
+	local cached = _rigs[model]
+	if cached ~= nil then
+		return cached or nil
+	end
+	local root0 = att(model, "HumanoidRootPart", "RootRigAttachment")
+	local root1 = att(model, "LowerTorso", "RootRigAttachment")
+	local legs: { [string]: Leg } = {}
+	local ok = root0 ~= nil and root1 ~= nil
+	for _, side in { "Left", "Right" } do
+		local hip0 = att(model, "LowerTorso", side .. "HipRigAttachment")
+		local hip1 = att(model, side .. "UpperLeg", side .. "HipRigAttachment")
+		local knee0 = att(model, side .. "UpperLeg", side .. "KneeRigAttachment")
+		local knee1 = att(model, side .. "LowerLeg", side .. "KneeRigAttachment")
+		local ankle0 = att(model, side .. "LowerLeg", side .. "AnkleRigAttachment")
+		local ankle1 = att(model, side .. "Foot", side .. "AnkleRigAttachment")
+		if hip0 and hip1 and knee0 and knee1 and ankle0 and ankle1 then
+			legs[side] = {
+				hip0 = hip0,
+				hip1 = hip1,
+				knee0 = knee0,
+				knee1 = knee1,
+				ankle0 = ankle0,
+				ankle1 = ankle1,
+				L1 = (knee0.Position - hip1.Position).Magnitude,
+				L2 = (ankle0.Position - knee1.Position).Magnitude,
+				lock = nil,
+				releaseFrom = nil,
+				releaseT = 0,
+				planted = nil,
+				stepFrom = nil,
+				stepTo = nil,
+				stepT = 0,
+			}
+		else
+			ok = false
+		end
+	end
+	local rig: Rig? = if ok then { root0 = root0 :: CFrame, root1 = root1 :: CFrame, legs = legs } else nil
+	_rigs[model] = rig or false
+	return rig
+end
+
+-- Rotation whose Y axis is y and whose Z axis is as close as possible to zHint.
+local function frameYZ(y: Vector3, zHint: Vector3): CFrame
+	local z = zHint - y * zHint:Dot(y)
+	if z.Magnitude < 1e-4 then
+		z = Vector3.new(0, 0, 1) - y * y.Z
+	end
+	z = z.Unit
+	return CFrame.fromMatrix(Vector3.zero, y:Cross(z), y, z)
+end
+
+-- Forget pinned feet (call when the walk layer stops: attacks, sprint, jumping).
+function FootLock.reset(model: Model)
+	local rig = getRig(model)
+	if rig then
+		for _, leg in rig.legs do
+			leg.lock, leg.releaseFrom = nil, nil
+			leg.planted, leg.stepFrom, leg.stepTo = nil, nil, nil
+		end
+	end
+end
+
+function FootLock.apply(model: Model, pose: Pose, dt: number): Pose
+	local rig = getRig(model)
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
+		return pose
+	end
+	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
+
+	-- forward kinematics of the animation's legs
+	type Fk = { ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, knee: Vector3, ankle: Vector3, height: number }
+	local fk: { [string]: Fk } = {}
+	for side, leg in rig.legs do
+		local hipT, kneeT, ankleT = pose[side .. "Hip"], pose[side .. "Knee"], pose[side .. "Ankle"]
+		if not (hipT and kneeT and ankleT) then
+			return pose
+		end
+		local ul = lt * leg.hip0 * hipT * leg.hip1:Inverse()
+		local ll = ul * leg.knee0 * kneeT * leg.knee1:Inverse()
+		local ft = ll * leg.ankle0 * ankleT * leg.ankle1:Inverse()
+		local ankle = (ll * leg.ankle0).Position
+		fk[side] = {
+			ul = ul,
+			ll = ll,
+			ft = ft,
+			hip = (lt * leg.hip0).Position,
+			knee = (ul * leg.knee0).Position,
+			ankle = ankle,
+			height = hrp.CFrame:PointToObjectSpace(ankle).Y,
+		}
+	end
+	local lowest = math.min(fk.Left.height, fk.Right.height)
+
+	local out = table.clone(pose)
+	for side, leg in rig.legs do
+		local f = fk[side]
+		local planted = f.height < lowest + PLANT_HEIGHT
+		local target = f.ankle
+		if planted then
+			if not leg.lock or (leg.lock - f.ankle).Magnitude > MAX_DRIFT then
+				leg.lock = f.ankle
+			end
+			leg.releaseFrom = nil
+			target = leg.lock :: Vector3
+		else
+			if leg.lock then
+				leg.releaseFrom, leg.releaseT, leg.lock = leg.lock, 0, nil
+			end
+			if leg.releaseFrom then
+				leg.releaseT += dt
+				local k = math.clamp(leg.releaseT / RELEASE_TIME, 0, 1)
+				k = k * k * (3 - 2 * k)
+				target = (leg.releaseFrom :: Vector3):Lerp(f.ankle, k)
+				if k >= 1 then
+					leg.releaseFrom = nil
+				end
+			end
+		end
+		if (target - f.ankle).Magnitude < 1e-3 then
+			continue
+		end
+
+		-- two-bone IK: hip -> knee -> ankle, knee bending the way the animation's knee points
+		local d = target - f.hip
+		local dist = math.clamp(d.Magnitude, math.abs(leg.L1 - leg.L2) + 0.01, leg.L1 + leg.L2 - 0.001)
+		local dir = d.Unit
+		local a = (leg.L1 * leg.L1 - leg.L2 * leg.L2 + dist * dist) / (2 * dist)
+		local h = math.sqrt(math.max(leg.L1 * leg.L1 - a * a, 0))
+		local pole = f.knee - f.hip
+		pole -= dir * pole:Dot(dir)
+		if pole.Magnitude < 1e-4 then
+			pole = f.ul.LookVector
+		end
+		local knee = f.hip + dir * a + pole.Unit * h
+		local ankle = f.hip + dir * dist
+
+		local ulRot = frameYZ((f.hip - knee).Unit, f.ul.ZVector)
+		local llRot = frameYZ((knee - ankle).Unit, f.ll.ZVector)
+		local hipFrame = (lt * leg.hip0).Rotation
+		out[side .. "Hip"] = hipFrame:Inverse() * ulRot * leg.hip1.Rotation
+		local kneeFrame = ulRot * leg.knee0.Rotation
+		out[side .. "Knee"] = kneeFrame:Inverse() * llRot * leg.knee1.Rotation
+		local ankleFrame = llRot * leg.ankle0.Rotation
+		out[side .. "Ankle"] = ankleFrame:Inverse() * f.ft.Rotation * leg.ankle1.Rotation -- foot keeps the animation's angle
+	end
+	return out
+end
+
+-- ===== procedural stepping =====
+-- The pose keeps its stance (e.g. the idle); the feet stay planted in the world and take a quick arced step
+-- whenever the body has moved (or turned) too far from them, one foot at a time - like a fencer's advance.
+-- No foot ever moves while it is on the ground, so nothing slides, in any direction.
+
+local STEP_TRIGGER = 0.7 -- a foot this far (horizontally) from where the stance wants it starts a step
+local STEP_TIME_SLOW, STEP_TIME_FAST = 0.3, 0.21 -- seconds per step, standing still vs moving at ~10 studs/s
+local STEP_HEIGHT = 0.35 -- lift at the middle of a step
+local STEP_LEAD = 0.9 -- land ahead of the moving body by this fraction of a step's travel
+local STEP_SINK = 0.35 -- hips drop this much while moving, so the knees bend and the planted foot stays reachable
+local LEAD_TRIGGER = 0.6 -- the foot on the side you're moving toward steps at this fraction of STEP_TRIGGER
+
+local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, kneeAnim: Vector3, target: Vector3, out: Pose, side: string)
+	local d = target - hip
+	local dist = math.clamp(d.Magnitude, math.abs(leg.L1 - leg.L2) + 0.01, leg.L1 + leg.L2 - 0.001)
+	local dir = d.Unit
+	local a = (leg.L1 * leg.L1 - leg.L2 * leg.L2 + dist * dist) / (2 * dist)
+	local h = math.sqrt(math.max(leg.L1 * leg.L1 - a * a, 0))
+	local pole = kneeAnim - hip
+	pole -= dir * pole:Dot(dir)
+	if pole.Magnitude < 1e-4 then
+		pole = ul.LookVector
+	end
+	local knee = hip + dir * a + pole.Unit * h
+	local ankle = hip + dir * dist
+	local ulRot = frameYZ((hip - knee).Unit, ul.ZVector)
+	local llRot = frameYZ((knee - ankle).Unit, ll.ZVector)
+	out[side .. "Hip"] = (lt * leg.hip0).Rotation:Inverse() * ulRot * leg.hip1.Rotation
+	out[side .. "Knee"] = (ulRot * leg.knee0.Rotation):Inverse() * llRot * leg.knee1.Rotation
+	out[side .. "Ankle"] = (llRot * leg.ankle0.Rotation):Inverse() * ft.Rotation * leg.ankle1.Rotation
+end
+
+function FootLock.step(model: Model, pose: Pose, dt: number): Pose
+	local rig = getRig(model)
+	local hrp = model:FindFirstChild("HumanoidRootPart")
+	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
+		return pose
+	end
+	local v = hrp.AssemblyLinearVelocity
+	local vel = Vector3.new(v.X, 0, v.Z)
+	local speed = vel.Magnitude
+	local stepTime = STEP_TIME_SLOW + (STEP_TIME_FAST - STEP_TIME_SLOW) * math.clamp(speed / 10, 0, 1)
+	-- Knees: a straight-legged stance has no reach to spare, so a planted foot gets dragged. Sink the hips
+	-- a little while moving (smoothed) so the legs can bend and actually hold the feet in place.
+	local rigState = rig :: any
+	rigState.sink = (rigState.sink or 0) + (math.clamp(speed / 6, 0, 1) * STEP_SINK - (rigState.sink or 0)) * math.min(1, dt * 8)
+	pose = table.clone(pose)
+	pose.Root = CFrame.new(0, -rigState.sink, 0) * pose.Root
+	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
+
+	type Fk = { ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, knee: Vector3, ankle: Vector3 }
+	local fk: { [string]: Fk } = {}
+	for side, leg in rig.legs do
+		local hipT, kneeT, ankleT = pose[side .. "Hip"], pose[side .. "Knee"], pose[side .. "Ankle"]
+		if not (hipT and kneeT and ankleT) then
+			return pose
+		end
+		local ul = lt * leg.hip0 * hipT * leg.hip1:Inverse()
+		local ll = ul * leg.knee0 * kneeT * leg.knee1:Inverse()
+		local ft = ll * leg.ankle0 * ankleT * leg.ankle1:Inverse()
+		fk[side] = { ul = ul, ll = ll, ft = ft, hip = (lt * leg.hip0).Position, knee = (ul * leg.knee0).Position, ankle = (ll * leg.ankle0).Position }
+	end
+
+	local function flat(p: Vector3): Vector3
+		return Vector3.new(p.X, 0, p.Z)
+	end
+	-- start at most one new step at a time (the foot that is furthest behind); the other must be planted
+	local anyStepping = false
+	for _, leg in rig.legs do
+		if leg.stepTo then
+			anyStepping = true
+		end
+	end
+	do
+		-- Which foot steps: like a fencer, the foot on the side you're moving toward goes first (advancing:
+		-- the front foot; retreating: the back foot; sideways: that side's foot) and the other follows once
+		-- it has landed, so the legs never cross. Standing still/turning: the foot that's furthest off.
+		local dirn = if speed > 0.5 then vel / speed else nil
+		local best, bestSide = -math.huge, nil
+		for side, leg in rig.legs do
+			if leg.planted and not leg.stepTo then
+				local err = (flat(leg.planted) - flat(fk[side].ankle)).Magnitude
+				-- normally one foot at a time; if the body runs away from the planted foot too, let it go early
+				local trigger = if anyStepping then STEP_TRIGGER * 2.2 else STEP_TRIGGER
+				local other = rig.legs[if side == "Left" then "Right" else "Left"]
+				local lead = 0
+				if dirn and other then
+					lead = (flat(fk[side].ankle) - flat(fk[if side == "Left" then "Right" else "Left"].ankle)):Dot(dirn)
+				end
+				if lead > 0.1 then
+					trigger *= LEAD_TRIGGER -- the leading foot starts the step a bit earlier
+				end
+				if err > trigger then
+					local score = err + (if lead > 0.1 then 10 else 0)
+					if score > best then
+						best, bestSide = score, side
+					end
+				end
+			end
+		end
+		if bestSide then
+			local leg = rig.legs[bestSide]
+			leg.stepFrom = leg.planted
+			leg.stepTo = fk[bestSide].ankle + vel * stepTime * STEP_LEAD
+			leg.stepT = 0
+		end
+	end
+
+	local out = table.clone(pose)
+	for side, leg in rig.legs do
+		local f = fk[side]
+		if not leg.planted then
+			leg.planted = f.ankle
+		end
+		local target: Vector3
+		if leg.stepTo and leg.stepFrom then
+			leg.stepT += dt / stepTime
+			-- keep aiming where the stance wants the foot (it moves with the body) plus the lead
+			leg.stepTo = f.ankle + vel * stepTime * STEP_LEAD * (1 - math.min(leg.stepT, 1))
+			local k = math.clamp(leg.stepT, 0, 1)
+			local e = k * k * (3 - 2 * k)
+			local p = flat(leg.stepFrom):Lerp(flat(leg.stepTo :: Vector3), e)
+			target = Vector3.new(p.X, f.ankle.Y + rigState.sink + STEP_HEIGHT * math.sin(math.pi * k), p.Z)
+			if leg.stepT >= 1 then
+				leg.planted = leg.stepTo
+				leg.stepFrom, leg.stepTo = nil, nil
+			end
+		else
+			local p = leg.planted :: Vector3
+			target = Vector3.new(p.X, f.ankle.Y + rigState.sink, p.Z) -- stance height (the hips sank, the feet did not)
+		end
+		if (target - f.ankle).Magnitude > 1e-3 then
+			solveLeg(leg, lt, f.ul, f.ll, f.ft, f.hip, f.knee, target, out, side)
+		end
+	end
+	return out
+end
+
+return FootLock

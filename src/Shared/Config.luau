@@ -26,6 +26,8 @@ Config.Combat = table.freeze({
 	HIT_STUN = 0.25, -- short flinch on a clean hit
 	COMBO_RESET = 1.0, -- seconds without attacking before the light combo restarts
 	LIGHT_ATTACK_CHAIN = 5, -- 5-hit light combo; the 5th hit is the finisher
+	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
+	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
 	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
@@ -60,6 +62,7 @@ Config.Attacks = table.freeze({
 
 Config.Movement = table.freeze({
 	WALK_SPEED = 16,
+	SWORD_WALK_SPEED = 7, -- sword drawn, not sprinting: a combat-stance walk the walk animations can keep up with
 	SPRINT_SPEED = 26,
 	BLOCK_SPEED = 9,
 	ATTACK_SPEED = 10, -- while winding up / recovering

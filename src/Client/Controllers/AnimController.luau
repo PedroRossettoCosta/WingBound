@@ -34,7 +34,92 @@ local AnimClips = require(Modules:WaitForChild("AnimClips"))
 local USE_CLIPS = true
 local IDLE_OFFSET_POSE = { body = Poses.IdleStanceOffset } :: any
 local ArmIK = require(Modules:WaitForChild("ArmIK"))
+local MocapPlayer = require(Modules:WaitForChild("MocapPlayer"))
+local FootLock = require(Modules:WaitForChild("FootLock"))
 local InputController = require(script.Parent:WaitForChild("InputController"))
+
+-- TEST (2026-11-29): retargeted mocap (TC Sword pack, via Unreal) drives sword fighters: idle, run and the
+-- attack combo (each hit = one strike of the combo clip, timed to the server windup/recovery). Block, hit
+-- reactions, parry and dash still use the clip/IK path below. Set false to go back.
+local USE_MOCAP = true
+-- idle: Cosindra MotionSmith AI clip from the user's idle description (old: "TCSwordIdle")
+-- walkFwd / walkLeft: Cosindra AI walks (sword out, not sprinting); right = walkLeft mirrored; sprint = run
+local MOCAP_SET = {
+	idle = "CosindraIdle",
+	run = "TCSwordRun",
+	combo = "TCSwordCombo",
+	walkFwd = "CosindraWalkFwd",
+	walkLeft = "CosindraWalkLeft",
+}
+local MOCAP_WALK_SPEED = 2.3 -- studs/s the walk clips were captured at (game walk is 16: they play faster, capped)
+local MOCAP_WALK_MAX_RATE = 4.0
+local MOCAP_WALK_STRIDE = 1.45 -- leg swing at the hips scaled up: R15 legs are short, so the steps cover more ground
+-- false: walking keeps the idle stance and the feet step procedurally (FootLock.step), no sliding in any
+-- direction. true: the Cosindra walk clips (CosindraWalkFwd/Left) with foot locking.
+local USE_WALK_CLIPS = false
+local MOCAP_EDGE_MIN_SPEED = 6 -- studs/s of tip motion before the edge starts turning into the swing
+local MOCAP_EDGE_FOLLOW = 45 -- how quickly the edge turns to lead the swing
+-- travel direction of each walk clip relative to its hips (measured from the clips' root motion, + = right)
+local MOCAP_WALK_HEADINGS = { fwd = math.rad(34), left = math.rad(-54) }
+local MOCAP_RUN_SPEED = 10 -- studs/s the run clip was captured at (playback speeds up to match)
+local MOCAP_FADE_ATTACK = 0.12 -- crossfade into an attack (from idle or from the previous hit)
+local MOCAP_FADE_IDLE = 0.4 -- crossfade back to idle/run after the hold
+local MOCAP_LINGER = 0.35 -- hold the end pose of a hit this long, so the next click continues from it
+-- Idle stance on top of the idle clip: shift lock squares the root to the camera, so turn the hips toward
+-- the sword side (right foot forward, left foot back) and counter-turn torso + head to keep looking ahead.
+local MOCAP_STANCE_HIP_YAW = math.rad(70)
+local MOCAP_STANCE_TORSO_YAW = math.rad(50) -- net torso turn left after the counter-rotation
+local MOCAP_STANCE_HEAD_FIX = math.rad(35)
+-- Idle sword arm (IK, replaces the clip's right arm): low one-handed guard from the user's description.
+-- Hand: from the right shoulder, in UpperTorso space (+X out, -Y down, -Z forward). Close to the body,
+-- hip height, a little forward; elbow mostly straight.
+local MOCAP_IDLE_HAND = Vector3.new(0.75, -1.1, -1.05) -- direction from the shoulder: out, down, forward
+local MOCAP_IDLE_REACH = 0.97 -- fraction of the arm's reach (works for any avatar size): nearly straight
+-- Free (left) arm hangs loose at the side: slightly away from the torso, tiny elbow bend.
+local MOCAP_IDLE_LEFT_OUT = math.rad(8)
+local MOCAP_IDLE_LEFT_ELBOW = math.rad(10)
+local MOCAP_IDLE_BLADE_RISE = math.rad(30) -- blade above horizontal
+local MOCAP_IDLE_BLADE_RIGHT = math.rad(20) -- blade turned to the right of where the character faces
+local MOCAP_IDLE_POLE = Vector3.new(0.6, -0.4, 0.5).Unit -- elbow points out and back
+-- Same body turn as the idle (hips, torso, head straight ahead), for any clip. headFix undoes a head turn
+-- baked into the clip.
+local function applyStanceYaw(pose: { [string]: CFrame }, headFix: number, hipFix: number?): { [string]: CFrame }
+	local out = table.clone(pose)
+	local hip, torso = MOCAP_STANCE_HIP_YAW, MOCAP_STANCE_TORSO_YAW
+	if out.Root then
+		-- hipFix: extra turn for a clip whose own average hip angle differs (e.g. a mirrored one)
+		out.Root = CFrame.Angles(0, hip + (hipFix or 0), 0) * out.Root
+	end
+	if out.Waist then
+		out.Waist = CFrame.Angles(0, torso - hip, 0) * out.Waist
+	end
+	if out.Neck then
+		out.Neck = CFrame.Angles(0, -torso + headFix, 0) * out.Neck
+	end
+	return out
+end
+
+local function applyIdleStance(pose: { [string]: CFrame }, rigR: ArmIK.Rig?, grip: CFrame?): { [string]: CFrame }
+	-- the Cosindra idle also turns the head ~35 deg to the right; MOCAP_STANCE_HEAD_FIX brings it back
+	local out = applyStanceYaw(pose, MOCAP_STANCE_HEAD_FIX)
+	if rigR and grip and out.Root and out.Waist then
+		-- blade direction in character space (facing -Z), then into UpperTorso space
+		local rise, right = MOCAP_IDLE_BLADE_RISE, MOCAP_IDLE_BLADE_RIGHT
+		local bladeChar = Vector3.new(math.sin(right) * math.cos(rise), math.sin(rise), -math.cos(right) * math.cos(rise))
+		local toTorso = (out.Root.Rotation * out.Waist.Rotation):Inverse()
+		local target = ArmIK.targetFrom(rigR, MOCAP_IDLE_HAND, MOCAP_IDLE_REACH)
+		local sR, eR, wR = ArmIK.solve(rigR, target, toTorso * bladeChar, MOCAP_IDLE_POLE)
+		-- ArmIK lays the blade along the hand's -Z; the mocap grip has it along grip -Y instead
+		local bladeInHand = (grip.Rotation * Vector3.new(0, -1, 0)).Unit
+		local fix = CFrame.fromRotationBetweenVectors(bladeInHand, Vector3.new(0, 0, -1))
+		out.RightShoulder, out.RightElbow, out.RightWrist = sR, eR, wR * fix
+		-- left arm: rest pose is straight down; swing it a little outward (-X) and soften the elbow
+		out.LeftShoulder = CFrame.Angles(0, 0, -MOCAP_IDLE_LEFT_OUT)
+		out.LeftElbow = CFrame.Angles(MOCAP_IDLE_LEFT_ELBOW, 0, 0)
+		out.LeftWrist = CFrame.identity
+	end
+	return out
+end
 
 local NPC_TAG = "CombatNPC"
 local KEY_TIMES = { antic = 0.5, coil = 0.82 } -- fractions of windup
@@ -236,18 +321,24 @@ local function setupTrail(model: Model): Trail?
 	if existing and existing:IsA("Trail") then
 		return existing
 	end
-	local half = blade.Size.Y / 2
-	local a0 = Instance.new("Attachment")
-	a0.Name = "WB_TrailBase"
-	a0.Position = Vector3.new(0, half * 0.3, 0)
-	a0.Parent = blade
-	-- trail tip at the very end of the (curved) blade
-	local tip = sword:FindFirstChild("BladeTip")
-	local tipPart: BasePart = if tip and tip:IsA("BasePart") then tip else blade
-	local a1 = Instance.new("Attachment")
-	a1.Name = "WB_TrailTip"
-	a1.Position = Vector3.new(0, -tipPart.Size.Y / 2, 0)
-	a1.Parent = tipPart
+	-- the modelled sword ships its own trail attachments; the placeholder katana gets them made here
+	local a0 = blade:FindFirstChild("WB_TrailBase") :: Attachment?
+	local a1 = sword:FindFirstChild("WB_TrailTip", true) :: Attachment?
+	if not (a0 and a1) then
+		local half = blade.Size.Y / 2
+		local base = Instance.new("Attachment")
+		base.Name = "WB_TrailBase"
+		base.Position = Vector3.new(0, half * 0.3, 0)
+		base.Parent = blade
+		-- trail tip at the very end of the (curved) blade
+		local tip = sword:FindFirstChild("BladeTip")
+		local tipPart: BasePart = if tip and tip:IsA("BasePart") then tip else blade
+		local tipAtt = Instance.new("Attachment")
+		tipAtt.Name = "WB_TrailTip"
+		tipAtt.Position = Vector3.new(0, -tipPart.Size.Y / 2, 0)
+		tipAtt.Parent = tipPart
+		a0, a1 = base, tipAtt
+	end
 	local trail = Instance.new("Trail")
 	trail.Name = "WB_Trail"
 	trail.Attachment0 = a0
@@ -547,6 +638,195 @@ local function writeJoint(state: State, name: string, cf: CFrame)
 	end
 end
 
+-- Sword grip: mocap clips carry their own grip frame; the IK path uses the server's HandC0.
+local function setMocapGrip(model: Model, clip: MocapPlayer.Clip?)
+	local sword = model:FindFirstChild("WB_Sword")
+	local handle = sword and sword:FindFirstChild("Handle")
+	local weld = handle and handle:FindFirstChild("GripWeld")
+	if not (sword and weld and weld:IsA("Weld")) or weld.Part0 ~= model:FindFirstChild("RightHand") then
+		return
+	end
+	-- handle centre sits 0.3 toward the pommel (+Y) from the grip point
+	weld.C0 = if clip then clip.grip * CFrame.new(0, 0.3, 0) else (sword:GetAttribute("HandC0") :: CFrame?) or weld.C0
+end
+
+-- Cutting edge first: during an attack, roll the sword around its own blade axis so the edge (the blade's
+-- width, along the handle's Z) leads the swing instead of slapping with the flat. Eases back afterwards.
+local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: boolean, dt: number)
+	local model = state.model
+	local sword = model:FindFirstChild("WB_Sword")
+	local handle = sword and sword:FindFirstChild("Handle")
+	local weld = handle and handle:FindFirstChild("GripWeld")
+	local blade = sword and sword:FindFirstChild("Blade")
+	local tipAtt = blade and blade:FindFirstChild("WB_TrailTip")
+	if not (handle and handle:IsA("BasePart") and weld and weld:IsA("Weld") and tipAtt and tipAtt:IsA("Attachment")) then
+		return
+	end
+	if weld.Part0 ~= model:FindFirstChild("RightHand") then
+		return
+	end
+	local s = state :: any
+	local tip = tipAtt.WorldPosition
+	local roll = s.edgeRoll or 0
+	if attacking and s.edgePrevTip and dt > 0 then
+		local v = (tip - s.edgePrevTip) / dt
+		local axis = handle.CFrame.UpVector -- blade runs along the handle's -Y
+		local vPerp = v - axis * v:Dot(axis)
+		if vPerp.Magnitude > MOCAP_EDGE_MIN_SPEED then
+			local l = handle.CFrame:VectorToObjectSpace(vPerp)
+			local residual = math.atan2(l.X, l.Z) -- turn about Y that brings the edge (Z) onto the motion
+			-- double-edged: either edge may lead, take the shorter turn
+			if residual > math.pi / 2 then
+				residual -= math.pi
+			elseif residual < -math.pi / 2 then
+				residual += math.pi
+			end
+			roll += residual * math.min(1, dt * MOCAP_EDGE_FOLLOW)
+		end
+	elseif not attacking then
+		roll += (0 - roll) * math.min(1, dt * 6)
+	end
+	s.edgeRoll, s.edgePrevTip = roll, tip
+	weld.C0 = clip.grip * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, roll, 0)
+end
+
+-- Returns true when mocap drove this frame.
+local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
+	local action = state.action :: any
+	if state.blockW > 0.3 or state.brokenW > 0.3 or (action and action.kind ~= "Attack") then
+		local s = state :: any
+		s.mocapKey = nil -- coming back will crossfade from whatever the other layers showed
+		s.mocapPrevAction = nil
+		return false
+	end
+	local idle = MocapPlayer.get(MOCAP_SET.idle)
+	local run = MocapPlayer.get(MOCAP_SET.run)
+	local combo = MocapPlayer.get(MOCAP_SET.combo)
+	if not (idle and run and combo) then
+		return false
+	end
+	local s = state :: any
+	s.mocapClock = (s.mocapClock or 0) + dt
+	local now = s.mocapClock
+	s.mocapRunPhase = (s.mocapRunPhase or 0) + dt * math.clamp(speed / MOCAP_RUN_SPEED, 0.6, 2.4)
+	s.mocapMoveW = (s.mocapMoveW or 0) + ((if moving then 1 else 0) - (s.mocapMoveW or 0)) * math.min(1, dt * 8)
+
+	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
+	-- that pose, so quick clicks chain seamlessly), then relax into idle.
+	if not action and s.mocapPrevAction then
+		s.mocapLingerT = s.mocapPrevFinish
+		s.mocapLingerStart = now
+		s.mocapLingerUntil = now + MOCAP_LINGER
+	end
+	s.mocapPrevAction = action
+
+	local key: any, target: { [string]: CFrame }, fade: number
+	if action then
+		local a, strike, b = MocapPlayer.segment(combo, action.combo or 1)
+		local w, r = action.windup or 0.3, action.recovery or 0.3
+		local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+		s.mocapPrevFinish = b
+		key, target, fade = action, MocapPlayer.sample(combo, t), MOCAP_FADE_ATTACK
+	elseif s.mocapLingerUntil and now < s.mocapLingerUntil then
+		-- keep the swing drifting on (half speed) instead of freezing while it waits for the next click
+		local lt = s.mocapLingerT + (now - (s.mocapLingerStart or now)) * 0.5
+		key, target, fade = "linger", MocapPlayer.sample(combo, lt), MOCAP_FADE_ATTACK
+	else
+		key = "loco"
+		local movePose = MocapPlayer.sample(run, s.mocapRunPhase, true)
+		local walkF, walkL = MocapPlayer.get(MOCAP_SET.walkFwd), MocapPlayer.get(MOCAP_SET.walkLeft)
+		local s2 = state :: any
+		s2.mocapSprintW = (s2.mocapSprintW or 0)
+			+ ((if state.model:GetAttribute("Sprinting") == true then 1 else 0) - (s2.mocapSprintW or 0)) * math.min(1, dt * 6)
+		if USE_WALK_CLIPS and walkF and walkL and s2.mocapSprintW < 0.99 then
+			-- Walking (sword out, not sprinting): pick the clip by movement direction relative to the facing.
+			-- forward = walkFwd, left = walkLeft, right = walkLeft mirrored (sword stays in the right hand),
+			-- backward = walkFwd played in reverse. One shared, normalized phase keeps the feet in step.
+			local root = state.model:FindFirstChild("HumanoidRootPart") :: BasePart?
+			local lv = if root then root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity) else Vector3.zero
+			-- Pick walks by where the LEGS are going: the stance turns the hips MOCAP_STANCE_HIP_YAW to the left,
+			-- so moving straight ahead is a step to the hips' right. Each clip is weighted by how close its own
+			-- travel direction (measured from the clip, + = right of the hips) is to that, so the feet step the
+			-- way the body moves instead of sliding sideways.
+			local heading = math.atan2(lv.X, -lv.Z) + MOCAP_STANCE_HIP_YAW
+			local function w(clipHeading: number): number
+				local d = math.cos(heading - clipHeading)
+				return if d > 0 then d ^ 4 else 0
+			end
+			-- phase in gait cycles: walkFwd holds 2 cycles, walkLeft 1 (both ~1.5 s per cycle)
+			s2.mocapWalkCycles = ((s2.mocapWalkCycles or 0) + dt * math.clamp(speed / MOCAP_WALK_SPEED, 0.8, MOCAP_WALK_MAX_RATE) / 1.5) % 2
+			local c = s2.mocapWalkCycles
+			local tF, tL = (c / 2) * walkF.length, (c % 1) * walkL.length
+			local walkR = MocapPlayer.mirrored(walkL, true)
+			-- the Cosindra walks turn the head ~35 deg right (left in the mirrored one): straighten it per clip
+			local fix = MOCAP_STANCE_HEAD_FIX
+			local H = MOCAP_WALK_HEADINGS
+			local walkPose = MocapPlayer.blendMany({
+				{ applyStanceYaw(MocapPlayer.sample(walkF, tF), fix), w(H.fwd) },
+				{ applyStanceYaw(MocapPlayer.sample(walkF, walkF.length - tF), fix), w(H.fwd + math.pi) },
+				{ applyStanceYaw(MocapPlayer.sample(walkL, tL), fix), w(H.left) },
+				{ applyStanceYaw(MocapPlayer.sample(walkR, tL), -fix), w(-H.left) },
+				{ applyStanceYaw(MocapPlayer.sample(walkL, walkL.length - tL), fix), w(H.left + math.pi) },
+				{ applyStanceYaw(MocapPlayer.sample(walkR, walkL.length - tL), -fix), w(-H.left + math.pi) },
+			})
+			if walkPose then
+				-- longer stride: scale each hip joint's rotation (axis-angle) so the feet keep up with the body
+				for _, hipName in { "RightHip", "LeftHip" } do
+					local hipCf = walkPose[hipName]
+					if hipCf then
+						local axis, angle = hipCf:ToAxisAngle()
+						walkPose[hipName] = CFrame.fromAxisAngle(axis, angle * MOCAP_WALK_STRIDE) + hipCf.Position
+					end
+				end
+				movePose = MocapPlayer.blend(walkPose, movePose, s2.mocapSprintW)
+			end
+		end
+		-- Walking without clips: the body keeps the idle stance and FootLock.step moves the feet (below);
+		-- only sprinting blends to the run clip.
+		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapSprintW
+		target = MocapPlayer.blend(
+			applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip),
+			movePose,
+			moveW
+		)
+		fade = MOCAP_FADE_IDLE
+	end
+
+	-- Crossfade from whatever is on screen (the last written pose, from any layer) whenever the source changes.
+	if key ~= s.mocapKey then
+		s.mocapKey = key
+		s.mocapFrom = table.clone(state.lastWritten)
+		s.mocapFadeStart = now
+		s.mocapFadeDur = fade
+	end
+	local k = math.clamp((now - (s.mocapFadeStart or 0)) / math.max(s.mocapFadeDur or fade, 1e-3), 0, 1)
+	k = k * k * (3 - 2 * k) -- smoothstep
+	local pose = if s.mocapFrom and k < 1 then MocapPlayer.blend(s.mocapFrom, target, k) else target
+
+	-- Feet: pin planted feet to the ground while standing/walking on the ground (not attacking, sprinting
+	-- or in the air), so the walk doesn't glide.
+	local humanoid = state.model:FindFirstChildOfClass("Humanoid")
+	local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
+	if key == "loco" and USE_WALK_CLIPS and grounded and (s.mocapSprintW or 0) < 0.5 then
+		pose = FootLock.apply(state.model, pose, dt)
+	elseif grounded and (key ~= "loco" or (s.mocapSprintW or 0) < 0.5) then
+		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
+		pose = FootLock.step(state.model, pose, dt)
+	else
+		FootLock.reset(state.model)
+	end
+
+	for name, cf in target do
+		writeJoint(state, name, pose[name] or cf)
+	end
+	if not s.mocapGrip then
+		setMocapGrip(state.model, combo)
+		s.mocapGrip = true
+	end
+	updateEdgeRoll(state, combo, action ~= nil, dt)
+	return true
+end
+
 local function stepModel(state: State, dt: number, serverNow: number, clockNow: number)
 	local model = state.model
 	local isMe = model == _player.Character
@@ -609,6 +889,18 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		local blockData = AnimClips.Block
 		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
 		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
+		if hasSword and USE_MOCAP then
+			if stepMocap(state, dt, elapsed, moving, Vector3.new(v.X, 0, v.Z).Magnitude) then
+				setHeld(model, "Idle", false, 0)
+				return
+			end
+			if (state :: any).mocapGrip then
+				setMocapGrip(model, nil)
+				;(state :: any).mocapGrip = false
+			end
+		elseif (state :: any).mocapGrip then
+			(state :: any).mocapGrip = false
+		end
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
 			-- Angled idle stance (shift lock keeps the root squared to the camera; the body turns toward the sword side)
@@ -883,6 +1175,7 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 	}
 	;(state.action :: any).windup = w
 	;(state.action :: any).recovery = r
+	;(state.action :: any).combo = combo or 1 -- mocap: which strike of the combo clip
 	playClip(model, AnimClips.forAttack(attackName, combo), state.action)
 
 	if model == _player.Character then

@@ -14,6 +14,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -54,6 +55,8 @@ export type Entity = {
 	attackToken: number,
 	comboIndex: number,
 	lastAttackAt: number,
+	bufferedAttack: string?, -- attack pressed while busy (fires as soon as allowed)
+	bufferedAt: number,
 
 	stunnedUntil: number,
 	brokenUntil: number,
@@ -228,6 +231,49 @@ local SHEATH_COOLDOWN = 0.4
 local function giveSword(model: Model)
 	local hand = model:FindFirstChild("RightHand")
 	if not hand or not hand:IsA("BasePart") or model:FindFirstChild("WB_Sword") then
+		return
+	end
+	-- Modelled sword (ServerStorage.WB_StraightSword, made in Blender: art/models/WB_StraightSword.*).
+	-- Its invisible "Handle" follows the same convention as the placeholder below (-Y toward the blade,
+	-- centre 0.3 toward the pommel), so grip, sheathing and the mocap grip all work unchanged.
+	local template = ServerStorage:FindFirstChild("WB_StraightSword")
+	if template and template:IsA("Model") and template:FindFirstChild("Handle") then
+		local sword = template:Clone()
+		sword.Name = "WB_Sword"
+		local handle = sword:FindFirstChild("Handle") :: BasePart
+		local grip = hand:FindFirstChild("RightGripAttachment")
+		local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
+		local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
+		local gripWeld = Instance.new("Weld")
+		gripWeld.Name = "GripWeld"
+		gripWeld.Part0 = hand
+		gripWeld.Part1 = handle
+		gripWeld.C0 = handC0
+		gripWeld.Parent = handle
+		sword:SetAttribute("HandC0", handC0)
+		-- straight scabbard on the left hip, sized to the blade
+		local hip = model:FindFirstChild("LowerTorso")
+		if hip and hip:IsA("BasePart") then
+			local scabbard = Instance.new("Part")
+			scabbard.Name = "Scabbard"
+			scabbard.Size = Vector3.new(0.2, 4.1, 0.48)
+			scabbard.Color = Color3.fromRGB(45, 22, 20)
+			scabbard.Material = Enum.Material.Leather
+			scabbard.CanCollide = false
+			scabbard.CanQuery = false
+			scabbard.CanTouch = false
+			scabbard.Massless = true
+			scabbard.Parent = sword
+			local w = Instance.new("Weld")
+			w.Part0 = hip
+			w.Part1 = scabbard
+			-- blade runs 0.77 -> 4.73 from the fist (fist = handle centre - 0.3); scabbard mouth at the guard
+			w.C0 = SHEATH_C0 * CFrame.new(0, -0.3 - 0.77 - 4.1 / 2, 0)
+			w.Parent = scabbard
+		end
+		sword.Parent = model
+		model:SetAttribute("HasSword", true)
+		model:SetAttribute("Sheathed", false)
 		return
 	end
 	local sword = Instance.new("Model")
@@ -421,13 +467,40 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			return -- got parried during resolution
 		end
 		e.phase = "Recovery"
+		-- combo cancel: a buffered light attack may start partway through the recovery
+		task.delay(def.recovery * COMBAT.COMBO_CANCEL, function()
+			if e.attackToken == token and e.bufferedAttack == "PlayerLight" and attackName == "PlayerLight" then
+				e.phase = "Idle"
+				CombatService.tryBuffered(e)
+			end
+		end)
 		task.delay(def.recovery, function()
 			if e.attackToken == token then
 				e.phase = "Idle"
+				CombatService.tryBuffered(e)
 			end
 		end)
 	end)
 	return true
+end
+
+-- Attack input while busy: remember it briefly and fire it the moment it's allowed (no dropped clicks).
+function CombatService.requestAttack(e: Entity, attackName: string)
+	if not CombatService.startAttack(e, attackName) and e.phase ~= "Idle" and not isStunned(e) then
+		e.bufferedAttack = attackName
+		e.bufferedAt = now()
+	end
+end
+
+function CombatService.tryBuffered(e: Entity)
+	local name = e.bufferedAttack
+	if not name then
+		return
+	end
+	e.bufferedAttack = nil
+	if now() - e.bufferedAt <= COMBAT.ATTACK_INPUT_BUFFER then
+		CombatService.startAttack(e, name)
+	end
 end
 
 function CombatService.register(model: Model, player: Player?): Entity?
@@ -462,6 +535,8 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		attackToken = 0,
 		comboIndex = 0,
 		lastAttackAt = 0,
+		bufferedAttack = nil,
+		bufferedAt = 0,
 		stunnedUntil = 0,
 		brokenUntil = 0,
 		iframesUntil = 0,
@@ -558,9 +633,9 @@ local function onAction(player: Player, action: unknown)
 		end
 		e.defendPressAt = nil
 	elseif action == Net.Actions.Light then
-		CombatService.startAttack(e, "PlayerLight")
+		CombatService.requestAttack(e, "PlayerLight")
 	elseif action == Net.Actions.Heavy then
-		CombatService.startAttack(e, "PlayerHeavy")
+		CombatService.requestAttack(e, "PlayerHeavy")
 	elseif action == Net.Actions.SprintOn then
 		e.sprintHeld = true
 	elseif action == Net.Actions.SprintOff then
@@ -633,6 +708,8 @@ local function update(dt: number)
 			speed = MOVE.ATTACK_SPEED
 		elseif e.sprinting then
 			speed = MOVE.SPRINT_SPEED
+		elseif e.model:GetAttribute("HasSword") == true then
+			speed = MOVE.SWORD_WALK_SPEED
 		end
 		if not e.isNpc and e.humanoid.WalkSpeed ~= speed then
 			e.humanoid.WalkSpeed = speed

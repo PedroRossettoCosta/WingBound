@@ -2,3 +2,10 @@
 *.rbxlx.lock
 .vscode/
 sourcemap.json
+
+# Third-party animation packs (licensed, do not redistribute)
+art/mocap/
+# Retargeted data from the MoCap Online T.C. Sword pack (licensed, public repo): kept local + in the place file
+src/Shared/Mocap/TCSword*.luau
+__pycache__/
+*.blend1
