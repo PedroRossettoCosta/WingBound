@@ -95,6 +95,9 @@ Config.Movement = table.freeze({
 	-- Escape: dashing while someone has you under pressure (can't attack) breaks out of their combo and frees you,
 	-- but it then has its own long cooldown before you can escape again (normal dashes are unaffected).
 	ESCAPE_COOLDOWN = 10,
+	-- In combat: starting an attack, or being hit / blocking / parrying / dodging an attack, keeps you "in combat"
+	-- this long. The escape cooldown only counts in combat: leaving combat makes the escape ready again.
+	COMBAT_TIMEOUT = 21,
 })
 
 Config.Stamina = table.freeze({

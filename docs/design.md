@@ -26,7 +26,8 @@ The attacker keeps that lock on you for as long as they keep attacking (each att
 A parry takes the initiative: the parried attacker can't attack for 0.6 s (can still defend), and if the parrier attacks
 in that window the pressure continues. Blocking never breaks pressure; only a parry does. Posture break = full stun.
 Escape (2026-12-02): dashing while under pressure breaks out of the combo, then the escape has a 10 s cooldown (HUD shows it);
-normal dashes are unaffected. Counter hit: getting hit while winding up an attack cancels it and staggers you 0.5 s (full stun),
+normal dashes are unaffected. In combat: attacking or being attacked (hit, block, parry, dodge) keeps you in combat for 21 s,
+shown as "IN COMBAT" at the top centre; leaving combat makes the escape ready again. Counter hit: getting hit while winding up an attack cancels it and staggers you 0.5 s (full stun),
 NPCs included (no more NPC windup armor). NPCs parry some player attacks (Sparring 35%, Raider 25%, Captain 40%, Dummy 0%).
 Unparryable (red glow) attacks must be dodged (short dash). Numbers: `src/Shared/Config.luau`.
 

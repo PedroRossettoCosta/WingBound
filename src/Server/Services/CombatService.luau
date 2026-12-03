@@ -68,6 +68,7 @@ export type Entity = {
 	stunnedUntil: number,
 	attackLockUntil: number, -- can't attack until then (can still defend/dash)
 	escapeReadyAt: number, -- when a dash can break out of pressure again (Movement.ESCAPE_COOLDOWN)
+	inCombatUntil: number, -- in combat until then (Movement.COMBAT_TIMEOUT); leaving combat resets the escape
 	npcParryToken: number, -- NPCs: guards raised by the parry roll (so an old release doesn't drop a new guard)
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
@@ -157,6 +158,12 @@ local function lockAttacks(target: Entity, attacker: Entity, duration: number)
 	end
 end
 
+-- Attacking or being attacked keeps you in combat (shown on the HUD; the escape cooldown only counts in combat).
+local function markCombat(e: Entity)
+	e.inCombatUntil = now() + MOVE.COMBAT_TIMEOUT
+	e.model:SetAttribute("InCombatUntil", workspace:GetServerTimeNow() + MOVE.COMBAT_TIMEOUT)
+end
+
 local function damagePosture(e: Entity, amount: number)
 	if amount <= 0 or isBroken(e) then
 		return
@@ -179,6 +186,8 @@ end
 
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
 	local t = now()
+	markCombat(attacker)
+	markCombat(target)
 
 	if t < target.iframesUntil then
 		fx(Net.FX.Dodge, target.model, attacker.model)
@@ -532,6 +541,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 
 	e.attackToken += 1
 	local token = e.attackToken
+	markCombat(e)
 	e.phase = "Windup"
 	e.sprinting = false
 	-- Keep the pressure: everyone this fighter holds the initiative over stays unable to attack
@@ -667,6 +677,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		attackLockUntil = 0,
 		pressuredBy = nil,
 		escapeReadyAt = 0,
+		inCombatUntil = 0,
 		npcParryToken = 0,
 		brokenUntil = 0,
 		iframesUntil = 0,
@@ -844,6 +855,14 @@ local function update(dt: number)
 			end
 		elseif t - e.lastStaminaUse >= STAMINA.REGEN_DELAY then
 			e.stamina = math.min(STAMINA.MAX, e.stamina + STAMINA.REGEN * dt)
+		end
+
+		-- Leaving combat: the escape is ready again.
+		if e.inCombatUntil > 0 and t >= e.inCombatUntil then
+			e.inCombatUntil = 0
+			e.escapeReadyAt = 0
+			model:SetAttribute("InCombatUntil", nil)
+			model:SetAttribute("EscapeReadyAt", nil)
 		end
 
 		-- Posture regen

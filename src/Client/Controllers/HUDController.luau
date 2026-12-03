@@ -27,6 +27,7 @@ local _fills: { [string]: Frame } = {}
 local _feedback: TextLabel
 local _feedbackToken = 0
 local _escape: TextLabel
+local _inCombat: TextLabel
 
 local function makeBar(parent: Instance, name: string, order: number)
 	local back = Instance.new("Frame")
@@ -84,6 +85,21 @@ local function buildGui()
 	makeBar(bars, "Health", 1)
 	makeBar(bars, "Posture", 2)
 	makeBar(bars, "Stamina", 3)
+
+	-- "IN COMBAT" at the top centre while the combat timer runs (escape cooldown in effect)
+	_inCombat = Instance.new("TextLabel")
+	_inCombat.Name = "InCombat"
+	_inCombat.AnchorPoint = Vector2.new(0.5, 0)
+	_inCombat.Position = UDim2.new(0.5, 0, 0, 58)
+	_inCombat.Size = UDim2.fromOffset(260, 34)
+	_inCombat.BackgroundTransparency = 1
+	_inCombat.Font = Enum.Font.GothamBlack
+	_inCombat.TextSize = 26
+	_inCombat.TextColor3 = Color3.fromRGB(255, 90, 70)
+	_inCombat.TextStrokeTransparency = 0.3
+	_inCombat.Text = "IN COMBAT"
+	_inCombat.Visible = false
+	_inCombat.Parent = gui
 
 	_escape = Instance.new("TextLabel")
 	_escape.Name = "Escape"
@@ -151,6 +167,8 @@ local function update()
 	local stamina = (character:GetAttribute("Stamina") :: number?) or 100
 	local maxStamina = (character:GetAttribute("MaxStamina") :: number?) or 100
 	setFill("Stamina", stamina / maxStamina)
+	local serverNow = Workspace:GetServerTimeNow()
+	_inCombat.Visible = serverNow < ((character:GetAttribute("InCombatUntil") :: number?) or 0)
 	-- Escape (dash out of a combo) cooldown
 	local left = ((character:GetAttribute("EscapeReadyAt") :: number?) or 0) - Workspace:GetServerTimeNow()
 	if left > 0 then
