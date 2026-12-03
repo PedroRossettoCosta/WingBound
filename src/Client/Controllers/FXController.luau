@@ -157,7 +157,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		end
 	elseif kind == Net.FX.Swing then
 		-- Sword holders show a blade trail instead (AnimController); flat slash only for unarmed.
-		if a and not a:GetAttribute("HasSword") then
+		if a and not a:GetAttribute("HasSword") and not (type(extra) == "string" and string.sub(extra, 1, 4) == "Fist") then
 			slash(a, extra)
 		end
 	elseif kind == Net.FX.Hit then

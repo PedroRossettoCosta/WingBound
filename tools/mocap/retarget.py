@@ -74,6 +74,11 @@ SOURCE_BLADE = (0.0, 108.0)  # source sword: grip -> tip along socket +Z (cm)
 SOURCE_HANDLE = (-31.0, 0.0)
 
 
+# unarmed strike points (part, offset in the part frame): fists and toes
+UNARMED_TIPS = [("RightHand", (0, -0.15, 0)), ("LeftHand", (0, -0.15, 0)),
+                ("RightFoot", (0, 0, -0.4)), ("LeftFoot", (0, 0, -0.4))]
+
+
 def att(part, joint):
     return np.array(ATT[(part, joint)], dtype=float)
 
@@ -193,6 +198,7 @@ def main():
     src, out_name = sys.argv[1], sys.argv[2]
     reuse_grip = sys.argv[sys.argv.index("--grip-from") + 1] if "--grip-from" in sys.argv else None
     in_place = "--in-place" in sys.argv  # strip the root bone's travel (root-motion clips: the game moves the character)
+    unarmed = "--unarmed" in sys.argv  # no sword: strikes = fist/foot speed peaks (--strike-limb RightFoot to force one)
     d = load(src)
     if "spine_05" in d["bones"]:  # UE5 Manny: five spine bones
         SOURCE["UpperTorso"] = ("spine_05", None)
@@ -208,6 +214,7 @@ def main():
     L2 = np.linalg.norm(att("LeftLowerArm", "LeftWrist") - att("LeftLowerArm", "LeftElbow"))
 
     out_frames, tips, hits, grip_cf = [], [], 0, None
+    limb_pts = []
     grip_w = 0.0
     for fi, (pos, rot) in enumerate(frames):
         rots = {part: rot[SOURCE[part][0]] @ offsets[part] for part in SOURCE}
@@ -215,6 +222,11 @@ def main():
         if in_place:
             root_offset = root_offset - np.array([pos["root"][0], 0.0, pos["root"][2]])
         world = fk(rots, root_offset)
+
+        if unarmed:
+            limb_pts.append([world[p].point(np.array(o, dtype=float)) for p, o in UNARMED_TIPS])
+            out_frames.append(joint_row(world, root_offset))
+            continue
 
         # sword in source (Roblox axes, studs): socket frame, blade along socket +Z
         hand = world["RightHand"]
@@ -283,9 +295,22 @@ def main():
 
         out_frames.append(joint_row(world, root_offset))
 
-    # strikes: sword tip speed peaks (studs/s), at least 0.35 s apart
-    tips = np.array(tips)
-    speed = np.r_[0, np.linalg.norm(np.diff(tips, axis=0), axis=1) * fps]
+    strike_limbs = []
+    if unarmed:
+        # strikes: the single fastest fist/foot peak (one strike per unarmed clip); limb = whose peak it is
+        pts = np.array(limb_pts)  # frames x 4 x 3
+        sp = np.r_[np.zeros((1, pts.shape[1])), np.linalg.norm(np.diff(pts, axis=0), axis=2) * fps]
+        sm = np.stack([np.convolve(sp[:, k], np.ones(3) / 3, mode="same") for k in range(sp.shape[1])], axis=1)
+        limb = int(sm.max(axis=0).argmax())
+        if "--strike-limb" in sys.argv:  # e.g. a spinning kick whose arms swing faster than the kicking foot
+            want = sys.argv[sys.argv.index("--strike-limb") + 1]
+            limb = [n for n, _ in UNARMED_TIPS].index(want)
+        grip_cf = CF()
+        speed = sp[:, limb]
+    else:
+        # strikes: sword tip speed peaks (studs/s), at least 0.35 s apart
+        tips = np.array(tips)
+        speed = np.r_[0, np.linalg.norm(np.diff(tips, axis=0), axis=1) * fps]
     smooth = np.convolve(speed, np.ones(3) / 3, mode="same")
     thresh = max(25.0, 0.45 * smooth.max())
     strikes = []
@@ -296,6 +321,16 @@ def main():
             elif smooth[i] > smooth[strikes[-1]]:
                 strikes[-1] = i
     strike_times = [round(i / fps, 3) for i in strikes]
+    if unarmed:
+        # the hit lands where the fist/foot is furthest forward, near its speed peak (a hook is fastest
+        # mid-arc, beside the head, and only reaches the target at the end of the arc)
+        peak_i = int(np.argmax(smooth))
+        win = range(max(0, peak_i - int(0.15 * fps)), min(len(pts), peak_i + int(0.2 * fps) + 1))
+        strikes = [min(win, key=lambda i: pts[i, limb, 2])]
+        if "--strike-at-peak" in sys.argv:  # the first fist version: hit = speed peak itself
+            strikes = [peak_i]
+        strike_times = [round(strikes[0] / fps, 3)]
+        strike_limbs = [UNARMED_TIPS[limb][0]]
 
     def lua_cf(cf):
         vals = list(cf.p) + list(cf.r.flatten())
@@ -312,6 +347,7 @@ def main():
         "\tjoints = { %s }," % ", ".join('"%s"' % j for j in JOINT_ORDER),
         "\tgrip = %s, -- sword grip frame relative to RightHand (-Y = blade)" % lua_cf(grip_cf),
         "\tstrikes = { %s }," % ", ".join("%.3f" % t for t in strike_times),
+        "\tstrikeLimbs = { %s }," % ", ".join('"%s"' % l for l in strike_limbs),
         "\tframes = {",
     ]
     for row in out_frames:

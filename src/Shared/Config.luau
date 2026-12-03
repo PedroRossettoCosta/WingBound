@@ -4,6 +4,12 @@
 
 local Config = {}
 
+-- Which fist animations to use (no sword in hand). Switch back and forth by changing this one word:
+--   "Template" = Unreal template mocap: jab, cross, high kick (3 hits) + charged punch
+--   "Motifect" = Motifect pack: cross, cross, hook, roundhouse kick (4 hits) + spinning kick
+local FIST_SET = "Template"
+local FIST_CHAINS = { Template = 3, Motifect = 4 }
+
 Config.Combat = table.freeze({
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
@@ -17,15 +23,23 @@ Config.Combat = table.freeze({
 
 	MAX_POSTURE = 100,
 	PARRY_POSTURE_DAMAGE = 25, -- dealt to the attacker
-	PARRY_STUN = 0.6, -- seconds the attacker is stunned after being parried
+	PARRY_STUN = 0.6, -- seconds the parried attacker can't attack (can still parry/block): the parrier's window to strike
 	POSTURE_BREAK_WINDOW = 1.5, -- seconds of critical window (stunned, takes extra damage)
 	POSTURE_BREAK_DAMAGE_MULTIPLIER = 2,
 	POSTURE_REGEN = 12, -- per second
 	POSTURE_REGEN_DELAY = 1.5, -- seconds after last posture damage
 
-	HIT_STUN = 0.25, -- short flinch on a clean hit
+	HIT_STUN = 0.25, -- minimum time a hit (or blocked hit) stops you attacking; parry/block/dash still work
+	-- Pressure: after hitting / being blocked / parrying, each new attack keeps the other fighter unable to attack
+	-- until it ends + this grace. Stop attacking for longer and they're free. Only a parry takes the initiative back.
+	PRESSURE_GRACE = 0.2,
+	-- Hit while winding up an attack = counter hit: the attack is cancelled and you're staggered (full stun:
+	-- no parry, block or dash) for this long. Applies to NPCs too (they no longer have windup armor).
+	WINDUP_STAGGER = 0.5,
 	COMBO_RESET = 1.0, -- seconds without attacking before the light combo restarts
 	LIGHT_ATTACK_CHAIN = 5, -- 5-hit light combo; the 5th hit is the finisher
+	FIST_SET = FIST_SET,
+	FIST_ATTACK_CHAIN = FIST_CHAINS[FIST_SET], -- fist light combo length; the last hit is the finisher
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
@@ -55,6 +69,10 @@ end
 Config.Attacks = table.freeze({
 	PlayerLight = attack({ windup = 0.22, recovery = 0.28, damage = 10, posture = 8, range = 6, width = 5, lunge = 1.5 }),
 	PlayerHeavy = attack({ windup = 0.55, recovery = 0.5, damage = 18, posture = 22, range = 7, width = 6, stamina = 15, lunge = 4 }),
+	-- Sword sheathed = fists: faster and weaker than the sword, same parry/block rules.
+	-- 2026-11-30: user asked for 25% slower punches (was windup 0.2 / recovery 0.24, heavy 0.6 / 0.45)
+	FistLight = attack({ windup = 0.25, recovery = 0.3, damage = 6, posture = 6, range = 5, width = 4.5, lunge = 1 }),
+	FistHeavy = attack({ windup = 0.75, recovery = 0.56, damage = 13, posture = 20, range = 5.5, width = 5, stamina = 15, lunge = 3 }),
 	NpcLight = attack({ windup = 0.55, recovery = 0.6, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
 	NpcHeavy = attack({ windup = 0.85, recovery = 0.8, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
 	NpcSweep = attack({ windup = 0.9, recovery = 1.0, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
@@ -62,15 +80,21 @@ Config.Attacks = table.freeze({
 
 Config.Movement = table.freeze({
 	WALK_SPEED = 16,
-	SWORD_WALK_SPEED = 7, -- sword drawn, not sprinting: a combat-stance walk the walk animations can keep up with
+	SWORD_WALK_SPEED = 9, -- sword drawn, not sprinting: a combat-stance walk the walk animations can keep up with
 	SPRINT_SPEED = 26,
 	BLOCK_SPEED = 9,
 	ATTACK_SPEED = 10, -- while winding up / recovering
 
-	DASH_SPEED = 70, -- studs/s
-	DASH_DURATION = 0.2,
+	-- Dash: a burst that bleeds off (speed = DASH_SPEED * (1 - t/DASH_DURATION)^DASH_FALLOFF) and hands over to
+	-- walking, instead of a constant push with a hard stop. Distance ~ DASH_SPEED * DASH_DURATION / (1 + FALLOFF) = 14.
+	DASH_SPEED = 95, -- studs/s at the start
+	DASH_DURATION = 0.34,
+	DASH_FALLOFF = 1.3,
 	DASH_IFRAMES = 0.28, -- invulnerable time (server), a bit longer than the dash
 	DASH_COOLDOWN = 0.9,
+	-- Escape: dashing while someone has you under pressure (can't attack) breaks out of their combo and frees you,
+	-- but it then has its own long cooldown before you can escape again (normal dashes are unaffected).
+	ESCAPE_COOLDOWN = 10,
 })
 
 Config.Stamina = table.freeze({
@@ -88,12 +112,17 @@ Config.Camera = table.freeze({
 
 Config.NPC = table.freeze({
 	-- How close a player must be before each NPC type engages. Training NPCs only fight up close.
-	AGGRO_RANGE = table.freeze({ Dummy = 0, Sparring = 14, Raider = 35, Captain = 35 }),
+	AGGRO_RANGE = table.freeze({ Dummy = 0, Sparring = 8, Raider = 35, Captain = 35 }),
 	LEASH_RANGE = 50, -- NPC gives up and walks home if dragged this far from its spot
 	ATTACK_RANGE = 6,
 	THINK_INTERVAL = 0.1,
 	RESPAWN_TIME = 5,
 	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
+	-- Chance that an NPC parries a player's attack (rolled per attack). It raises its guard PARRY_LEAD seconds
+	-- before the hit lands and holds it PARRY_HOLD seconds. Can't parry while winding up its own attack or stunned.
+	PARRY_CHANCE = table.freeze({ Dummy = 0, Sparring = 0.35, Raider = 0.25, Captain = 0.4 }),
+	PARRY_LEAD = 0.12,
+	PARRY_HOLD = 0.3,
 })
 
 Config.Dragon = table.freeze({

@@ -9,6 +9,7 @@
 
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -55,6 +56,11 @@ local function doDash()
 	if t < _dashReadyAt or stamina < STAMINA.DASH_COST or character:GetAttribute("Stunned") then
 		return
 	end
+	-- Under pressure the dash is an escape with its own cooldown (server decides; mirror it so we don't move alone)
+	local escapeReadyAt = (character:GetAttribute("EscapeReadyAt") :: number?) or 0
+	if character:GetAttribute("AttackLocked") and Workspace:GetServerTimeNow() < escapeReadyAt then
+		return
+	end
 	_dashReadyAt = t + MOVE.DASH_COOLDOWN
 	send(A.Dash)
 
@@ -77,11 +83,24 @@ local function doDash()
 	velocity.MaxForce = math.huge
 	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
 	velocity.Parent = root
-	task.delay(MOVE.DASH_DURATION, function()
-		velocity:Destroy()
-		attachment:Destroy()
+	-- burst that bleeds off; let go once it is down to walking speed so the walk carries on smoothly
+	local started = os.clock()
+	local conn: RBXScriptConnection
+	conn = RunService.Heartbeat:Connect(function()
+		local k = (os.clock() - started) / MOVE.DASH_DURATION
+		local speed = MOVE.DASH_SPEED * (1 - math.min(k, 1)) ^ MOVE.DASH_FALLOFF
+		if k >= 1 or speed <= humanoid.WalkSpeed or not velocity.Parent then
+			conn:Disconnect()
+			velocity:Destroy()
+			attachment:Destroy()
+			return
+		end
+		velocity.PlaneVelocity = Vector2.new(direction.X, direction.Z) * speed
 	end)
 end
+
+-- Public so tests (and future UI) can trigger the same dash as the key.
+InputController.dash = doDash
 
 local function onDefend(_: string, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then

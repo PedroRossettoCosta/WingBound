@@ -21,6 +21,13 @@ One button (F on PC, big button on mobile): tap to parry, hold to block.
 4. Tapped and released before the hit: full hit, plus 0.5 s parry cooldown.
 5. Nothing pressed: full hit.
 Forgiving = wide window + clear cues (windup >= 0.5 s, flash + sound), never protecting misses.
+Pressure (decided 2026-12-02): getting hit or blocking a hit stops you ATTACKING, but parry, block and dash still work.
+The attacker keeps that lock on you for as long as they keep attacking (each attack extends it to its end + 0.2 s).
+A parry takes the initiative: the parried attacker can't attack for 0.6 s (can still defend), and if the parrier attacks
+in that window the pressure continues. Blocking never breaks pressure; only a parry does. Posture break = full stun.
+Escape (2026-12-02): dashing while under pressure breaks out of the combo, then the escape has a 10 s cooldown (HUD shows it);
+normal dashes are unaffected. Counter hit: getting hit while winding up an attack cancels it and staggers you 0.5 s (full stun),
+NPCs included (no more NPC windup armor). NPCs parry some player attacks (Sparring 35%, Raider 25%, Captain 40%, Dummy 0%).
 Unparryable (red glow) attacks must be dodged (short dash). Numbers: `src/Shared/Config.luau`.
 
 ## Movement + controls (decided 2026-11-28)

@@ -64,6 +64,64 @@ local MOCAP_WALK_HEADINGS = { fwd = math.rad(34), left = math.rad(-54) }
 -- light combo hit -> strike of the combo clip. The clip has 4 strikes and the combo 5 hits: the 5th used to
 -- wrap to strike 1, so it and the next combo's 1st hit were the same swing twice in a row.
 local MOCAP_COMBO_STRIKES = { 1, 2, 3, 4, 2 }
+-- Fists (no sword in hand): two clip sets, picked by Config.Combat.FIST_SET.
+--   Template: Unreal Third Person template unarmed mocap (MM_Attack_01/02/03, MM_ChargedAttack), the first
+--             version; strikes at the speed peak (`retarget.py --unarmed --in-place --strike-at-peak`).
+--   Motifect: Motifect Combat Motion Pack (AI-made, Fab), via tools/blender/export_fbx_clips.py.
+-- Both share the IK block guard and the Motifect parry / hit reactions below.
+local FIST_SETS = {
+	Template = {
+		light = { "UnarmedJabR", "UnarmedCrossL", "UnarmedKickR" },
+		heavy = "UnarmedCharged",
+		rate = 1.6, -- real mocap, fast strikes
+	},
+	Motifect = {
+		light = { "MfCrossLeft", "MfCrossRight", "MfHookLeft", "MfRoundhouseKickLeft" },
+		heavy = "MfSpinningKick",
+		rate = 2.2, -- AI clips with slow strikes: played faster
+	},
+}
+local FIST_CLIPS = FIST_SETS[Config.Combat.FIST_SET] or FIST_SETS.Template
+-- Block guard: built by arm IK (the Motifect high block threw both arms over the head). Boxing guard: fists at
+-- chin height in front of the face, lead (left) hand a bit further out, thumbs up, elbows down and tucked.
+-- UpperTorso space: +X right, +Y up, -Z forward.
+local FIST_GUARD = {
+	right = Vector3.new(0.3, 1.0, -0.85),
+	left = Vector3.new(-0.35, 1.1, -1.1),
+	thumb = Vector3.new(0, 1, 0.25).Unit, -- the hand's -Z (where a sword blade would come out of the fist)
+	poleRight = Vector3.new(0.35, -1, 0.15).Unit,
+	poleLeft = Vector3.new(-0.35, -1, 0.15).Unit,
+	lean = math.rad(8), -- upper body tips forward a little behind the fists
+}
+-- reactions (transient actions by their clip key): play the clip's active window over the transient's duration
+local FIST_REACTIONS: { [string]: { clip: string, from: number, to: number } } = {
+	Parry = { clip = "MfParryRight", from = 0.40, to = 1.53 },
+	Hit = { clip = "MfHitReactFace", from = 0.17, to = 1.2 },
+}
+-- Unarmed locomotion (no sword in hand): Quaternius Universal Animation Library (CC0), exported with
+-- tools/blender/export_fbx_clips.py + retarget.py --in-place. Replaces the default Roblox idle/walk/run.
+-- Clip speeds measured from the root-motion version (studs/s at 1x): playback is matched to the real speed.
+local LOCO = {
+	idle = "QIdle",
+	walk = { clip = "QWalk", speed = 2.33 },
+	jog = { clip = "QJog", speed = 12.8 },
+	sprint = { clip = "QSprint", speed = 19.7 },
+	walkBelow = 5, -- studs/s: slower than this uses the walk clip (blocking, stunned)
+	fade = 0.15, -- weight fade in/out over the Roblox animations (air, swimming, climbing)
+	blendSpeed = 8, -- how fast the idle/walk/jog/sprint weights follow
+	maxHipYaw = math.rad(70), -- moving sideways in shift lock: legs turn this far, the torso turns back
+	torsoCalm = 0.4, -- the Quaternius jog/sprint hunch hard on R15 proportions: pull the waist/neck this much toward the idle
+	minRate = 0.6,
+	maxRate = 1.8,
+}
+local LOCO_STATES: { [Enum.HumanoidStateType]: boolean } = {
+	[Enum.HumanoidStateType.Running] = true,
+	[Enum.HumanoidStateType.RunningNoPhysics] = true,
+	[Enum.HumanoidStateType.Landed] = true,
+}
+local FIST_PLAY_RATE = FIST_CLIPS.rate -- the clip plays at most this fast into / out of the strike
+local FIST_FADE_IN = 0.08 -- seconds, into a punch (and between punches)
+local FIST_FADE_OUT = 0.25 -- seconds, back to the normal Roblox idle/walk
 local MOCAP_RUN_SPEED = 10 -- studs/s the run clip was captured at (playback speeds up to match)
 local MOCAP_FADE_ATTACK = 0.12 -- crossfade into an attack (from idle or from the previous hit)
 local MOCAP_FADE_IDLE = 0.4 -- crossfade back to idle/run after the hold
@@ -565,6 +623,7 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 		frozenAt = nil,
 		frozenUntil = 0,
 	}
+	;(state.action :: any).clipKey = clipKey -- fists pick their own reaction clip by this key
 	if clipKey then
 		playClip(model, clipKey, state.action)
 	end
@@ -933,6 +992,309 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 end
 
 
+-- ===== unarmed locomotion =====
+local function stepUnarmedLoco(state: State, dt: number)
+	local s = state :: any
+	local model = state.model
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not root or not root:IsA("BasePart") then
+		return
+	end
+	local idle = MocapPlayer.get(LOCO.idle)
+	local walk, jog, sprint = MocapPlayer.get(LOCO.walk.clip), MocapPlayer.get(LOCO.jog.clip), MocapPlayer.get(LOCO.sprint.clip)
+	if not (idle and walk and jog and sprint) then
+		return
+	end
+	local on = LOCO_STATES[humanoid:GetState()] == true
+	s.locoW = math.clamp((s.locoW or 0) + (if on then dt else -dt) / LOCO.fade, 0, 1)
+	if s.locoW <= 0 then
+		return
+	end
+	local lv = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity) * Vector3.new(1, 0, 1)
+	local speed = lv.Magnitude
+	local k = math.min(1, dt * LOCO.blendSpeed)
+	local moving = speed > 1
+	local sprinting = model:GetAttribute("Sprinting") == true and speed > LOCO.jog.speed
+	s.locoMoveW = (s.locoMoveW or 0) + ((if moving then 1 else 0) - (s.locoMoveW or 0)) * k
+	s.locoSprintW = (s.locoSprintW or 0) + ((if sprinting then 1 else 0) - (s.locoSprintW or 0)) * k
+	s.locoWalkW = (s.locoWalkW or 0) + ((if speed < LOCO.walkBelow then 1 else 0) - (s.locoWalkW or 0)) * k
+
+	-- direction relative to the facing (shift lock: sideways / backwards). 0 = forward, + = right.
+	local heading = if moving then math.atan2(lv.X, -lv.Z) else 0
+	local backwards = math.abs(heading) > math.rad(110)
+	local legYaw = if backwards then heading - math.sign(heading) * math.pi else heading
+	legYaw = math.clamp(legYaw, -LOCO.maxHipYaw, LOCO.maxHipYaw)
+	s.locoYaw = (s.locoYaw or 0) + (legYaw - (s.locoYaw or 0)) * k
+	local dir = if backwards then -1 else 1
+
+	-- clip phases advance with the real speed, so the feet keep up with the ground
+	local function advance(key: string, clip: MocapPlayer.Clip, clipSpeed: number): number
+		local rate = math.clamp(speed / clipSpeed, LOCO.minRate, LOCO.maxRate)
+		s[key] = ((s[key] or 0) + dt * rate * dir) % clip.length
+		return s[key]
+	end
+	local tWalk = advance("locoTWalk", walk, LOCO.walk.speed)
+	local tJog = advance("locoTJog", jog, LOCO.jog.speed)
+	local tSprint = advance("locoTSprint", sprint, LOCO.sprint.speed)
+	s.locoTIdle = ((s.locoTIdle or 0) + dt) % idle.length
+
+	local run = MocapPlayer.blend(MocapPlayer.sample(jog, tJog, true), MocapPlayer.sample(sprint, tSprint, true), s.locoSprintW)
+	local move = MocapPlayer.blend(run, MocapPlayer.sample(walk, tWalk, true), s.locoWalkW * (1 - s.locoSprintW))
+	local idlePose = MocapPlayer.sample(idle, s.locoTIdle, true)
+	move = table.clone(move)
+	for _, name in { "Waist", "Neck" } do
+		if move[name] and idlePose[name] then
+			move[name] = move[name]:Lerp(idlePose[name], LOCO.torsoCalm)
+		end
+	end
+	local pose = MocapPlayer.blend(idlePose, move, s.locoMoveW)
+	-- legs turn toward the movement, the upper body turns back to keep facing forward
+	if math.abs(s.locoYaw) > 1e-3 then
+		pose = table.clone(pose)
+		local yaw = s.locoYaw * s.locoMoveW
+		if pose.Root then
+			pose.Root = CFrame.Angles(0, -yaw, 0) * pose.Root
+		end
+		if pose.Waist then
+			pose.Waist = CFrame.Angles(0, yaw * 0.8, 0) * pose.Waist
+		end
+		if pose.Neck then
+			pose.Neck = CFrame.Angles(0, yaw * 0.2, 0) * pose.Neck
+		end
+	end
+
+	local w = s.locoW * s.locoW * (3 - 2 * s.locoW)
+	if model:GetAttribute("DebugLoco") then
+		model:SetAttribute("LocoDbg", string.format("w %.2f move %.2f sprint %.2f walk %.2f speed %.1f yaw %.0f state %s tJog %.2f",
+			w, s.locoMoveW, s.locoSprintW, s.locoWalkW, speed, math.deg(s.locoYaw), humanoid:GetState().Name, s.locoTJog))
+	end
+	for name, cf in pose do
+		local joint = state.joints[name]
+		if joint then
+			local current: CFrame = (joint :: any).Transform
+			writeJoint(state, name, if w >= 1 then cf else current:Lerp(cf, w))
+		end
+	end
+end
+
+-- ===== fists (sword sheathed) =====
+-- Punches/kicks are mocap clips timed like the sword: clip start -> strike over the windup, strike -> end over
+-- the recovery (both capped at FIST_PLAY_RATE x real speed). Block = a held guard pose. Everything is layered
+-- over the normal Roblox animations with a weight that fades in/out, so idle/walk stay untouched otherwise.
+local function isFistAttack(action: any): boolean
+	return action ~= nil and action.kind == "Attack" and type(action.attackName) == "string"
+		and string.sub(action.attackName, 1, 4) == "Fist"
+end
+
+local function stepFists(state: State, dt: number, elapsed: number)
+	local s = state :: any
+	local action = state.action :: any
+	local key: any, target: { [string]: CFrame }? = nil, nil
+	if isFistAttack(action) then
+		local light = FIST_CLIPS.light
+		local name = if action.attackName == "FistHeavy" then FIST_CLIPS.heavy else light[((action.combo or 1) - 1) % #light + 1]
+		local clip = MocapPlayer.get(name)
+		if clip then
+			local strike = clip.strikes[1] or clip.length * 0.4
+			local w, r = action.windup or 0.2, action.recovery or 0.2
+			local a = math.max(0, strike - w * FIST_PLAY_RATE)
+			local b = math.min(clip.length, strike + r * FIST_PLAY_RATE)
+			local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+			key, target = action, MocapPlayer.sample(clip, t)
+		end
+	elseif action and action.kind == "Transient" and FIST_REACTIONS[action.clipKey or ""] then
+		local r = FIST_REACTIONS[action.clipKey]
+		local clip = MocapPlayer.get(r.clip)
+		if clip then
+			local k = math.clamp((os.clock() - action.start) / math.max(action.duration, 0.01), 0, 1)
+			key, target = action, MocapPlayer.sample(clip, r.from + (r.to - r.from) * k)
+		end
+	elseif state.blockW > 0.3 and not action and state.rigR and state.rigL then
+		local G = FIST_GUARD
+		local sR, eR, wR = ArmIK.solve(state.rigR, G.right, G.thumb, G.poleRight)
+		local sL, eL, wL = ArmIK.solve(state.rigL, G.left, G.thumb, G.poleLeft)
+		key, target = "guard", {
+			RightShoulder = sR, RightElbow = eR, RightWrist = wR,
+			LeftShoulder = sL, LeftElbow = eL, LeftWrist = wL,
+			Waist = CFrame.Angles(-G.lean, 0, 0),
+		}
+	end
+
+	-- weight over the Roblox animations
+	local goal = if target then 1 else 0
+	local rate = if goal > (s.fistW or 0) then 1 / FIST_FADE_IN else 1 / FIST_FADE_OUT
+	s.fistW = math.clamp((s.fistW or 0) + math.sign(goal - (s.fistW or 0)) * dt * rate, 0, 1)
+	if target then
+		if key ~= s.fistKey then
+			-- crossfade from what is on screen (previous punch's end pose, or the walk) into the new one
+			s.fistKey = key
+			s.fistFrom = if (s.fistW or 0) > 0.05 then table.clone(state.lastWritten) else nil
+			s.fistFadeStart = os.clock()
+		end
+		local k = math.clamp((os.clock() - (s.fistFadeStart or 0)) / FIST_FADE_IN, 0, 1)
+		k = k * k * (3 - 2 * k)
+		if s.fistFrom and k < 1 then
+			target = MocapPlayer.blend(s.fistFrom, target, k)
+		end
+		s.fistLast = target
+	else
+		s.fistKey = nil
+	end
+	local pose = target or s.fistLast
+	local w = s.fistW
+	if not pose or w <= 0 then
+		s.fistLast = nil
+		FootLock.reset(state.model)
+		return
+	end
+	w = w * w * (3 - 2 * w)
+	for name, cf in pose do
+		local joint = state.joints[name]
+		if joint then
+			local current: CFrame = (joint :: any).Transform -- the Roblox animation (Animator wrote it this frame)
+			local last = state.lastWritten[name]
+			if last and current == last then
+				current = CFrame.identity
+			end
+			writeJoint(state, name, current:Lerp(cf, w))
+		end
+	end
+	-- planted feet while punching on the move (the clips are in place; the lunge moves the body)
+	local humanoid = state.model:FindFirstChildOfClass("Humanoid")
+	if target and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air and w > 0.9 then
+		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt)
+		for _, name in { "RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle", "Root" } do
+			if stepped[name] then
+				writeJoint(state, name, stepped[name])
+			end
+		end
+	else
+		FootLock.reset(state.model)
+	end
+end
+
+-- ===== dash =====
+-- Procedural, direction-aware dash pose layered over whatever the body is doing (mocap, fists, Roblox walk):
+-- body drops low and leans into the move, the leg on that side reaches out, the other trails bent (a skid),
+-- free arms trail behind. The direction is read from the body's own velocity, so it works for everyone.
+local DASH_ANIM_IN = 0.05
+local DASH_ANIM_HOLD = 0.22
+local DASH_ANIM_OUT = 0.16
+local DASH_DROP = 0.45 -- studs the hips drop (the lead leg must still reach: cos(lead) <= 1 - drop / leg)
+local DASH_LEAN = math.rad(24) -- whole-body lean into the move
+local DASH_TORSO_LEAN = math.rad(10) -- extra upper-body lean
+local DASH_LEAD_LEG = math.rad(52) -- lead leg swings out toward the move
+local DASH_TRAIL_LEG = math.rad(-28) -- trailing leg swings away from it
+local DASH_TRAIL_KNEE = math.rad(-65) -- ...bent
+local DASH_LEAD_KNEE = math.rad(-18)
+local DASH_ARM_TRAIL = math.rad(25) -- free arm swings back (40 threw the sword-stance arm above the shoulder)
+
+local function applyDashOverlay(state: State)
+	local s = state :: any
+	-- Debug: attribute DebugDash = "x,z" (root space, e.g. "0,-1" forward, "1,0" right) holds the full dash pose
+	local debugDash = state.model:GetAttribute("DebugDash")
+	if type(debugDash) == "string" then
+		local x, z = string.match(debugDash, "^([%-%d%.]+),([%-%d%.]+)$")
+		if x and z then
+			local lift = if s.dash then s.dash.lift else nil
+			s.dash = { start = os.clock() - DASH_ANIM_IN - 0.01, dir = Vector3.new(tonumber(x) :: number, 0, tonumber(z) :: number).Unit, lift = lift }
+		end
+	end
+	local dash = s.dash
+	if not dash then
+		return
+	end
+	local e = os.clock() - dash.start
+	local total = DASH_ANIM_IN + DASH_ANIM_HOLD + DASH_ANIM_OUT
+	if e >= total then
+		s.dash = nil
+		FootLock.reset(state.model) -- feet re-plant where they landed
+		return
+	end
+	local root = state.model:FindFirstChild("HumanoidRootPart")
+	if not root or not root:IsA("BasePart") then
+		return
+	end
+	-- latch the direction from the first frames with real speed (root space: +X right, -Z forward)
+	if not dash.dir then
+		local lv = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity) * Vector3.new(1, 0, 1)
+		if lv.Magnitude > 20 then
+			dash.dir = lv.Unit
+		elseif e > 0.08 then
+			dash.dir = Vector3.new(0, 0, 1) -- no speed seen: assume the standing back-hop
+		else
+			return
+		end
+	end
+	local w = if e < DASH_ANIM_IN then e / DASH_ANIM_IN
+		elseif e < DASH_ANIM_IN + DASH_ANIM_HOLD then 1
+		else 1 - (e - DASH_ANIM_IN - DASH_ANIM_HOLD) / DASH_ANIM_OUT
+	w = w * w * (3 - 2 * w)
+	local fwd, side = -dash.dir.Z, dash.dir.X -- +fwd = forward, +side = right
+	-- rotations (root space): -X pitches the torso forward / +X swings a hanging limb forward;
+	-- -Z rolls the torso toward +X / +Z swings a hanging limb toward +X
+	-- Everything is aimed in ROOT space (where the move direction is known) and converted into each joint's
+	-- parent frame, so it works on top of any stance (the sword stance turns the hips 70 deg, the torso 50).
+	local function jointT(name: string): CFrame?
+		local joint = state.joints[name]
+		return if joint then (joint :: any).Transform else nil
+	end
+	local function rotateInRoot(name: string, parentRot: CFrame, delta: CFrame)
+		-- turn the child part about its joint by `delta` (root space): T' = P^-1 * delta * P * T
+		local t = jointT(name)
+		if t then
+			writeJoint(state, name, (parentRot:Inverse() * CFrame.identity:Lerp(delta, w) * parentRot) * t)
+		end
+	end
+	local lean = CFrame.Angles(-fwd * DASH_LEAN, 0, -side * DASH_LEAN)
+	-- hips: drop + lean on top of the current pose (keeps the stance's hip turn)
+	local rootCur = jointT("Root") or CFrame.identity
+	-- keep both feet above the ground: measure last frame's lowest foot and lift the hips by that much
+	local humanoid = state.model:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		local ground = -(humanoid.HipHeight + root.Size.Y / 2)
+		local lowest = math.huge
+		for _, footName in { "RightFoot", "LeftFoot" } do
+			local foot = state.model:FindFirstChild(footName)
+			if foot and foot:IsA("BasePart") then
+				lowest = math.min(lowest, root.CFrame:PointToObjectSpace(foot.Position).Y - foot.Size.Y / 2)
+			end
+		end
+		if lowest < math.huge then
+			dash.lift = math.clamp((dash.lift or 0) + (ground - lowest), 0, DASH_DROP + 0.6) -- the sword stance already sits low
+		end
+	end
+	local rootNew = rootCur:Lerp(CFrame.new(0, -DASH_DROP + (dash.lift or 0), 0) * lean * rootCur, w)
+	writeJoint(state, "Root", rootNew)
+	local L = rootNew.Rotation -- LowerTorso orientation in root space
+	-- legs: lead leg reaches toward the move, the other trails bent (aimed in root space, so no stance twist)
+	local leadRight = side > 0.2 or (math.abs(side) <= 0.2)
+	local function legTarget(amount: number): CFrame
+		return L:Inverse() * CFrame.Angles(fwd * amount, 0, side * amount)
+	end
+	local legs: { [string]: CFrame } = {
+		RightHip = legTarget(if leadRight then DASH_LEAD_LEG else DASH_TRAIL_LEG),
+		LeftHip = legTarget(if leadRight then DASH_TRAIL_LEG else DASH_LEAD_LEG),
+		RightKnee = CFrame.Angles(if leadRight then DASH_LEAD_KNEE else DASH_TRAIL_KNEE, 0, 0),
+		LeftKnee = CFrame.Angles(if leadRight then DASH_TRAIL_KNEE else DASH_LEAD_KNEE, 0, 0),
+	}
+	for name, target in legs do
+		local t = jointT(name)
+		if t then
+			writeJoint(state, name, t:Lerp(target, w))
+		end
+	end
+	-- upper body: extra lean; free arms swing back against the move (the sword arm keeps its guard)
+	rotateInRoot("Waist", L, CFrame.Angles(-fwd * DASH_TORSO_LEAN, 0, -side * DASH_TORSO_LEAN * 0.5))
+	local U = L * (jointT("Waist") or CFrame.identity).Rotation -- UpperTorso orientation in root space
+	local trail = CFrame.Angles(-fwd * DASH_ARM_TRAIL, 0, -side * DASH_ARM_TRAIL)
+	rotateInRoot("LeftShoulder", U, trail)
+	if state.model:GetAttribute("HasSword") ~= true then
+		rotateInRoot("RightShoulder", U, trail)
+	end
+end
+
 -- ===== draw / sheathe (sword on the back) =====
 -- Right arm by IK through keyframes in UpperTorso space (+X right, +Y up, -Z forward, +Z back), timed on the
 -- server clock so the hand is on the hilt exactly when the server moves the sword between back and hand.
@@ -1116,9 +1478,11 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 				applySwordArms(state, actionPose, actionW, torso.CFrame.Rotation:Inverse() * rootPart.CFrame.Rotation)
 			end
 		else
-			-- Sheathed (or unarmed): normal Roblox idle/walk animations only
+			-- No sword in hand: mocap idle/walk/jog/sprint (Quaternius) over the Roblox animations, fists on top
 			setHeld(model, "Idle", false, 0)
 			state.idleStanceW = 0
+			stepUnarmedLoco(state, dt)
+			stepFists(state, dt, elapsed)
 		end
 		return
 	end
@@ -1265,6 +1629,7 @@ local function onStep(dt: number)
 		end
 		stepModel(state, dt, serverNow, clockNow)
 		applySheathOverlay(state, serverNow)
+		applyDashOverlay(state)
 	end
 end
 
@@ -1308,7 +1673,7 @@ local function lungeSelf(def: Config.AttackDef, serverStart: number, finisher: b
 	task.delay(math.max(0, startIn), function()
 		local character = _player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not root or not root:IsA("BasePart") or character:GetAttribute("Stunned") then
+		if not root or not root:IsA("BasePart") or character:GetAttribute("Stunned") or character:GetAttribute("AttackLocked") then
 			return
 		end
 		local room = nearestOtherFighter(root) - LUNGE_STOP_DISTANCE
@@ -1373,10 +1738,13 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 	;(state.action :: any).recovery = r
 	;(state.action :: any).combo = combo or 1 -- mocap: which strike of the combo clip
 	;(state.action :: any).attackName = attackName
-	playClip(model, AnimClips.forAttack(attackName, combo), state.action)
+	if not isFistAttack(state.action) then
+		playClip(model, AnimClips.forAttack(attackName, combo), state.action)
+	end
 
 	if model == _player.Character then
-		local finisher = attackName == "PlayerLight" and combo == Config.Combat.LIGHT_ATTACK_CHAIN
+		local finisher = (attackName == "PlayerLight" and combo == Config.Combat.LIGHT_ATTACK_CHAIN)
+			or (attackName == "FistLight" and combo == Config.Combat.FIST_ATTACK_CHAIN)
 		lungeSelf(def, serverStart, finisher)
 	else
 		-- Glint at the coil: the "parry now" tell (red = unparryable, dodge it).
@@ -1415,6 +1783,15 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 				startTransient(model, Poses.Flinch, 0.04, if extra then 0.22 else 0.08, 0.18, "Hit")
 			end
 		end
+	elseif kind == Net.FX.Stagger then
+		-- counter hit during the windup: attack animation cut, big recoil for the stagger time
+		local model = asModel(a)
+		local state = model and getState(model)
+		if state then
+			state.action = nil
+		end
+		local seconds = if type(extra) == "number" then extra else Config.Combat.WINDUP_STAGGER
+		startTransient(model, Poses.Recoil, 0.05, math.max(0.05, seconds - 0.2), 0.2, "Hit")
 	elseif kind == Net.FX.PostureBreak then
 		local model = asModel(a)
 		local state = model and getState(model)
@@ -1422,11 +1799,11 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			state.action = nil
 		end
 	elseif kind == Net.FX.Dash then
+		-- procedural directional dash (applyDashOverlay); the old AI "Dash" clip + lean pose are no longer used
 		local model = asModel(a)
-		local root = model and model:FindFirstChild("HumanoidRootPart")
-		if model and root and root:IsA("BasePart") then
-			local backwards = root.AssemblyLinearVelocity:Dot(root.CFrame.LookVector) < -1
-			startTransient(model, if backwards then Poses.DashBack else Poses.DashForward, 0.05, 0.12, 0.15, "Dash")
+		local state = model and getState(model)
+		if state then
+			(state :: any).dash = { start = os.clock(), dir = nil }
 		end
 	end
 end

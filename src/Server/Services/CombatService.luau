@@ -9,7 +9,12 @@
 --   released before hit    -> full hit, and the next press has no parry window for PARRY_COOLDOWN
 --
 -- State the client needs is mirrored as attributes on the character model:
---   Posture, MaxPosture, Stamina, MaxStamina, Defending, Stunned, Broken
+--   Posture, MaxPosture, Stamina, MaxStamina, Defending, Stunned, AttackLocked, Broken
+--
+-- Pressure (2026-12-02): a clean hit, a blocked hit or a parry puts the other fighter under pressure:
+-- they can't ATTACK (parry, block and dash still work) for as long as the presser keeps attacking
+-- (each new attack extends the lock to its end + PRESSURE_GRACE). Only a parry takes the initiative back.
+-- Stunned (full lock, nothing works) is now only the posture break.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +29,7 @@ local COMBAT = Config.Combat
 local MOVE = Config.Movement
 local STAMINA = Config.Stamina
 local ATTACKS = Config.Attacks
+local NPC = Config.NPC
 
 local MAX_ACTIONS_PER_SECOND = 25
 local HITBOX_HEIGHT = 6
@@ -54,11 +60,16 @@ export type Entity = {
 	phase: Phase,
 	attackToken: number,
 	comboIndex: number,
+	comboAttack: string?, -- which light chain comboIndex counts (sword or fists)
 	lastAttackAt: number,
 	bufferedAttack: string?, -- attack pressed while busy (fires as soon as allowed)
 	bufferedAt: number,
 
 	stunnedUntil: number,
+	attackLockUntil: number, -- can't attack until then (can still defend/dash)
+	escapeReadyAt: number, -- when a dash can break out of pressure again (Movement.ESCAPE_COOLDOWN)
+	npcParryToken: number, -- NPCs: guards raised by the parry roll (so an old release doesn't drop a new guard)
+	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
 	dashReadyAt: number,
@@ -94,6 +105,10 @@ local function isStunned(e: Entity): boolean
 	return now() < e.stunnedUntil
 end
 
+local function isAttackLocked(e: Entity): boolean
+	return now() < e.attackLockUntil
+end
+
 local function isBroken(e: Entity): boolean
 	return now() < e.brokenUntil
 end
@@ -124,6 +139,22 @@ local function stun(e: Entity, duration: number)
 	e.defending = false
 	e.defendPressAt = nil
 	cancelAttack(e)
+end
+
+-- Pressure: target can't attack (but can defend) for `duration`; attacker holds the initiative,
+-- so each of the attacker's next attacks keeps the lock going (see startAttack).
+local function lockAttacks(target: Entity, attacker: Entity, duration: number)
+	target.attackLockUntil = math.max(target.attackLockUntil, now() + duration)
+	target.pressuredBy = attacker
+	target.bufferedAttack = nil
+	if target.phase ~= "Idle" then
+		cancelAttack(target)
+	end
+	-- Taking the initiative frees the attacker from any pressure the target had on them.
+	if attacker.pressuredBy == target then
+		attacker.pressuredBy = nil
+		attacker.attackLockUntil = 0
+	end
 end
 
 local function damagePosture(e: Entity, amount: number)
@@ -161,20 +192,23 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			-- Parry
 			target.parried = true
 			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
-			if not isBroken(attacker) then
-				stun(attacker, COMBAT.PARRY_STUN)
-			end
+			-- The parried attacker can't attack for a short window (can still parry/block): the parrier's
+			-- chance to strike. Attacking inside it keeps the pressure going.
+			lockAttacks(attacker, target, COMBAT.PARRY_STUN)
 			fx(Net.FX.Parry, target.model, attacker.model)
 			return
 		end
 		-- Block
 		target.humanoid:TakeDamage(def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
+		-- Blocking doesn't take the initiative: the blocker stays unable to attack while the chain goes on.
+		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE))
 		damagePosture(target, def.posture * COMBAT.BLOCK_POSTURE_MULTIPLIER)
 		return
 	end
 
 	-- Clean hit
+	local counterHit = target.phase == "Windup" -- caught winding up: staggered (before lockAttacks cancels it)
 	local damage = def.damage
 	if isBroken(target) then
 		damage *= COMBAT.POSTURE_BREAK_DAMAGE_MULTIPLIER
@@ -185,10 +219,10 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
-	-- NPCs have armor during their own windup: only parries and posture breaks interrupt them.
-	local armored = target.isNpc and target.phase == "Windup"
-	if not armored and not isBroken(target) then
-		stun(target, COMBAT.HIT_STUN)
+	lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE))
+	if counterHit and not isBroken(target) then
+		stun(target, COMBAT.WINDUP_STAGGER)
+		fx(Net.FX.Stagger, target.model, attacker.model, COMBAT.WINDUP_STAGGER)
 	end
 
 	if finisher and target.isNpc then
@@ -437,8 +471,32 @@ function CombatService.getEntity(model: Model): Entity?
 	return _entities[model]
 end
 
+-- Weapons (WeaponService): pick the sword up (goes on the back, then drawn with the animation) / put it back.
+function CombatService.equipSword(model: Model): boolean
+	local e = _entities[model]
+	if not e or not isAlive(e) or model:FindFirstChild("WB_Sword") or CombatService.isBusy(e) then
+		return false
+	end
+	giveSword(model)
+	setSheathed(model, true)
+	toggleSheath(e) -- draw animation; combat stance turns on when it ends
+	return true
+end
+
+function CombatService.unequipSword(model: Model): boolean
+	local e = _entities[model]
+	local sword = model:FindFirstChild("WB_Sword")
+	if not e or not sword or CombatService.isBusy(e) or model:GetAttribute("SheathBusy") then
+		return false
+	end
+	sword:Destroy()
+	model:SetAttribute("HasSword", false)
+	model:SetAttribute("Sheathed", nil)
+	return true
+end
+
 function CombatService.isBusy(e: Entity): boolean
-	return e.phase ~= "Idle" or isStunned(e) or e.defending
+	return e.phase ~= "Idle" or isStunned(e) or isAttackLocked(e) or e.defending
 end
 
 -- Starts an attack by name (a key of Config.Attacks). Returns false if not allowed right now.
@@ -457,12 +515,14 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 
 	local t = now()
 	local finisher = false
-	if attackName == "PlayerLight" then
-		if t - e.lastAttackAt > COMBAT.COMBO_RESET then
+	if attackName == "PlayerLight" or attackName == "FistLight" then
+		local chain = if attackName == "FistLight" then COMBAT.FIST_ATTACK_CHAIN else COMBAT.LIGHT_ATTACK_CHAIN
+		if t - e.lastAttackAt > COMBAT.COMBO_RESET or e.comboAttack ~= attackName then
 			e.comboIndex = 0
 		end
-		e.comboIndex = (e.comboIndex % COMBAT.LIGHT_ATTACK_CHAIN) + 1
-		finisher = e.comboIndex == COMBAT.LIGHT_ATTACK_CHAIN
+		e.comboAttack = attackName
+		e.comboIndex = (e.comboIndex % chain) + 1
+		finisher = e.comboIndex == chain
 	elseif attackName == "NpcLight" then
 		e.comboIndex += 1 -- only used so NPC slashes alternate direction
 	else
@@ -474,6 +534,14 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	local token = e.attackToken
 	e.phase = "Windup"
 	e.sprinting = false
+	-- Keep the pressure: everyone this fighter holds the initiative over stays unable to attack
+	-- until this attack is over (+ grace for the next click).
+	local lockEnd = t + def.windup + def.recovery + COMBAT.PRESSURE_GRACE
+	for _, other in _entities do
+		if other.pressuredBy == e and t < other.attackLockUntil then
+			other.attackLockUntil = math.max(other.attackLockUntil, lockEnd)
+		end
+	end
 	-- NPCs step into their swings (players lunge on their own client; see AnimController).
 	if e.isNpc and def.lunge then
 		lungeNpc(e, def, token)
@@ -481,6 +549,37 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 
 	-- Clients time the swing animation off the server clock so it lands exactly when the hit does.
 	fx(Net.FX.Windup, e.model, nil, { attack = attackName, t = workspace:GetServerTimeNow(), combo = e.comboIndex })
+
+	-- NPCs in reach sometimes parry a player's attack: guard up just before the hit lands.
+	if e.player and not def.unparryable then
+		for _, npc in _entities do
+			if npc.isNpc and npc ~= e then
+				local chance = (NPC.PARRY_CHANCE :: any)[npc.model:GetAttribute("Behavior")] or 0
+				local offset = npc.root.Position - e.root.Position
+				if chance > 0 and offset.Magnitude <= def.range + 3 and math.random() < chance then
+					task.delay(math.max(0, def.windup - NPC.PARRY_LEAD), function()
+						if e.attackToken ~= token or not isAlive(npc) or isStunned(npc) or npc.phase == "Windup" or npc.defending then
+							return
+						end
+						if npc.phase == "Recovery" then
+							cancelAttack(npc)
+						end
+						npc.npcParryToken += 1
+						local guard = npc.npcParryToken
+						npc.defending = true
+						npc.parried = false
+						npc.defendPressAt = now()
+						task.delay(NPC.PARRY_HOLD, function()
+							if npc.npcParryToken == guard and npc.defending then
+								npc.defending = false
+								npc.defendPressAt = nil
+							end
+						end)
+					end)
+				end
+			end
+		end
+	end
 
 	task.delay(def.windup, function()
 		if e.attackToken ~= token or not isAlive(e) then
@@ -496,7 +595,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 		e.phase = "Recovery"
 		-- combo cancel: a buffered light attack may start partway through the recovery
 		task.delay(def.recovery * COMBAT.COMBO_CANCEL, function()
-			if e.attackToken == token and e.bufferedAttack == "PlayerLight" and attackName == "PlayerLight" then
+			if e.attackToken == token and e.bufferedAttack == attackName and (attackName == "PlayerLight" or attackName == "FistLight") then
 				e.phase = "Idle"
 				CombatService.tryBuffered(e)
 			end
@@ -513,7 +612,7 @@ end
 
 -- Attack input while busy: remember it briefly and fire it the moment it's allowed (no dropped clicks).
 function CombatService.requestAttack(e: Entity, attackName: string)
-	if not CombatService.startAttack(e, attackName) and e.phase ~= "Idle" and not isStunned(e) then
+	if not CombatService.startAttack(e, attackName) and e.phase ~= "Idle" and not isStunned(e) and not isAttackLocked(e) then
 		e.bufferedAttack = attackName
 		e.bufferedAt = now()
 	end
@@ -565,6 +664,10 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		bufferedAttack = nil,
 		bufferedAt = 0,
 		stunnedUntil = 0,
+		attackLockUntil = 0,
+		pressuredBy = nil,
+		escapeReadyAt = 0,
+		npcParryToken = 0,
 		brokenUntil = 0,
 		iframesUntil = 0,
 		dashReadyAt = 0,
@@ -576,7 +679,9 @@ function CombatService.register(model: Model, player: Player?): Entity?
 
 	model:SetAttribute("MaxPosture", COMBAT.MAX_POSTURE)
 	model:SetAttribute("MaxStamina", STAMINA.MAX)
-	if model:GetAttribute("Behavior") ~= "Dummy" then
+	-- NPCs (except the training dummy) carry a sword; players start empty-handed (fists) and pick weapons
+	-- up from a weapon display (WeaponService).
+	if not player and model:GetAttribute("Behavior") ~= "Dummy" then
 		giveSword(model)
 	end
 
@@ -627,6 +732,9 @@ local function onAction(player: Player, action: unknown)
 	local t = now()
 
 	if action == Net.Actions.ToggleSheath then
+		if not e.model:FindFirstChild("WB_Sword") then
+			return -- nothing to draw
+		end
 		if isStunned(e) or e.phase ~= "Idle" or e.defending or e.model:GetAttribute("SheathBusy") or t - (e.model:GetAttribute("SheathToggledAt") or 0) < SHEATH_COOLDOWN then
 			return
 		end
@@ -634,10 +742,12 @@ local function onAction(player: Player, action: unknown)
 		toggleSheath(e)
 		return
 	end
-	-- Sheathed (or mid draw/sheathe): no attacking, parrying or blocking (movement still works)
-	if (e.model:GetAttribute("Sheathed") or e.model:GetAttribute("SheathBusy")) and (action == Net.Actions.DefendDown or action == Net.Actions.Light or action == Net.Actions.Heavy) then
+	-- Mid draw/sheathe: no attacking, parrying or blocking (movement still works).
+	-- Sheathed: you fight with your fists (FistLight / FistHeavy), parry and block as usual.
+	if e.model:GetAttribute("SheathBusy") and (action == Net.Actions.DefendDown or action == Net.Actions.Light or action == Net.Actions.Heavy) then
 		return
 	end
+	local fists = e.model:GetAttribute("HasSword") ~= true -- no sword, or it is on the back
 
 	if action == Net.Actions.DefendDown then
 		if isStunned(e) or e.phase == "Windup" or e.defending then
@@ -660,9 +770,9 @@ local function onAction(player: Player, action: unknown)
 		end
 		e.defendPressAt = nil
 	elseif action == Net.Actions.Light then
-		CombatService.requestAttack(e, "PlayerLight")
+		CombatService.requestAttack(e, if fists then "FistLight" else "PlayerLight")
 	elseif action == Net.Actions.Heavy then
-		CombatService.requestAttack(e, "PlayerHeavy")
+		CombatService.requestAttack(e, if fists then "FistHeavy" else "PlayerHeavy")
 	elseif action == Net.Actions.SprintOn then
 		e.sprintHeld = true
 	elseif action == Net.Actions.SprintOff then
@@ -670,6 +780,17 @@ local function onAction(player: Player, action: unknown)
 	elseif action == Net.Actions.Dash then
 		if t < e.dashReadyAt or isStunned(e) or e.phase == "Windup" or e.stamina < STAMINA.DASH_COST then
 			return
+		end
+		-- Under pressure: the dash is an escape out of the combo, on its own long cooldown.
+		if isAttackLocked(e) then
+			if t < e.escapeReadyAt then
+				return
+			end
+			e.escapeReadyAt = t + MOVE.ESCAPE_COOLDOWN
+			e.attackLockUntil = 0
+			e.pressuredBy = nil
+			e.model:SetAttribute("EscapeReadyAt", workspace:GetServerTimeNow() + MOVE.ESCAPE_COOLDOWN)
+			fx(Net.FX.Escape, e.model, nil, MOVE.ESCAPE_COOLDOWN)
 		end
 		if e.phase == "Recovery" then
 			cancelAttack(e)
@@ -680,6 +801,11 @@ local function onAction(player: Player, action: unknown)
 		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
 		fx(Net.FX.Dash, e.model)
 	end
+end
+
+-- Same path as the Action remote (used by automated playtests; validates like a real client message).
+function CombatService.handleAction(player: Player, action: unknown)
+	onAction(player, action)
 end
 
 -- ===== per-frame update =====
@@ -729,6 +855,8 @@ local function update(dt: number)
 		local speed = MOVE.WALK_SPEED
 		if isStunned(e) then
 			speed = MOVE.BLOCK_SPEED * 0.5
+		elseif isAttackLocked(e) and not e.defending then
+			speed = MOVE.BLOCK_SPEED
 		elseif e.defending then
 			speed = MOVE.BLOCK_SPEED
 		elseif e.phase ~= "Idle" then
@@ -747,6 +875,7 @@ local function update(dt: number)
 		setAttr(model, "Stamina", math.floor(e.stamina + 0.5))
 		setAttr(model, "Defending", e.defending)
 		setAttr(model, "Stunned", isStunned(e))
+		setAttr(model, "AttackLocked", isAttackLocked(e))
 		setAttr(model, "Broken", isBroken(e))
 		setAttr(model, "Sprinting", e.sprinting)
 	end

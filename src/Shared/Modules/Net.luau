@@ -30,6 +30,8 @@ Net.FX = table.freeze({
 	Block = "Block", -- blocked hit (target, attacker)
 	Parry = "Parry", -- parried (defender, attacker)
 	PostureBreak = "PostureBreak", -- posture broken (target)
+	Stagger = "Stagger", -- hit during its own windup: attack cancelled, staggered (target, attacker, seconds)
+	Escape = "Escape", -- dashed out of someone's combo (model, nil, cooldown seconds)
 	Dodge = "Dodge", -- hit avoided with dash i-frames (target)
 	Sheath = "Sheath", -- draw/sheathe animation started (model, nil, { draw = bool, t = server time })
 })

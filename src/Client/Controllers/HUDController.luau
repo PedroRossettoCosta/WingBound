@@ -6,6 +6,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
 
@@ -25,6 +26,7 @@ local _player = Players.LocalPlayer
 local _fills: { [string]: Frame } = {}
 local _feedback: TextLabel
 local _feedbackToken = 0
+local _escape: TextLabel
 
 local function makeBar(parent: Instance, name: string, order: number)
 	local back = Instance.new("Frame")
@@ -83,6 +85,19 @@ local function buildGui()
 	makeBar(bars, "Posture", 2)
 	makeBar(bars, "Stamina", 3)
 
+	_escape = Instance.new("TextLabel")
+	_escape.Name = "Escape"
+	_escape.AnchorPoint = Vector2.new(0, 1)
+	_escape.Position = UDim2.new(0.5, 30 - BAR_WIDTH / 2, 1, -24 - (BAR_HEIGHT * 3 + 12) - 4)
+	_escape.Size = UDim2.fromOffset(BAR_WIDTH, 18)
+	_escape.BackgroundTransparency = 1
+	_escape.Font = Enum.Font.GothamBold
+	_escape.TextSize = 14
+	_escape.TextXAlignment = Enum.TextXAlignment.Left
+	_escape.TextStrokeTransparency = 0.5
+	_escape.Text = "Escape ready"
+	_escape.Parent = gui
+
 	_feedback = Instance.new("TextLabel")
 	_feedback.Name = "Feedback"
 	_feedback.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -136,6 +151,15 @@ local function update()
 	local stamina = (character:GetAttribute("Stamina") :: number?) or 100
 	local maxStamina = (character:GetAttribute("MaxStamina") :: number?) or 100
 	setFill("Stamina", stamina / maxStamina)
+	-- Escape (dash out of a combo) cooldown
+	local left = ((character:GetAttribute("EscapeReadyAt") :: number?) or 0) - Workspace:GetServerTimeNow()
+	if left > 0 then
+		_escape.Text = string.format("Escape %ds", math.ceil(left))
+		_escape.TextColor3 = Color3.fromRGB(170, 170, 170)
+	else
+		_escape.Text = "Escape ready"
+		_escape.TextColor3 = Color3.fromRGB(160, 255, 200)
+	end
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, _extra: any)
@@ -157,6 +181,14 @@ local function onFx(kind: string, a: Instance?, b: Instance?, _extra: any)
 		else
 			showFeedback("Break! Hit them!", Color3.fromRGB(255, 200, 60))
 		end
+	elseif kind == Net.FX.Stagger then
+		if a == me then
+			showFeedback("Staggered!", Color3.fromRGB(255, 120, 80))
+		elseif b == me then
+			showFeedback("Counter!", Color3.fromRGB(255, 230, 80))
+		end
+	elseif kind == Net.FX.Escape and a == me then
+		showFeedback("Escaped!", Color3.fromRGB(160, 255, 200))
 	elseif kind == Net.FX.Dodge and a == me then
 		showFeedback("Dodged", Color3.fromRGB(200, 200, 255))
 	end
