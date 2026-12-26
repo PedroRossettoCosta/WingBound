@@ -21,7 +21,7 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 
 ## Agent limits
 Pedro's rule: agents near their limit report, and their tasks wait for the reset.
-- Developer, Animator and QA share the ChatGPT limit: 22% of the 5 h window left at about 03:50.
+- Developer, Animator and QA share the ChatGPT limit: 19% of the 5 h window left at 03:33.
 
 ## Blockers parked
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
