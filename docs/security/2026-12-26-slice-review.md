@@ -27,7 +27,7 @@ Reviewed at commit c683a2b by the Security role. Read only: no game code was cha
 - **Abuse:** set the root's CFrame to checkpoint 1, 2, 3 and the end. Order is enforced, but one checkpoint is accepted every 0.15 s, so the bridge takes about a second. For the flight, take off for one quest tick in the woods (`s.flew` becomes true), land, dismount, then teleport to `OutpostLanding`.
 - **Smallest fix:**
   - Checkpoints: remember when the last one was reached and refuse the next until `distance / 45` seconds have passed (number in `ConfigWorld`; sprint is 26, the rest is room for dashes and lag).
-  - Flight: set `s.flew` only while mounted, airborne and within about 60 studs horizontally of the pad. Mounted movement is run by the server, so this cannot be faked.
+  - Flight: set `s.flew` only while mounted, airborne and within about 60 studs horizontally of the pad. **Correction:** this is not enough, because a player can teleport there and mount next to the pad. See `2026-12-26-recheck.md`.
   - Later, before saves: one server movement check for everyone (horizontal speed over about 1 s, with allowance for dash, knockback and our own teleports) that puts the player back. Never kick on it: phones lag.
 
 ### 2. HIGH: attacks use the client's facing, so enemies can be killed without risk
