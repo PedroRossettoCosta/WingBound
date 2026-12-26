@@ -1,6 +1,62 @@
 # Dragon Models Report (3D Artist)
 
-## T-022 review 1 fixes: DONE
+## T-022 review 2 fixes: DONE
+
+- **Status:** `DONE` (Red only; stopped after Red awaiting Art Director re-review; committed & pushed to `origin/agent/artist-3d`, never `main`)
+- **Branch:** `agent/artist-3d` (commits `330457f` and final `rev2_r5` commit)
+- **Review addressed:** `docs/T-022-review-2.md` against `art/concepts/dragon_03_red_epic.png` (`H = 6.0` studs)
+- **Approved items preserved untouched:** Wings (arm/elbow/wrist/4 curved fingers/smooth 12-segment concave membrane sheet), Tail (base `0.35 H`, `Tail1..Tail4`, ~200° open C-curl, 2-pair barbed spearhead), smooth sculpted Saddle, 17-bone Armature, and body/wing/tail poses on Frames 1, 10, and 20.
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero downloads, zero paid tools, zero Studio; no `maestri ask`; all v1 `WB_Dragon_*` files untouched).
+
+### Status of the 4 Review 2 Fixes (`rev2_r5`)
+1. **Head mass — `fixed`:**
+   - Built as ONE continuous fine-voxel-sculpted skull mesh (`voxel_size = 0.044`, smoothed & decimated to `2,150` tris using triangles freed from removing loose plates): length `3.06` studs (`tgt 3.12 = 0.52 H`), brow-to-chin depth `2.12` studs (`tgt 2.15 = 0.36 H`), blunt muzzle tip depth `0.98` (`46%` of brow depth, `tgt 45%`), tip width `0.91` (`tgt ~45%` of brow width `1.92`).
+   - Overhanging brow wedges (`~0.55` thick, jutting `~0.40` over each eye, angled `20°` down toward the nose) fused directly into the skull; glowing fiery-amber eyes (`0.35` wide × `0.18` tall) tucked fully underneath.
+   - Closed lower jaw (`45%` depth) with rear jaw hinge as deep as the brow, sculpted recessed external mouth groove (`< 0.05` cleft, zero hole), and 3 cheek spikes per side (`base ~0.30`, lengths `0.62–0.90`) fused seamlessly into the jaw hinge. All 9 loose head plates deleted.
+   - Frame 10 Hero pose turned into a proud 3/4 profile pointing image-left (`Neck rz=+5°`, `Head rx=+10°, rz=-3°`) matching the concept.
+2. **Scales in normal and colour maps, whole body — `fixed`:**
+   - Deleted ALL loose shoulder, thigh, forearm, shin, and side-neck geometry plates. Kept ONLY the 11-plate chest/throat V-column as real geometry, sunk cleanly so only `0.08` studs stands proud at center with side edges tapering flush into the skin (`#7A2826` base with thin `#3A1012` underside lip, zero breast poke-through).
+   - Split UV atlases into **Body (`1024×1024`, `50.1%` fill, `32.4 px/stud >= 32`, `0` collapsed faces)** and **Wings (`1024×1024`, spotless membranes)**.
+   - Computed overlapping rounded-V scale height & color directly on the low-poly surface from baked 32-bit `WorldPos`/`WorldNormal` in NumPy (NO high-poly cage / NO selected-to-active!): 50% row offset, 35% overlap, pointing tailward along the spine and downward along the 4 legs — shoulder/thigh `0.80×1.00`, flank/back/tail `0.50×0.65`, neck `0.40×0.50`, lower legs `0.35×0.45`, face `0.22×0.30`, fading cleanly over `0.50` studs next to wing membrane joins.
+   - Baked same-mesh tangent-space normal map (`WB_DragonV2_Medium_Red_body_normal.png`, `1024×1024`) from `ShaderNodeBump(Distance = 0.07 studs)` on that same low-poly mesh (zero ray misses, zero flecks).
+   - Color map (`WB_DragonV2_Medium_Red_body_albedo.png`, `1024×1024`) carries the full scale pattern too (`#6E2222` base, `#8A2E2A` outer 15% lower lip, `#3A1012` 10% under-groove, `±5%` deterministic per-scale value variation) — verified readable with the normal map turned off in `WB_DragonV2_Red_rev2_r5_no_normal.png`.
+3. **Horns — `fixed`:**
+   - Main pair: base diameter `0.95` (`0.16 H`), length `~3.60` (`0.60 H`), leaving the skull backward at `~20°` above horizontal, splayed `~25°` outward, curling up to `~60°` at tips, with 6 deep sculpted ring ridges (`0.065` deep).
+   - Second pair at `60%` size (`5` ridges), third pair at `35%` size low on the skull (`4` ridges); matte `#3A1A18` transitioning to dull `#B5502A` only in the last 25%.
+4. **Value and depth — `fixed`:**
+   - Multiplied real Cycles AO (`0.55` strength, `1.5` studs distance, rendered with wings visible for authentic wing-root AO) + subtle anatomical underside depth into the Body color map, darkening under jaw, belly, armpits, leg insides, and wing roots.
+   - Chest V-plates base set to `#7A2826` (no lighter ridge color).
+   - Compare render switched to `Standard` view transform, `4:1` key-to-fill with key from upper-left, and a seamless curved studio cyclorama backdrop (zero horizon line). Verified baked Body albedo `p80 = #6F2221` and rendered lit flank `p75 = #652928` (right near `#6E2222`).
+
+### Final Asset Specs (`WB_DragonV2_Medium_Red`, `rev2_r5`)
+- **Triangle count:** **19,634 triangles** (`<= 20,000`: `7,654` decimated organic body + `2,150` sculpted continuous skull + `1,976` massive ringed horns & eyes + `704` sunk chest V-column + `656` smooth saddle + `1,378` paw claws/spurs/tail spines/spearhead + `5,116` approved wings).
+- **Armature:** **17 bones** (`Root`, `Body`, `Neck`, `Head`, `Jaw`, `Tail1..Tail4`, `WingL/R_Shoulder/Outer`, `LegFL/FR/BL/BR`), standing bounds `31.4W × 18.8L × 17.6H` studs (`minZ = -0.01`).
+- **Textures (`5 × 1024×1024` PNG across 2 dedicated atlases, packed in `.blend` & embedded in `.glb`, 3 clean glTF primitives, 0 warnings):**
+  - Body atlas (`32.4 px/stud`): `WB_DragonV2_Medium_Red_body_albedo.png`, `WB_DragonV2_Medium_Red_body_normal.png`, `WB_DragonV2_Medium_Red_body_roughness.png`
+  - Wings atlas: `WB_DragonV2_Medium_Red_wings_albedo.png`, `WB_DragonV2_Medium_Red_wings_roughness.png`
+
+### Review 2 Deliverables (`art/models/dragons/renders/`)
+- **Side-by-side compare:** `WB_DragonV2_Red_rev2_r5_compare.png` (and `WB_DragonV2_Red_rev2_r5_hero.png`)
+- **Head close-up (3/4):** `WB_DragonV2_Red_rev2_r5_closeup_head_34.png`
+- **Head close-up (side profile):** `WB_DragonV2_Red_rev2_r5_closeup_head_side.png`
+- **Normal-map-off phone check:** `WB_DragonV2_Red_rev2_r5_no_normal.png`
+- **Chest V-column & flank scale close-up:** `WB_DragonV2_Red_rev2_r5_closeup_chest.png`
+- **Full turnarounds:** `WB_DragonV2_Medium_Red_front.png`, `_side.png`, `_flying.png`, `_silhouette.png`
+- **Progression kept:** `rev2_r1` (initial Review 2 rebuild), `rev2_r2` (fixed linear->sRGB albedo & mid-row chest snap), `rev2_r5` (final seam-based UV `32.4 px/stud`, `0` collapsed faces, calibrated `#6E2222` value & `3.06L×2.12D` skull).
+
+### Remaining Minor Differences vs `art/concepts/dragon_03_red_epic.png`
+1. **Snout & upper-neck scale crispness on rescued UV islands:** Rescuing the 2 failed conformal-unwrap torso/head islands with localized smart-projection achieved `32.4 px/stud` with zero collapsed faces, though the neck-to-chest transition shows a slight UV island seam in the extreme close-up (`closeup_head_side.png` / `closeup_chest.png`) that is barely visible at gameplay/compare distance.
+2. **Horn silhouette curvature:** Our main horns sweep cleanly backward at `20°` and curve boldly up to `60°` with 6 sculpted ridges per Review 2 Fix #3; the concept's upper tips also include a slight S-wave inward hook.
+3. **Chest V-plate to shoulder scale transition:** The sunk `0.08` chest V-column meets the scaly chest skin cleanly, whereas the concept adds hand-drawn stepped scale rows fanning continuously outward from the chest sternum across the lower pectorals.
+4. **Eye iris detail:** Glowing molten-amber almond eyes without painted vertical slit pupils.
+
+### What Was Tested vs Not Tested
+- **Tested:** Headless Blender 5.3.0 build (`19,634 <= 20,000` tris, `17` bones), automated head bounding-box check (`3.06L × 2.12D`), Body UV density (`32.4 px/stud`, `0` collapsed faces), vectorized NumPy whole-body rounded-V scale height/albedo + same-mesh `0.07`-stud bump-to-normal Cycles bake + `0.55` Cycles AO (`1.5` studs distance), packed `.blend` + `.glb` export (0 warnings, 3 primitives), automated lit-flank RGB check (`#652928` rendered / `#6F2221` baked p80), and full visual inspection of `compare`, `no_normal`, `closeup_head_34`, `closeup_head_side`, `closeup_chest`, `front`, `side`, `flying`, and `silhouette`.
+- **Not tested:** Not imported into Roblox Studio; not tested with `DragonRig.luau` / `FlightController` or Roblox mobile Device Simulator; only Red built in v2.
+
+---
+
+## T-022 review 1 fixes: DONE (Superseded by Review 2 Fixes Above)
 
 - **Status:** `DONE` (4 review-fix rounds completed on Red only; stopped after Red awaiting Art Director re-review; pushed to `origin/agent/artist-3d`)
 - **Branch:** `agent/artist-3d` (commits `2386871`, `5a2a667`, `c75f9b6`, `4e2d55f` + push sync)

@@ -706,6 +706,10 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
 
     bm_st = bmesh.new()
     bm_st.from_mesh(skull_obj.data)
+    # Fine-tune skull length & depth cleanly to exact Fix #1 targets (3.12L x 2.15D)!
+    for v in bm_st.verts:
+        rel = v.co - A.p_head
+        v.co = A.p_head + Vector((rel.x, rel.y * 1.05, rel.z * 1.05))
     col_s, rgh_s, tag_s = new_float_layers(bm_st)
     for f in bm_st.faces:
         f.smooth = True
@@ -2217,26 +2221,61 @@ def main():
     body_full.name = "DragonBodyFull"
     body_full.data.validate(verbose=False)
 
-    print("[4/7] High-efficiency UV unwrapping Body (>= 32 px/stud!) & Wings (dedicated 1024px atlases!)...")
-    # Body UV: mark clean anatomical seam lines (ventral belly midline, inner legs, wing-arm undersides, horn roots)
-    # and unwrap with ANGLE_BASED + pack_islands -> ~65% UV fill -> ~36-40 px/stud (>= 32 px/stud!) with minimal seams!
+    print("[4/7] High-efficiency clean-seam UV unwrapping Body (>= 32 px/stud!) & Wings (dedicated 1024px atlases!)...")
+    # Cut crisp 1-edge-wide anatomical seams via exact plane-crossings (keeping Head, Tail & Limbs as huge seamless islands!)
     bm_u = bmesh.new()
     bm_u.from_mesh(body_full.data)
+    bm_u.edges.ensure_lookup_table()
     for e in bm_u.edges:
         p0, p1 = e.verts[0].co, e.verts[1].co
         pm = (p0 + p1) * 0.5
-        # Cut ventral midline seam along bottom of spine/tail/neck/jaw (hidden under belly/chest V-plates!)
-        if abs(pm.x) < 0.22 and (pm.z < 4.4 or (pm.y > 4.0 and pm.z < 5.0) or (pm.y < -3.0 and pm.z > 9.3)):
+        # 1. Exact sagittal X=0 cut (including edges lying ON X=0!)
+        crosses_x0 = (p0.x <= 0.001 and p1.x >= -0.001) and (p0.x * p1.x <= 0.0001)
+        if crosses_x0:
             e.seam = True
-        # Cut along leg inner seams (hidden inner thigh/forearm)
-        if 0.6 < abs(pm.x) < 1.55 and pm.z < 4.4 and (pm.y < -1.0 or pm.y > 0.8):
+            continue
+        # 2. Limb root rings at Z = 4.65 (detaches legs cleanly from flanks!)
+        crosses_leg_z = (p0.z <= 4.65 < p1.z) or (p1.z <= 4.65 < p0.z)
+        if crosses_leg_z and abs(pm.x) > 1.15 and pm.y < 3.8:
             e.seam = True
-        # Cut along material boundaries & sharp edges > 58 deg (separates horns, claws, chest plates, saddle cleanly!)
-        if len(e.link_faces) == 2:
-            if e.link_faces[0].material_index != e.link_faces[1].material_index:
+            continue
+        # 3. Inner-leg longitudinal cut (|x| = 1.65 facing inward)
+        if pm.z < 4.70 and pm.y < 3.8:
+            ax0, ax1 = abs(p0.x), abs(p1.x)
+            if (ax0 <= 1.65 < ax1) or (ax1 <= 1.65 < ax0):
                 e.seam = True
-            elif e.calc_face_angle(0.0) > math.radians(58.0):
+                continue
+        # 4. Wing-arm root ring (|x| = 2.05 above Z=5.4) + longitudinal rear cut (y = 0.25)
+        if pm.z > 5.35 and abs(pm.x) > 1.60:
+            ax0, ax1 = abs(p0.x), abs(p1.x)
+            if (ax0 <= 2.05 < ax1) or (ax1 <= 2.05 < ax0):
                 e.seam = True
+                continue
+            if abs(pm.x) > 2.05 and ((p0.y <= 0.25 < p1.y) or (p1.y <= 0.25 < p0.y)):
+                e.seam = True
+                continue
+        # 5. Torso/chest/tail transverse splits so torso halves are guaranteed open topological disks!
+        if (p0.y <= 3.60 < p1.y) or (p1.y <= 3.60 < p0.y):
+            e.seam = True
+            continue
+        if (p0.y <= -0.80 < p1.y) or (p1.y <= -0.80 < p0.y):
+            e.seam = True
+            continue
+        if pm.y < -2.0 and ((p0.z <= 9.25 < p1.z) or (p1.z <= 9.25 < p0.z)):
+            e.seam = True
+            continue
+        # 6. Longitudinal underside seam along ALL 6 horns (cut along local-X = inner side of each horn!)
+        if pm.z > 10.25 and pm.y > A.p_head.y + 0.05 and abs(pm.x) > 0.30:
+            # Cut edges roughly along bottom/inner side of horn shafts
+            if len(e.link_faces) == 2:
+                n_avg = (e.link_faces[0].normal + e.link_faces[1].normal)
+                if n_avg.z < -0.55 and abs(p1.y - p0.y) > abs(p1.x - p0.x) * 0.6:
+                    e.seam = True
+                    continue
+        if len(e.link_faces) == 2 and e.link_faces[0].material_index != e.link_faces[1].material_index:
+            e.seam = True
+        elif len(e.link_faces) == 2 and e.calc_face_angle(0.0) > math.radians(82.0):
+            e.seam = True
     bm_u.to_mesh(body_full.data)
     bm_u.free()
 
@@ -2245,9 +2284,51 @@ def main():
     bpy.context.view_layer.objects.active = body_full
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(82.0), island_margin=0.0015, area_weight=0.0, correct_aspect=True, scale_to_bounds=True)
-    bpy.ops.uv.pack_islands(margin=0.0025, rotate=True, scale=True)
+    bpy.ops.uv.unwrap(method="CONFORMAL", fill_holes=True, correct_aspect=True, margin=0.004)
     bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Safety net: detect ANY face whose UV collapsed (< 1e-6 UV area) and smart-project ONLY those failed islands!
+    bm_fix = bmesh.new()
+    bm_fix.from_mesh(body_full.data)
+    uv_fl = bm_fix.loops.layers.uv.active
+    bad_count = 0
+    for f in bm_fix.faces:
+        ua = 0.0
+        if len(f.loops) >= 3:
+            u0 = f.loops[0][uv_fl].uv
+            for k in range(1, len(f.loops) - 1):
+                u1 = f.loops[k][uv_fl].uv
+                u2 = f.loops[k + 1][uv_fl].uv
+                ua += 0.5 * abs((u1.x - u0.x) * (u2.y - u0.y) - (u2.x - u0.x) * (u1.y - u0.y))
+        is_bad = (ua < 1e-7) or (ua / max(1e-5, f.calc_area()) < 1e-5)
+        f.select = is_bad
+        if is_bad:
+            bad_count += 1
+    bm_fix.to_mesh(body_full.data)
+    bm_fix.free()
+
+    bpy.ops.object.mode_set(mode="EDIT")
+    if bad_count > 0:
+        print(f"      [UV_RESCUE] Smart-projecting {bad_count} failed-unwrap faces cleanly...")
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.002, area_weight=0.5, scale_to_bounds=False)
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.average_islands_scale()
+    bpy.ops.uv.pack_islands(margin=0.003, rotate=True, scale=True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+
+    # Verify ZERO collapsed UV faces remain!
+    bm_v = bmesh.new()
+    bm_v.from_mesh(body_full.data)
+    uv_vl = bm_v.loops.layers.uv.active
+    still_bad = 0
+    for f in bm_v.faces:
+        if len(f.loops) >= 3:
+            u0 = f.loops[0][uv_vl].uv
+            ua = sum(0.5 * abs((f.loops[k][uv_vl].uv.x - u0.x) * (f.loops[k + 1][uv_vl].uv.y - u0.y) - (f.loops[k + 1][uv_vl].uv.x - u0.x) * (f.loops[k][uv_vl].uv.y - u0.y)) for k in range(1, len(f.loops) - 1))
+            if ua < 1e-8:
+                still_bad += 1
+    bm_v.free()
+    print(f"      [UV_ZERO_COLLAPSE] collapsed_faces={still_bad}")
 
     bpy.ops.object.select_all(action="DESELECT")
     wings_only_obj.select_set(True)

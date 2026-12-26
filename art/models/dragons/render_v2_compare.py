@@ -39,7 +39,7 @@ def setup_eevee(res_x=1024, res_y=576, samples=32):
         scene.view_settings.look = "None"
     except Exception:
         pass
-    scene.view_settings.exposure = -0.10
+    scene.view_settings.exposure = 0.14
 
 
 def setup_world(mode: str):
@@ -153,7 +153,7 @@ def build_seamless_cyclorama(center: Vector, radius: float, azim_deg: float):
 
     cmat = bpy.data.materials.new("Studio_CycMat")
     bsdf = cmat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (0.56, 0.56, 0.55, 1.0)
+    bsdf.inputs["Base Color"].default_value = (0.43, 0.43, 0.42, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.98
     if "Specular IOR Level" in bsdf.inputs:
         bsdf.inputs["Specular IOR Level"].default_value = 0.02
