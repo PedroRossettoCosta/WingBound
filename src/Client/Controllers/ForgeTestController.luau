@@ -1,5 +1,6 @@
 --!strict
 -- TEST ONLY (branch feat/forge-anim-test, Studio only): switch between our animations and the ForgeGUI ones.
+-- Controller: D-pad left = switch, D-pad down = slow walk.
 -- P or the button = switch. O or the second button = walk slowly, to see the walk (normal speed is a run).
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -24,7 +25,7 @@ function ForgeTest:Start()
 		local b = Instance.new("TextButton")
 		b.AnchorPoint = Vector2.new(0, 0.5)
 		b.Position = UDim2.new(0, 12, 0.5, y)
-		b.Size = UDim2.fromOffset(190, 44)
+		b.Size = UDim2.fromOffset(250, 44)
 		b.BackgroundColor3 = Color3.fromRGB(33, 43, 60)
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.Font = Enum.Font.GothamBold
@@ -35,8 +36,8 @@ function ForgeTest:Start()
 	local setButton, slowButton = button(-24), button(26)
 	local function show()
 		local forge = workspace:GetAttribute("ForgeAnims") == true
-		setButton.Text = if forge then "Animations: FORGE (P)" else "Animations: OURS (P)"
-		slowButton.Text = if slow then "Slow walk: ON (O)" else "Slow walk: OFF (O)"
+		setButton.Text = if forge then "Animations: FORGE (P / D-pad left)" else "Animations: OURS (P / D-pad up)"
+		slowButton.Text = if slow then "Slow walk: ON (O / D-pad down)" else "Slow walk: OFF (O / D-pad down)"
 	end
 	local function switchSet()
 		workspace:SetAttribute("ForgeAnims", workspace:GetAttribute("ForgeAnims") ~= true)
@@ -62,9 +63,9 @@ function ForgeTest:Start()
 		if processed then
 			return
 		end
-		if input.KeyCode == Enum.KeyCode.P then
+		if input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
 			switchSet()
-		elseif input.KeyCode == Enum.KeyCode.O then
+		elseif input.KeyCode == Enum.KeyCode.O or input.KeyCode == Enum.KeyCode.DPadDown then
 			switchSlow()
 		end
 	end)
