@@ -70,6 +70,7 @@ local function buildWorldOnce()
 	markersFolder.Parent = slice
 
 	local ctx = WorldParts.newContext(markersFolder)
+	local buildStart = os.clock()
 
 	WorldLighting.apply()
 	WorldTerrain.setup()
@@ -98,7 +99,7 @@ local function buildWorldOnce()
 	if _partCount > ConfigWorld.MAX_PART_BUDGET then
 		warn(`[WorldService] Part count ({_partCount}) exceeded budget ({ConfigWorld.MAX_PART_BUDGET})`)
 	else
-		print(`[WorldService] Built Workspace.{ConfigWorld.WORLD_FOLDER_NAME} ({_partCount} anchored parts, {#ConfigWorld.REQUIRED_MARKERS} markers)`)
+		print(`[WorldService] Built Workspace.{ConfigWorld.WORLD_FOLDER_NAME} ({_partCount} anchored parts, {#ConfigWorld.REQUIRED_MARKERS} markers, {math.round((os.clock() - buildStart) * 1000)} ms)`)
 	end
 end
 

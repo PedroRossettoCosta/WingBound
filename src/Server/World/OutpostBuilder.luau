@@ -15,7 +15,7 @@ local OUTPOST = ConfigWorld.Outpost
 local OutpostBuilder = {}
 
 local function buildFlightWaypoints(ctx: WorldParts.BuilderContext, parent: Instance)
-	-- Dramatic unwalkable sea-stack spires spaced 250+ studs apart over the chasm so the flight feels epic and guided.
+	-- Dramatic solid sea-stack spires spaced 250+ studs apart over the chasm so the flight feels epic and guided.
 	for i, wp in OUTPOST.FLIGHT_WAYPOINTS do
 		local pos = wp.pos
 		local h = wp.height

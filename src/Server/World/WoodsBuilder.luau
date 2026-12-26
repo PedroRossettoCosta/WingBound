@@ -221,7 +221,7 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 	WorldParts.registerMarker(ctx, clearing.marker, c, clearing.lookAt)
 end
 
-local function buildValleyRidges()
+local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instance)
 	-- West ridge framing the pass between Highspire Citadel and Eldervale Woods (leaves Z in [-18, +18] open).
 	local westRidgeBluffs = {
 		{ pos = Vector3.new(98, 22, -110), size = Vector3.new(26, 48, 178) },
@@ -242,6 +242,31 @@ local function buildValleyRidges()
 	}
 	for i, bluff in perimeterBluffs do
 		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 310 + i, bulge = 6, rise = 12, grass = true })
+	end
+
+	-- Rock has slopes, so invisible walls along the ridges keep players on foot inside.
+	-- CanQuery is off: dragons move by raycast and fly straight through.
+	local westX, eastX, rimZ = 98, WOODS.MAX_X + 16, WOODS.MAX_Z + 14
+	local passZ = 19 -- the open pass to the college
+	local walls = {
+		{ pos = Vector3.new((westX + eastX) * 0.5, 80, -rimZ), size = Vector3.new(eastX - westX + 2, 160, 2) },
+		{ pos = Vector3.new((westX + eastX) * 0.5, 80, rimZ), size = Vector3.new(eastX - westX + 2, 160, 2) },
+		{ pos = Vector3.new(eastX, 80, 0), size = Vector3.new(2, 160, rimZ * 2) },
+		{ pos = Vector3.new(westX, 80, -(rimZ + passZ) * 0.5), size = Vector3.new(2, 160, rimZ - passZ) },
+		{ pos = Vector3.new(westX, 80, (rimZ + passZ) * 0.5), size = Vector3.new(2, 160, rimZ - passZ) },
+	}
+	for i, wall in walls do
+		WorldParts.part(ctx, {
+			name = `RidgeWall_{i}`,
+			size = wall.size,
+			cframe = CFrame.new(wall.pos),
+			color = PALETTE.BasaltCliff,
+			transparency = 1,
+			canCollide = true,
+			canQuery = false,
+			castShadow = false,
+			parent = parent,
+		})
 	end
 end
 
@@ -385,7 +410,7 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 		WorldParts.pineTree(ctx, treesFolder, `Pine_{#placedTrees}`, Vector3.new(tx, WOODS.FLOOR_Y, tz), scale, yaw, color)
 	end
 
-	buildValleyRidges()
+	buildValleyRidges(ctx, woodsFolder)
 
 	return woodsFolder
 end

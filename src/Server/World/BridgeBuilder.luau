@@ -277,7 +277,7 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		})
 		local fog = Instance.new("ParticleEmitter")
 		fog.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		fog.Size = NumberSequence.new(24, 36)
+		fog.Size = NumberSequence.new(20, 28)
 		fog.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, 1),
 			NumberSequenceKeypoint.new(0.3, 0.85),
@@ -287,12 +287,12 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		fog.Color = ColorSequence.new(Color3.fromRGB(214, 218, 226))
 		fog.Rate = 1.5
 		fog.Lifetime = NumberRange.new(12)
-		fog.Speed = NumberRange.new(1, 2)
+		fog.Speed = NumberRange.new(0, 0.3) -- stays low, so it never hides a jump edge
 		fog.RotSpeed = NumberRange.new(-4, 4)
 		fog.Parent = bank
 	end
 
-	-- Canyon cliffs on both sides of the chasm, shaped from Terrain (purely visual depth and framing).
+	-- Canyon cliffs on both sides of the chasm, shaped from Terrain. Solid: dragons can land on them.
 	local cliffZ = { 920, 810, 700, 590, 480, 370, 260, 160 }
 	for i, z in cliffZ do
 		local heightL = 56 + ((i * 17) % 34)
