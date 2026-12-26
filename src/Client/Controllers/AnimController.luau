@@ -114,6 +114,18 @@ local LOCO = {
 	minRate = 0.6,
 	maxRate = 1.8,
 }
+-- TEST (feat/forge-anim-test): ForgeGUI clips, switched by the workspace attribute ForgeAnims.
+local FORGE = {
+	idle = "ForgeIdle",
+	walk = { clip = "ForgeWalk", speed = 3.4 },
+	run = { clip = "ForgeRun", speed = 11.7 },
+	walkBelow = 7,
+	light = { from = 0.33, strike = 0.667, to = 1.1 }, -- one overhead slash, used for hits 1 to 4
+	heavy = { from = 0.0, strike = 0.667, to = 1.5 },
+}
+local function forgeOn(): boolean
+	return workspace:GetAttribute("ForgeAnims") == true
+end
 local LOCO_STATES: { [Enum.HumanoidStateType]: boolean } = {
 	[Enum.HumanoidStateType.Running] = true,
 	[Enum.HumanoidStateType.RunningNoPhysics] = true,
@@ -839,6 +851,11 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		return false
 	end
 	local s = state :: any
+	local forgeSlash = if forgeOn() then MocapPlayer.get("ForgeSlash") else nil
+	local forgeWalk = if forgeOn() then MocapPlayer.get(FORGE.walk.clip) else nil
+	if forgeOn() then
+		run = MocapPlayer.get(FORGE.run.clip) or run
+	end
 	s.mocapClock = (s.mocapClock or 0) + dt
 	local now = s.mocapClock
 	-- direction relative to the facing (shift lock): legs turn toward it, backwards plays the run in reverse
@@ -902,12 +919,18 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		local a, strike, b = MocapPlayer.segment(combo, hit)
 		local w, r = action.windup or 0.3, action.recovery or 0.3
 		local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+		if forgeSlash then
+			local cut = if action.attackName == "PlayerLight" or action.attackName == "NpcLight" then FORGE.light else FORGE.heavy
+			a, strike, b = cut.from, cut.strike, cut.to
+			t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+		end
 		s.mocapPrevFinish = b
-		key, target, fade = action, MocapPlayer.sample(combo, t), MOCAP_FADE_ATTACK
+		s.mocapPrevClip = forgeSlash or combo
+		key, target, fade = action, MocapPlayer.sample(forgeSlash or combo, t), MOCAP_FADE_ATTACK
 	elseif s.mocapLingerUntil and now < s.mocapLingerUntil then
 		-- keep the swing drifting on (half speed) instead of freezing while it waits for the next click
 		local lt = s.mocapLingerT + (now - (s.mocapLingerStart or now)) * 0.5
-		key, target, fade = "linger", MocapPlayer.sample(combo, lt), MOCAP_FADE_ATTACK
+		key, target, fade = "linger", MocapPlayer.sample(s.mocapPrevClip or combo, lt), MOCAP_FADE_ATTACK
 	else
 		key = "loco"
 		local movePose = MocapPlayer.sample(run, s.mocapRunPhase, true)
@@ -976,6 +999,11 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 				movePose.Neck = CFrame.Angles(0, yaw * 0.2, 0) * movePose.Neck
 			end
 		end
+		if forgeWalk and speed < FORGE.walkBelow then
+			s2.forgeWalkT = ((s2.forgeWalkT or 0) + dt * math.clamp(speed / FORGE.walk.speed, 0.6, 2) * (if backwards then -1 else 1)) % forgeWalk.length
+			movePose = MocapPlayer.sample(forgeWalk, s2.forgeWalkT, true)
+			s2.mocapRunW = 1 -- the clip moves the legs, not the stepping code
+		end
 		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapRunW
 		target = MocapPlayer.blend(
 			applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip),
@@ -1030,8 +1058,12 @@ local function stepUnarmedLoco(state: State, dt: number)
 	if not humanoid or not root or not root:IsA("BasePart") then
 		return
 	end
-	local idle = MocapPlayer.get(LOCO.idle)
-	local walk, jog, sprint = MocapPlayer.get(LOCO.walk.clip), MocapPlayer.get(LOCO.jog.clip), MocapPlayer.get(LOCO.sprint.clip)
+	local forge = forgeOn()
+	local walkSet, jogSet = if forge then FORGE.walk else LOCO.walk, if forge then FORGE.run else LOCO.jog
+	local sprintSet = if forge then FORGE.run else LOCO.sprint
+	local walkBelow = if forge then FORGE.walkBelow else LOCO.walkBelow
+	local idle = MocapPlayer.get(if forge then FORGE.idle else LOCO.idle)
+	local walk, jog, sprint = MocapPlayer.get(walkSet.clip), MocapPlayer.get(jogSet.clip), MocapPlayer.get(sprintSet.clip)
 	if not (idle and walk and jog and sprint) then
 		return
 	end
@@ -1047,7 +1079,7 @@ local function stepUnarmedLoco(state: State, dt: number)
 	local sprinting = model:GetAttribute("Sprinting") == true and speed > LOCO.jog.speed
 	s.locoMoveW = (s.locoMoveW or 0) + ((if moving then 1 else 0) - (s.locoMoveW or 0)) * k
 	s.locoSprintW = (s.locoSprintW or 0) + ((if sprinting then 1 else 0) - (s.locoSprintW or 0)) * k
-	s.locoWalkW = (s.locoWalkW or 0) + ((if speed < LOCO.walkBelow then 1 else 0) - (s.locoWalkW or 0)) * k
+	s.locoWalkW = (s.locoWalkW or 0) + ((if speed < walkBelow then 1 else 0) - (s.locoWalkW or 0)) * k
 
 	-- direction relative to the facing (shift lock: sideways / backwards). 0 = forward, + = right.
 	local heading = if moving then math.atan2(lv.X, -lv.Z) else 0
@@ -1063,9 +1095,9 @@ local function stepUnarmedLoco(state: State, dt: number)
 		s[key] = ((s[key] or 0) + dt * rate * dir) % clip.length
 		return s[key]
 	end
-	local tWalk = advance("locoTWalk", walk, LOCO.walk.speed)
-	local tJog = advance("locoTJog", jog, LOCO.jog.speed)
-	local tSprint = advance("locoTSprint", sprint, LOCO.sprint.speed)
+	local tWalk = advance("locoTWalk", walk, walkSet.speed)
+	local tJog = advance("locoTJog", jog, jogSet.speed)
+	local tSprint = advance("locoTSprint", sprint, sprintSet.speed)
 	s.locoTIdle = ((s.locoTIdle or 0) + dt) % idle.length
 
 	local run = MocapPlayer.blend(MocapPlayer.sample(jog, tJog, true), MocapPlayer.sample(sprint, tSprint, true), s.locoSprintW)
