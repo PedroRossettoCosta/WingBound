@@ -10,7 +10,9 @@ return table.freeze({
 	TrialRadius = 19,
 	Leash = 33,
 	Windup = 1.25,
-	DefenseCue = 0.25, -- inside both windows, with time for the input to arrive
+	DefenseCue = 0.4, -- seconds before the displayed zero
+	SwipeDelay = 0.15, -- let a press at zero reach the server
+	DefenseWindow = 0.6, -- accepted input starts before actual impact
 	Rest = 1.5,
 	Swipes = {2, 3, 4},
 	BondSeconds = 2,

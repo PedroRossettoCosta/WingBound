@@ -75,7 +75,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {deadline: number, avoided: boolean?}?,
+	swipe: {opens: number, deadline: number, avoided: boolean}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -137,22 +137,11 @@ local function pingAllowance(e: Entity): number
 	return if ok then math.clamp(ping, 0, COMBAT.PING_ALLOWANCE_MAX) else 0
 end
 
--- Resolve before the first defense mutation after impact, or at the quest
--- tick if nothing changed. A late input cannot retroactively save a swipe,
--- and releasing guard between impact and the tick cannot spoil a parry.
-local function resolveSwipe(e: Entity, t: number)
+-- Record only accepted input starts. A tap counts even if guard or dash
+-- expires before impact. Normal combat windows and cooldowns stay separate.
+local function recordTrialDefense(e: Entity, t: number)
 	local swipe = e.swipe
-	if not swipe or swipe.avoided ~= nil or t < swipe.deadline then return end
-	local at = swipe.deadline
-	swipe.avoided = false
-	if at < e.stunnedUntil then return end
-	if at < e.iframesUntil then
-		swipe.avoided = true
-		return
-	end
-	local pressed = e.defendPressAt
-	if e.defending and pressed and not e.parried and at - pressed <= COMBAT.PARRY_WINDOW + pingAllowance(e) then
-		e.parried = true
+	if swipe and t >= swipe.opens and t <= swipe.deadline then
 		swipe.avoided = true
 	end
 end
@@ -168,7 +157,6 @@ local function cancelAttack(e: Entity)
 end
 
 local function stun(e: Entity, duration: number)
-	resolveSwipe(e, now())
 	e.stunnedUntil = math.max(e.stunnedUntil, now() + duration)
 	e.defending = false
 	e.defendPressAt = nil
@@ -227,7 +215,6 @@ end
 
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
 	local t = now()
-	resolveSwipe(target, t)
 	markCombat(attacker)
 	markCombat(target)
 
@@ -544,9 +531,11 @@ function CombatService.stagger(e: Entity, duration: number): boolean
 	return true
 end
 
-function CombatService.armTrialSwipe(model: Model, deadline: number)
+function CombatService.armTrialSwipe(model: Model, deadline: number, window: number)
 	local e = _entities[model]
-	if e and current(e) then e.swipe = {deadline = deadline, avoided = nil} end
+	if e and current(e) then
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false}
+	end
 end
 
 function CombatService.avoidTrialSwipe(model: Model, deadline: number): boolean
@@ -554,10 +543,9 @@ function CombatService.avoidTrialSwipe(model: Model, deadline: number): boolean
 	if not e or not current(e) then return false end
 	local swipe = e.swipe
 	if not swipe or swipe.deadline ~= deadline then return false end
-	resolveSwipe(e, now())
-	if swipe.avoided == nil then return false end
+	if now() < deadline then return false end
 	e.swipe = nil
-	return swipe.avoided == true
+	return swipe.avoided
 end
 
 function CombatService.getEntity(model: Model): Entity?
@@ -851,7 +839,6 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	local t = now()
-	resolveSwipe(e, t)
 
 	if player:GetAttribute("Mounted") == true and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
 		return
@@ -887,6 +874,7 @@ local function onAction(player: Player, action: unknown)
 		e.parried = false
 		e.sprinting = false
 		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
+		if e.defendPressAt then recordTrialDefense(e, t) end
 	elseif action == Net.Actions.DefendUp then
 		if not e.defending then
 			return
@@ -927,6 +915,7 @@ local function onAction(player: Player, action: unknown)
 		e.dashReadyAt = t + MOVE.DASH_COOLDOWN
 		-- The client already started moving before this arrived, so extend i-frames by its ping.
 		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
+		recordTrialDefense(e, t)
 		fx(Net.FX.Dash, e.model)
 	end
 end
