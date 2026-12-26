@@ -36,7 +36,7 @@ function ForgeTest:Start()
 	local setButton, slowButton = button(-24), button(26)
 	local function show()
 		local forge = workspace:GetAttribute("ForgeAnims") == true
-		setButton.Text = if forge then "Animations: FORGE (P / D-pad left)" else "Animations: OURS (P / D-pad up)"
+		setButton.Text = if forge then "Animations: FORGE (P / D-pad left)" else "Animations: OURS (P / D-pad left)"
 		slowButton.Text = if slow then "Slow walk: ON (O / D-pad down)" else "Slow walk: OFF (O / D-pad down)"
 	end
 	local function switchSet()
