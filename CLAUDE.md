@@ -22,6 +22,7 @@ Task board: Trello "WingBound" https://trello.com/b/SXe9yBqj/wingbound (move car
 File names: `name.luau` = ModuleScript, `name.server.luau` = Script, `name.client.luau` / `name.local.luau` = client script.
 
 ## Rules
+- `main` is protected on GitHub (2026-12-26): never push to main. Work on a branch (`agent/<name>` or `feat/<topic>`), push it, and Pedro merges through a pull request.
 - `--!strict` at the top of every script.
 - Server-authoritative: the client only sends inputs ("button pressed/released"). The server decides hits, parries, damage, saves. Validate every remote argument (type, range, rate).
 - All tunable numbers go in `Shared/Config` (never hard-code combat numbers).
