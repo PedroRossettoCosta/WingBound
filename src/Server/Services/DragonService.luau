@@ -152,6 +152,7 @@ function Service.mount(player: Player): boolean
 	if facing.Magnitude < 0.01 then return false end
 	local dragon = Service.spawnWild(id, CFrame.new(hit.Position))
 	params.FilterDescendantsInstances = {char, dragon}
+	params:AddToFilter(Tags:GetTagged("DragonPass")) -- invisible walls for people on foot
 	local r: Ride = {
 		root = root, hum = hum, dragon = dragon, params = params,
 		pos = hit.Position, facing = facing.Unit, input = Vector3.zero, velocity = Vector3.zero,
