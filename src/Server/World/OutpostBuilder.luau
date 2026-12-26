@@ -14,6 +14,129 @@ local OUTPOST = ConfigWorld.Outpost
 
 local OutpostBuilder = {}
 
+local function buildPalisadeRow(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	name: string,
+	startPos: Vector3,
+	endPos: Vector3,
+	spacing: number,
+	postHeight: number
+)
+	local delta = endPos - startPos
+	local len = delta.Magnitude
+	if len < 1 then
+		return
+	end
+	local count = math.max(1, math.floor(len / spacing))
+	local tipH = 2.0
+	for i = 0, count do
+		local t = if count == 0 then 0.5 else i / count
+		local base = startPos:Lerp(endPos, t)
+		WorldParts.part(ctx, {
+			name = `{name}_Post_{i + 1}`,
+			size = Vector3.new(1.2, postHeight, 1.2),
+			cframe = CFrame.new(base + Vector3.new(0, postHeight * 0.5, 0)),
+			color = PALETTE.TimberDark,
+			material = Enum.Material.Wood,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		WorldParts.wedge(
+			ctx,
+			parent,
+			`{name}_Tip_{i + 1}`,
+			Vector3.new(1.2, tipH, 1.2),
+			CFrame.new(base + Vector3.new(0, postHeight + tipH * 0.5, 0))
+				* CFrame.Angles(0, math.rad((i % 4) * 90), 0),
+			PALETTE.TimberDark,
+			Enum.Material.Wood,
+			false,
+			false
+		)
+	end
+end
+
+local function buildPyramidRoof(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	name: string,
+	baseCenter: Vector3,
+	baseWidth: number,
+	height: number
+)
+	local mid = baseCenter + Vector3.new(0, height * 0.5, 0)
+	local half = baseWidth * 0.5
+	for quarter = 0, 3 do
+		local c = Instance.new("CornerWedgePart")
+		c.Name = `{name}_Face{quarter + 1}`
+		c.Size = Vector3.new(half, height, half)
+		c.CFrame = CFrame.new(mid) * CFrame.Angles(0, math.rad(quarter * 90), 0) * CFrame.new(-half * 0.5, 0, half * 0.5)
+		c.Color = PALETTE.RoofSlate
+		c.Material = Enum.Material.RoofShingles
+		c.Anchored = true
+		c.CanCollide = false
+		c.CanQuery = false
+		c.CanTouch = false
+		c.CastShadow = false
+		c.Parent = parent
+		ctx.partCount += 1
+	end
+end
+
+local function buildSmokeColumn(ctx: WorldParts.BuilderContext, parent: Instance, name: string, pos: Vector3)
+	local vent = WorldParts.part(ctx, {
+		name = name,
+		size = Vector3.new(4, 2, 4),
+		cframe = CFrame.new(pos),
+		color = PALETTE.StoneDark,
+		transparency = 1,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = parent,
+	})
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Name = "SmokeColumn"
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Size = NumberSequence.new(8, 20)
+	smoke.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.7),
+		NumberSequenceKeypoint.new(0.35, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	smoke.Color = ColorSequence.new(Color3.fromRGB(64, 58, 56), Color3.fromRGB(110, 102, 98))
+	smoke.Rate = 2
+	smoke.Lifetime = NumberRange.new(8, 12)
+	smoke.Speed = NumberRange.new(4, 6)
+	smoke.SpreadAngle = Vector2.new(12, 12)
+	smoke.RotSpeed = NumberRange.new(-6, 6)
+	smoke.Parent = vent
+end
+
+local function addEmbersToBrazier(parent: Instance, brazierName: string)
+	local flame = parent:FindFirstChild(brazierName .. "_Flame")
+	if not flame or not flame:IsA("BasePart") then
+		return
+	end
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "Embers"
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Size = NumberSequence.new(0.35, 0)
+	embers.Transparency = NumberSequence.new(0.1, 1)
+	embers.Color = ColorSequence.new(PALETTE.FlameGold, PALETTE.EmberGlow)
+	embers.Rate = 6
+	embers.Lifetime = NumberRange.new(0.9, 1.5)
+	embers.Speed = NumberRange.new(5, 8)
+	embers.SpreadAngle = Vector2.new(18, 18)
+	embers.LightEmission = 1
+	embers.Parent = flame
+end
+
 local function buildFlightWaypoints(ctx: WorldParts.BuilderContext, parent: Instance)
 	-- Dramatic unwalkable sea-stack spires spaced 250+ studs apart over the chasm so the flight feels epic and guided.
 	for i, wp in OUTPOST.FLIGHT_WAYPOINTS do
@@ -187,7 +310,24 @@ local function buildGarrisonCourtyard(ctx: WorldParts.BuilderContext, parent: In
 			castShadow = false,
 			parent = parent,
 		})
-		WorldParts.brazier(ctx, parent, "OutpostTowerFlame_" .. suffix, Vector3.new(side * (halfW - 1), floorY + 30.4, -1232), PALETTE.FlameAmber, 1.15, 42)
+		buildPyramidRoof(
+			ctx,
+			parent,
+			"OutpostTowerRoof_" .. suffix,
+			Vector3.new(side * (halfW - 1), floorY + 30.4, -1232),
+			16.4,
+			10
+		)
+		WorldParts.brazier(ctx, parent, "OutpostTowerFlame_" .. suffix, Vector3.new(side * (halfW - 1), floorY + 40.4, -1232), PALETTE.FlameAmber, 1.15, 42)
+		buildPalisadeRow(
+			ctx,
+			parent,
+			"CourtyardPalisade_" .. suffix,
+			Vector3.new(side * halfW, floorY + wallH, -1244),
+			Vector3.new(side * halfW, floorY + wallH, -1330),
+			6,
+			3.2
+		)
 		WorldParts.bannerPole(ctx, parent, "CourtyardBanner_" .. suffix, Vector3.new(side * (halfW - 6), floorY, -1274), if side < 0 then 90 else -90, PALETTE.OutpostBanner, 14)
 
 		-- Perimeter supply crates & timber barricades tucked neatly against the outer walls (clear of combat lanes).
@@ -222,14 +362,24 @@ local function buildGarrisonCourtyard(ctx: WorldParts.BuilderContext, parent: In
 
 	-- South perimeter wall wings joining the entry arch pillars flush with the outer fortress walls.
 	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "W" else "E"
 		WorldParts.part(ctx, {
-			name = `SouthCourtyardWing_{if side < 0 then "W" else "E"}`,
+			name = "SouthCourtyardWing_" .. suffix,
 			size = Vector3.new(48, 8, 4),
 			cframe = CFrame.new(side * 40, floorY + 4, -1232),
 			color = PALETTE.StoneDark,
 			material = Enum.Material.Cobblestone,
 			parent = parent,
 		})
+		buildPalisadeRow(
+			ctx,
+			parent,
+			"SouthWingPalisade_" .. suffix,
+			Vector3.new(side * 19, floorY + 8, -1232),
+			Vector3.new(side * 58, floorY + 8, -1232),
+			6,
+			3.0
+		)
 	end
 
 	-- Register all 4 RaiderSpawn markers on the flat courtyard floor.
@@ -285,6 +435,37 @@ local function buildCaptainKeep(ctx: WorldParts.BuilderContext, parent: Instance
 		material = Enum.Material.Slate,
 		parent = parent,
 	})
+	-- Pitched gable roof crowning the KeepCrestTower.
+	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "W" else "E"
+		WorldParts.wedge(
+			ctx,
+			parent,
+			"KeepCrestRoof_" .. suffix,
+			Vector3.new(9, 8, 11),
+			CFrame.new(side * 5.5, topY + 32, backZ - 1) * CFrame.Angles(0, math.rad(side * 90), 0),
+			PALETTE.RoofSlate,
+			Enum.Material.RoofShingles,
+			false,
+			false
+		)
+	end
+	-- Sharpened palisade along KeepBackWall flanking the crest tower.
+	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "W" else "E"
+		buildPalisadeRow(
+			ctx,
+			parent,
+			"KeepBackPalisade_" .. suffix,
+			Vector3.new(side * 14, topY + 16, backZ),
+			Vector3.new(side * 40, topY + 16, backZ),
+			8,
+			3.2
+		)
+	end
+	-- Two rising smoke columns behind the keep.
+	buildSmokeColumn(ctx, parent, "KeepSmoke_W", Vector3.new(-28, topY + 14, backZ - 14))
+	buildSmokeColumn(ctx, parent, "KeepSmoke_E", Vector3.new(28, topY + 14, backZ - 14))
 
 	for _, side in { -1, 1 } do
 		local suffix = if side < 0 then "W" else "E"
@@ -296,8 +477,19 @@ local function buildCaptainKeep(ctx: WorldParts.BuilderContext, parent: Instance
 			material = Enum.Material.Cobblestone,
 			parent = parent,
 		})
+		buildPalisadeRow(
+			ctx,
+			parent,
+			"KeepSidePalisade_" .. suffix,
+			Vector3.new(side * halfW, topY + 11, daisC.Z + daisS.Z * 0.5 - 4),
+			Vector3.new(side * halfW, topY + 11, daisC.Z - daisS.Z * 0.5 + 4),
+			7,
+			3.2
+		)
 		WorldParts.brazier(ctx, parent, "BossCornerBrazierFront_" .. suffix, Vector3.new(side * (halfW - 6), topY, -1332), PALETTE.EmberGlow, 1.25, 38)
 		WorldParts.brazier(ctx, parent, "BossCornerBrazierBack_" .. suffix, Vector3.new(side * (halfW - 6), topY, -1382), PALETTE.EmberGlow, 1.25, 38)
+		addEmbersToBrazier(parent, "BossCornerBrazierFront_" .. suffix)
+		addEmbersToBrazier(parent, "BossCornerBrazierBack_" .. suffix)
 		WorldParts.bannerPole(ctx, parent, "BossBanner_" .. suffix, Vector3.new(side * 16, topY, backZ + 4), 0, PALETTE.OutpostBanner, 16)
 	end
 
