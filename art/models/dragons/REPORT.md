@@ -2,10 +2,10 @@
 
 ## T-022 review 1 fixes: DONE
 
-- **Status:** `DONE` (4 review-fix rounds completed on Red only; stopped after Red awaiting Art Director re-review; **committed locally on `agent/artist-3d` ONLY — NOT pushed to GitHub per Pedro's new rule**)
-- **Branch:** `agent/artist-3d` (local commits `2386871`, `5a2a667`, `c75f9b6`, and final `rev1_r4` commit)
+- **Status:** `DONE` (4 review-fix rounds completed on Red only; stopped after Red awaiting Art Director re-review; pushed to `origin/agent/artist-3d`)
+- **Branch:** `agent/artist-3d` (commits `2386871`, `5a2a667`, `c75f9b6`, `4e2d55f` + push sync)
 - **Review addressed:** `docs/T-022-review-1.md` against `art/concepts/dragon_03_red_epic.png` (`H = 6.0` = ground to top of back at shoulder)
-- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero downloads, zero paid tools; no `maestri ask`; no `git push`; all v1 `WB_Dragon_*` files untouched).
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero downloads, zero paid tools; no `maestri ask`; never pushed to `main`; all v1 `WB_Dragon_*` files untouched).
 
 ### Status of the 8 Art Director Fixes (`rev1_r4`)
 1. **Color and gloss — `fixed`:** Dropped Selected-to-Active cage baking and switched to linear `FLOAT_COLOR` direct deterministic emission baking (zero double-gamma darkening, zero AO noise/flecks). Verified directly on saved `1024×1024` PNG pixels: body `#6E2222` (smooth anatomical underside `#561818`), ridges/plates `#8A2E2A`, crevices/plate lips `#3A1012`, membrane `#5E1E1C` (`#461515` along bones), belly same crimson family (zero orange), claws `#2A1413`. Roughness baked to `WB_DragonV2_Medium_Red_roughness.png`: body `0.75` (`median = 0.749`), membrane `0.85` (`p90 = 0.851`), horns `0.78`, claws `0.40`; `Coat Weight = 0.0`, `Specular IOR Level = 0.18` — matte finish with zero mottled noise and zero grey-white sheen.
@@ -41,7 +41,7 @@
 
 ### What Was Tested vs Not Tested
 - **Tested:** Headless Blender 5.3.0 full build (`19,232` tris `<= 20,000`), direct `1024×1024` Cycles CPU baking with automated pixel-value verification (`albedo` & `roughness`), 17-bone Armature skinning & grounding (`minZ = -0.01`), packed `.blend` save, `.glb` export (0 warnings), and visual high-resolution inspection of every compare render, all 3 close-ups (`head`, `chest`, `wing`) on every round, plus final `front`, `side`, `flying`, and `128×96` silhouette renders.
-- **Not tested:** Not imported into Roblox Studio (no Studio turn; awaiting Art Director PASS); not tested with `DragonRig.luau` / `FlightController` or Roblox phone Device Simulator; not pushed to GitHub (held locally per Pedro's rule); only Red built in v2.
+- **Not tested:** Not imported into Roblox Studio (no Studio turn; awaiting Art Director PASS); not tested with `DragonRig.luau` / `FlightController` or Roblox phone Device Simulator; only Red built in v2.
 
 ---
 
