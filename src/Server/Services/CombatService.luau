@@ -638,7 +638,9 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	if not def or not isAlive(e) or CombatService.isBusy(e) then
 		return false
 	end
-	if e.player and now() < e.attackReadyAt then return false end
+	if e.player and (now() + COMBAT.ATTACK_READY_TOLERANCE < e.attackReadyAt
+		or e.player:GetAttribute("Mounted") or e.model:GetAttribute("SheathBusy")) then return false end
+	e.bufferedAttack = nil
 	local cost = def.stamina or 0
 	if cost > 0 then
 		if e.stamina < cost then
@@ -775,9 +777,21 @@ end
 
 -- Attack input while busy: remember it briefly and fire it the moment it's allowed (no dropped clicks).
 function CombatService.requestAttack(e: Entity, attackName: string)
-	if not CombatService.startAttack(e, attackName) and e.phase ~= "Idle" and not isStunned(e) and not isAttackLocked(e) then
-		e.bufferedAttack = attackName
-		e.bufferedAt = now()
+	if CombatService.startAttack(e, attackName) or isStunned(e) or isAttackLocked(e) then return end
+	local t = now()
+	local left = if e.player then e.attackReadyAt - t else 0
+	if e.phase == "Idle" and (left <= 0 or e.defending) then return end
+	e.bufferedAttack, e.bufferedAt = attackName, t
+	if e.phase == "Idle" then
+		-- Heavy recovery can exceed the normal buffer. Age this click from
+		-- the first legal moment, and discard it if another attack intervenes.
+		e.bufferedAt = e.attackReadyAt
+		local token = e.attackToken
+		task.delay(left + COMBAT.ATTACK_READY_TOLERANCE, function()
+			if current(e) and e.attackToken == token and e.phase == "Idle" then
+				CombatService.tryBuffered(e)
+			end
+		end)
 	end
 end
 
