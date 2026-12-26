@@ -38,6 +38,129 @@ local function buildSupportPier(
 	})
 end
 
+local function buildUnderDeckStructure(ctx: WorldParts.BuilderContext, parent: Instance, def: ConfigWorld.BridgePlatformDef)
+	-- Under every deck 4 studs or wider: a keel and two 45-degree angled braces.
+	local narrowW = math.min(def.size.X, def.size.Z)
+	if narrowW < 4 then
+		return
+	end
+
+	local alongZ = def.size.Z >= def.size.X
+	local longLen = if alongZ then def.size.Z else def.size.X
+	local bottomY = def.topCenter.Y - def.size.Y
+	local isWood = def.style == "Catwalk"
+	local structColor = if isWood then PALETTE.TimberDark else PALETTE.StoneDark
+	local structMat = if isWood then Enum.Material.Wood else Enum.Material.Slate
+
+	if def.style ~= "Spine" then
+		local keelH = math.clamp(def.size.Y * 1.1, 3.0, 5.5)
+		local keelThick = math.clamp(narrowW * 0.22, 1.4, 2.2)
+		local keelLen = math.max(2, longLen - 2)
+		local keelSize = if alongZ then Vector3.new(keelThick, keelH, keelLen) else Vector3.new(keelLen, keelH, keelThick)
+		WorldParts.part(ctx, {
+			name = def.name .. "_Keel",
+			size = keelSize,
+			cframe = CFrame.new(def.topCenter.X, bottomY - keelH * 0.5, def.topCenter.Z),
+			color = structColor,
+			material = structMat,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+
+	-- Two 2x2 angled braces at 45 degrees flaring from the keel bottom up to the deck underside.
+	local braceLen = math.clamp(narrowW * 0.55, 4.0, 8.0)
+	local halfProj = braceLen * 0.5 * 0.70710678
+	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "L" else "R"
+		local cf: CFrame
+		if alongZ then
+			cf = CFrame.new(def.topCenter.X + side * halfProj, bottomY - halfProj, def.topCenter.Z)
+				* CFrame.Angles(0, 0, math.rad(-side * 45))
+		else
+			cf = CFrame.new(def.topCenter.X, bottomY - halfProj, def.topCenter.Z + side * halfProj)
+				* CFrame.Angles(math.rad(side * 45), 0, 0)
+		end
+		WorldParts.part(ctx, {
+			name = `{def.name}_Brace{suffix}`,
+			size = Vector3.new(2, braceLen, 2),
+			cframe = cf,
+			color = structColor,
+			material = structMat,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+end
+
+local function buildCausewayDetails(ctx: WorldParts.BuilderContext, parent: Instance, def: ConfigWorld.BridgePlatformDef, capColor: Color3)
+	-- Seeded per platform name so every server builds identical broken post gaps and edge rubble.
+	local seed = 0
+	for i = 1, #def.name do
+		seed = (seed * 31 + string.byte(def.name, i)) % 100000
+	end
+	local rng = Random.new(seed + 600)
+
+	local edgeX = def.size.X * 0.5 - 0.6
+	local halfZ = def.size.Z * 0.5 - 1.5
+
+	-- 1.2-stud posts every 8 studs along both edges with broken gaps (decor only, never blocks the path).
+	local idx = 0
+	for dz = -halfZ, halfZ, 8 do
+		idx += 1
+		for _, side in { -1, 1 } do
+			local roll = rng:NextNumber()
+			if roll < 0.28 then
+				continue
+			end
+			local isBroken = roll < 0.55
+			local postH = if isBroken then rng:NextNumber(1.3, 2.2) else rng:NextNumber(3.0, 3.6)
+			local suffix = if side < 0 then "L" else "R"
+			WorldParts.part(ctx, {
+				name = `{def.name}_Post{suffix}_{idx}`,
+				size = Vector3.new(1.2, postH, 1.2),
+				cframe = CFrame.new(def.topCenter.X + side * edgeX, def.topCenter.Y + postH * 0.5, def.topCenter.Z + dz),
+				color = capColor,
+				material = Enum.Material.Slate,
+				canCollide = false,
+				canQuery = false,
+				canTouch = false,
+				castShadow = false,
+				parent = parent,
+			})
+		end
+	end
+
+	-- A few small rubble wedges tucked right at the outer edge (strictly outside walkable center).
+	local rubbleCount = math.clamp(math.floor(def.size.Z / 14), 1, 2)
+	for r = 1, rubbleCount do
+		local side = if rng:NextNumber() < 0.5 then -1 else 1
+		local rx = def.topCenter.X + side * (def.size.X * 0.5 - 0.55)
+		local rz = def.topCenter.Z + rng:NextNumber(-halfZ, halfZ)
+		local rw = rng:NextNumber(0.8, 1.2)
+		local rh = rng:NextNumber(0.6, 1.1)
+		local rl = rng:NextNumber(1.2, 2.0)
+		local yaw = rng:NextNumber(-20, 20)
+		WorldParts.wedge(
+			ctx,
+			parent,
+			`{def.name}_Rubble_{r}`,
+			Vector3.new(rw, rh, rl),
+			CFrame.new(rx, def.topCenter.Y + rh * 0.5, rz) * CFrame.Angles(0, math.rad(yaw), 0),
+			PALETTE.StoneDark,
+			Enum.Material.Rock,
+			false,
+			false
+		)
+	end
+end
+
 local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, def: ConfigWorld.BridgePlatformDef)
 	local mainColor = PALETTE.StoneMid
 	local mainMat = Enum.Material.Cobblestone
@@ -62,6 +185,7 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 
 	-- Main solid walkable deck (exact top surface at def.topCenter.Y).
 	WorldParts.topBlock(ctx, parent, def.name, def.topCenter, def.size, mainColor, mainMat, true, true)
+	buildUnderDeckStructure(ctx, parent, def)
 
 	-- Readable edge trim / sunlit cap strip so platform edges pop on small phone screens.
 	if def.style == "SteppingStone" then
@@ -93,6 +217,7 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 				parent = parent,
 			})
 		end
+		buildCausewayDetails(ctx, parent, def, capColor)
 	elseif def.style == "Catwalk" then
 		-- Iron side rails flush with the deck sides so timber planks read cleanly.
 		local alongZ = def.size.Z >= def.size.X
@@ -131,7 +256,7 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 			parent,
 			def.name .. "_Pad",
 			def.topCenter + Vector3.new(0, 0.12, 0),
-			Vector3.new(7.5, 0.25, 7.5),
+			Vector3.new(3, 0.25, 3),
 			PALETTE.CheckpointGlow,
 			Enum.Material.Neon,
 			false,

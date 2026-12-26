@@ -253,7 +253,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: 7
 
 ### T-029: World look, second half  [M4]
-- Status: in progress
+- Status: built and seen in Studio, waiting for QA (T-021 step 3)
 - Owner: 3D Intern
 - Owned directory: `src/Server/World/`
 - Spec: `docs/style-guide.md`, world brief items 6 (bridge braces, posts, rubble), 8 (tower roofs, merlons, window slits), 9 (boulders, fallen logs, rim pines) and 10 (palisade, tower roofs, smoke). Items 1 to 5, the fires, blue banners and pines are done by the Producer (`WorldTerrain`, `WorldParts`). Code only, no Studio: the Producer runs it. Keep under 3,000 parts (1,278 now), decor without collision, never block a path, jump, marker or fight floor.
