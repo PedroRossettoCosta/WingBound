@@ -300,8 +300,8 @@ def main():
     fl = setup_studio_lights_and_floor(center, (max_v - min_v).length * 0.5, concept_style=True)
     fl.hide_render = False
     setup_world("concept")
-    # Front-right 3/4 view (+44 deg -> dragon faces LEFT just like art/concepts/dragon_03_red_epic.png!)
-    frame_camera(cam_obj, pts, azim_deg=44.0, elev_deg=5.0, margin=1.12)
+    # Front-right 3/4 view (+50 deg -> dragon faces LEFT matching art/concepts/dragon_03_red_epic.png!)
+    frame_camera(cam_obj, pts, azim_deg=50.0, elev_deg=5.0, margin=1.06)
     hero_png = os.path.join(renders_dir, f"WB_DragonV2_Red_round{opts['round']}_hero.png")
     bpy.context.scene.render.filepath = hero_png
     bpy.ops.render.render(write_still=True)

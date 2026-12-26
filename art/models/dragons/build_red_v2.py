@@ -74,8 +74,9 @@ def mirror_v(v: Vector) -> Vector:
 
 
 def ensure_placeholder_slots(obj, count=5):
-    obj.data.materials.clear()
-    for i in range(count):
+    # NEVER clear obj.data.materials once faces are built — clearing resets every face material_index to 0!
+    while len(obj.data.materials) < count:
+        i = len(obj.data.materials)
         name = f"Slot_Temp_{i}"
         m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
         obj.data.materials.append(m)
@@ -382,16 +383,29 @@ def add_wing_membrane_panel(bm, curve_a, curve_b, sgn: float, scallop_depth=0.28
             fb.material_index = mat_idx
             paint_f(fb, sb)
 
+    # Close ALL 4 thin boundary rims so each membrane panel is a 100% watertight solid for outward normals!
+    def add_rim_quad(vs, shade=0.22):
+        f = bm.faces.new(vs)
+        f.smooth = False
+        f.material_index = mat_idx
+        if rim_layer is not None:
+            for loop in f.loops:
+                loop[rim_layer] = (shade, shade, shade, 1.0)
+
     for ci in range(cols):
         qe = (top_g[rows][ci], bot_g[rows][ci], bot_g[rows][ci + 1], top_g[rows][ci + 1])
+        qs = (top_g[0][ci + 1], bot_g[0][ci + 1], bot_g[0][ci], top_g[0][ci])
         if sgn < 0:
-            qe = tuple(reversed(qe))
-        fe = bm.faces.new(qe)
-        fe.smooth = True
-        fe.material_index = mat_idx
-        if rim_layer is not None:
-            for loop in fe.loops:
-                loop[rim_layer] = (0.18, 0.18, 0.18, 1.0)
+            qe, qs = tuple(reversed(qe)), tuple(reversed(qs))
+        add_rim_quad(qe, 0.18)
+        add_rim_quad(qs, 0.35)
+    for ri in range(rows):
+        ql = (top_g[ri][0], bot_g[ri][0], bot_g[ri + 1][0], top_g[ri + 1][0])
+        qr = (top_g[ri + 1][cols], bot_g[ri + 1][cols], bot_g[ri][cols], top_g[ri][cols])
+        if sgn < 0:
+            ql, qr = tuple(reversed(ql)), tuple(reversed(qr))
+        add_rim_quad(ql, 0.35)
+        add_rim_quad(qr, 0.35)
 
 
 # ---------------------------------------------------------------------------
@@ -762,16 +776,18 @@ def build_silhouette_features(A: DragonAnatomy):
     c_flame = (1.00, 0.30, 0.022, 1.0)
 
     for sgn in (-1.0, 1.0):
-        # Pair 1: Iconic Crown Flame Horns (thick curved S-sweep back-out, then curving gracefully UP & slightly forward!)
+        # Use horizontal up_hint=(0,1,0) on all vertical-sweeping horns to prevent tangent-up singularity twist!
+        horn_up = Vector((0, 1, 0))
+        # Pair 1: Iconic Crown Flame Horns (thick muscular dark base -> sinuous S-curve -> glowing orange tip!)
         h1 = [
             A.p_head + Vector((sgn * 0.42, 0.05, 0.60)),
-            A.p_head + Vector((sgn * 0.96, 1.25, 1.30)),
-            A.p_head + Vector((sgn * 1.48, 2.05, 2.08)),
-            A.p_head + Vector((sgn * 1.18, 1.65, 2.98)),
-            A.p_head + Vector((sgn * 1.45, 2.02, 3.68)),
+            A.p_head + Vector((sgn * 0.96, 1.25, 1.32)),
+            A.p_head + Vector((sgn * 1.48, 2.05, 2.15)),
+            A.p_head + Vector((sgn * 1.18, 1.70, 3.05)),
+            A.p_head + Vector((sgn * 1.42, 2.00, 3.72)),
         ]
         add_tube(bm, h1, 0.46, 0.04, n_sides=8, segs=4, smooth=True, mat_idx=2,
-                 ridge_amp=0.06, ridge_freq=10.0,
+                 ridge_amp=0.05, ridge_freq=10.0, up_hint=horn_up,
                  color_layer=col_layer, col_start=c_dark, col_mid=c_mid, col_end=c_flame)
 
         # Pair 2: Sweeping Wide Mid Flame Horns (sweeping wide & curving UP in glowing orange flame tips!)
@@ -782,7 +798,7 @@ def build_silhouette_features(A: DragonAnatomy):
             A.p_head + Vector((sgn * 2.28, 1.42, 2.24)),
         ]
         add_tube(bm, h2, 0.36, 0.035, n_sides=8, segs=4, smooth=True, mat_idx=2,
-                 ridge_amp=0.05, ridge_freq=9.0,
+                 ridge_amp=0.05, ridge_freq=9.0, up_hint=horn_up,
                  color_layer=col_layer, col_start=c_dark, col_mid=c_mid, col_end=c_flame)
 
         # Pair 3: Bold Lower Swept Brow-Cheek Flame Horns
@@ -791,7 +807,7 @@ def build_silhouette_features(A: DragonAnatomy):
             A.p_head + Vector((sgn * 1.54, 0.80, 0.04)),
             A.p_head + Vector((sgn * 2.02, 1.42, 0.48)),
         ]
-        add_tube(bm, h3, 0.25, 0.03, n_sides=7, segs=3, smooth=True, mat_idx=2,
+        add_tube(bm, h3, 0.25, 0.03, n_sides=7, segs=3, smooth=True, mat_idx=2, up_hint=horn_up,
                  color_layer=col_layer, col_start=c_dark, col_mid=c_mid, col_end=c_flame)
 
         # Sharp sculpted dark cheek spines right behind jaw corner
@@ -1058,24 +1074,23 @@ def build_bake_materials(mode="albedo", target_img=None):
         emit.inputs["Color"].default_value = (0.58, 0.58, 0.58, 1.0)
         nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
     else:
+        # Smooth velvety mahogany-crimson web gradient (uses organic noise + smooth ScaleRim bone-fold shading,
+        # avoiding self-occluding AO rays on thin double-sided shells -> zero dark patch artifacts!).
         emit = nt.nodes.new("ShaderNodeEmission")
-        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
-        ao.samples = 16
-        ao.inputs["Distance"].default_value = 1.65
-        ao_r = nt.nodes.new("ShaderNodeValToRGB")
-        ao_r.color_ramp.elements[0].position = 0.20
-        ao_r.color_ramp.elements[0].color = (0.045, 0.008, 0.006, 1.0)
-        ao_r.color_ramp.elements[1].position = 0.88
-        ao_r.color_ramp.elements[1].color = (0.28, 0.048, 0.028, 1.0)
-        nt.links.new(ao.outputs["AO"], ao_r.inputs["Fac"])
+        col_r = nt.nodes.new("ShaderNodeValToRGB")
+        col_r.color_ramp.elements[0].position = 0.20
+        col_r.color_ramp.elements[0].color = (0.14, 0.020, 0.014, 1.0)
+        col_r.color_ramp.elements[1].position = 0.80
+        col_r.color_ramp.elements[1].color = (0.28, 0.048, 0.028, 1.0)
+        nt.links.new(noise.outputs["Fac"], col_r.inputs["Fac"])
 
         rim_attr = nt.nodes.new("ShaderNodeAttribute")
         rim_attr.attribute_name = "ScaleRim"
         mix_w = nt.nodes.new("ShaderNodeMix")
         mix_w.data_type = "RGBA"
         mix_w.blend_type = "MULTIPLY"
-        mix_w.inputs["Factor"].default_value = 0.78
-        nt.links.new(ao_r.outputs["Color"], mix_w.inputs[6])
+        mix_w.inputs["Factor"].default_value = 0.82
+        nt.links.new(col_r.outputs["Color"], mix_w.inputs[6])
         nt.links.new(rim_attr.outputs["Color"], mix_w.inputs[7])
         nt.links.new(mix_w.outputs[2], emit.inputs["Color"])
         nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
@@ -1152,9 +1167,10 @@ def build_bake_materials(mode="albedo", target_img=None):
 
 
 def assign_mat_slots(obj, mats):
-    obj.data.materials.clear()
-    for m in mats:
-        obj.data.materials.append(m)
+    # Replace slots IN PLACE so every polygon preserves its exact material_index (0..4)!
+    ensure_placeholder_slots(obj, len(mats))
+    for i, m in enumerate(mats):
+        obj.data.materials[i] = m
 
 
 # ---------------------------------------------------------------------------
@@ -1205,8 +1221,8 @@ def bake_two_pass(body_high_with_scales, body_low, feat_low, tex_dir: str, base_
         bpy.context.view_layer.objects.active = body_low
 
         scene.render.bake.use_selected_to_active = True
-        scene.render.bake.cage_extrusion = 0.36
-        scene.render.bake.max_ray_distance = 0.78
+        scene.render.bake.cage_extrusion = 0.25
+        scene.render.bake.max_ray_distance = 0.58
         scene.render.bake.margin = 8
         scene.render.bake.use_clear = True
         bpy.ops.object.bake(type=bake_type)
@@ -1479,21 +1495,21 @@ def rig_and_pose_dragon(A: DragonAnatomy, mesh_obj):
     set_world_rot("Tail3", 28, 0, 0)
     key_all(1)
 
-    # --- Frame 10: CONCEPT HERO POSE (Camera at azim=+44 deg -> dragon faces LEFT like dragon_03_red_epic.png!) ---
+    # --- Frame 10: CONCEPT HERO POSE (Camera at azim=+50 deg -> dragon faces LEFT matching dragon_03_red_epic.png!) ---
     bpy.context.scene.frame_set(10)
     clear_pose()
-    set_world_rot("Neck", -2, 0, 10)
-    set_world_rot("Head", 4, 0, 18)
-    # Near wing (+X Right): unfurled HUGE & HIGH sweeping across the upper-right!
-    set_world_rot("WingR_Shoulder", 2, -10, 14)
-    set_world_rot("WingR_Outer", -6, 6, 6)
-    # Far wing (-X Left): arched PROUDLY OUTWARD-LEFT (+Z yaw swings -X wing forward-left!) framing upper-left behind horns!
-    set_world_rot("WingL_Shoulder", -6, 4, 24)
-    set_world_rot("WingL_Outer", -8, -16, 16)
-    # Iconic unobstructed upward-curling C-hook tail beneath the near wing!
-    set_world_rot("Tail1", 10, 0, 14)
-    set_world_rot("Tail2", 42, 0, 18)
-    set_world_rot("Tail3", 72, 0, 14)
+    set_world_rot("Neck", -2, 0, 12)
+    set_world_rot("Head", 4, 0, 22)
+    # Near wing (+X Right): unfurled HUGE & HIGH sweeping across the entire upper-right half of frame!
+    set_world_rot("WingR_Shoulder", 4, -12, 16)
+    set_world_rot("WingR_Outer", -8, 6, 8)
+    # Far wing (-X Left): arched gracefully compact behind head/horns on the upper-left (just like reference!)
+    set_world_rot("WingL_Shoulder", -4, 14, 14)
+    set_world_rot("WingL_Outer", -8, 22, 16)
+    # Iconic unobstructed upward-curling C-hook tail sweeping boldly to the right beneath the near wing!
+    set_world_rot("Tail1", 6, 0, -6)
+    set_world_rot("Tail2", 34, 0, -8)
+    set_world_rot("Tail3", 64, 0, -6)
     key_all(10)
 
     # --- Frame 20: FLYING POSE ---
@@ -1600,12 +1616,11 @@ def main():
     bpy.ops.object.mode_set(mode="OBJECT")
 
     print("[5/6] Running TWO-PASS 1024x1024 Cycles bake (Pass 1: Body+Scales S2A | Pass 2: Wings/Horns/Claws Direct)...")
+    # Preserve exact material indices (0..4) while appending slots on feat_low BEFORE reading eye mask or baking!
+    eye_face_mask_low = [f.material_index == 4 for f in feat_low.data.polygons]
     ensure_placeholder_slots(feat_low, 5)
     ensure_color_attr(feat_low.data, "FlameGrad", (1.0, 1.0, 1.0, 1.0))
     ensure_color_attr(feat_low.data, "ScaleRim", (1.0, 1.0, 1.0, 1.0))
-
-    # Capture eye face indices on feat_low BEFORE replacing materials & joining!
-    eye_face_mask_low = [f.material_index == 4 for f in feat_low.data.polygons]
 
     img_albedo, img_normal, img_rough = bake_two_pass(body_high_source, body_low, feat_low, tex_dir, base_name, tex_size=1024)
 

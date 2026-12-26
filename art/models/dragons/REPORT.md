@@ -1,61 +1,68 @@
-# T-012 Report: Dragon Models in Blender (3D Artist)
+# Dragon Models Report (3D Artist)
 
+## T-022: Red Dragon v2, Realistic & Epic — **Status: DONE**
+
+- **Status:** `DONE` (stopped after Red as instructed; awaiting Art Director comparison & PASS before adapting the other five)
 - **Branch:** `agent/artist-3d`
-- **Owned directory:** `art/models/dragons/`
-- **Reference docs followed:** `docs/QUEUE.md` (T-012), `docs/slice-contract.md`, `docs/style-guide.md`, `art/concepts/palettes.json`
-- **T-011 status (earlier this night):** built (`a9e3db8`), Engineer review fixes applied (`22c6ba3`), passed review and merged by Producer.
+- **Reference studied:** `art/concepts/dragon_03_red_epic.png`
+- **Tools used:** Blender 5.3.0 **headless CLI only** (did NOT touch Pedro's open Blender window; zero ForgeGUI, zero downloads, zero paid tools)
+- **v1 preservation:** All `WB_Dragon_*` v1 files remain untouched.
 
-## Summary of What Was Built (T-012)
+### Final Asset Specs (`WB_DragonV2_Medium_Red`)
+- **Files:**
+  - `art/models/dragons/WB_DragonV2_Medium_Red.blend` (packed textures + rigged low-poly game mesh)
+  - `art/models/dragons/WB_DragonV2_Medium_Red.glb` (glTF 2.0 binary, Y-up, clean export with 0 validation warnings, embedded PBR textures + Armature + 3 poses)
+  - `art/models/dragons/build_red_v2.py` & `art/models/dragons/render_v2_compare.py`
+  - `art/models/dragons/ASSET_CREDITS.md`
+- **Triangle count:** **18,798 triangles** (`12,968` voxel-fused decimated organic body + `5,830` crisp silhouette features: 3 pairs of flame horns, 4-finger huge scalloped wings, claws, spurs, dorsal spikes, barbed tail tip, eyes) — under the **20,000** cap.
+- **Standing dimensions:** `35.8W × 25.5L × 15.8H` studs (wingspan ~2× body length, grounded paws).
+- **Baked textures (3 × 1024×1024 PNG, Cycles CPU 2-pass unified atlas, packed into `.blend` & embedded in `.glb`):**
+  - `art/models/dragons/textures/WB_DragonV2_Medium_Red_albedo.png` (`1024×1024`, sRGB — Cycles AO crevices, BVH-snapped overlapping scale shadows, dark-to-orange flame horns, obsidian claws, velvety mahogany wing membranes)
+  - `art/models/dragons/textures/WB_DragonV2_Medium_Red_normal.png` (`1024×1024`, Non-Color tangent-space — overlapping chevron chest/throat/shoulder/forearm/thigh/tail scales, horn ridges, membrane ripples)
+  - `art/models/dragons/textures/WB_DragonV2_Medium_Red_roughness.png` (`1024×1024`, Non-Color — glossy obsidian claws/eyes/horns, satin scale armor, matte wing membranes)
+- **Armature & bones (exact contract names):** `Root`, `Body`, `Neck`, `Head`, `Jaw`, `Tail1`, `Tail2`, `Tail3`, `WingL_Shoulder`, `WingL_Outer`, `WingR_Shoulder`, `WingR_Outer`, `LegFL`, `LegFR`, `LegBL`, `LegBR` with 3-pass edge-smoothed organic weights (closed joints) and 3 keyed poses:
+  - Frame 1 = `Standing` (symmetrical heroic stance)
+  - Frame 10 = `ConceptHero` (matching `dragon_03_red_epic.png` angle & stance)
+  - Frame 20 = `Flying` (full soaring wingspan, tucked limbs, streaming tail)
+- **Renders delivered (`art/models/dragons/renders/`):**
+  - Side-by-side comparison progression across **4 rounds**:
+    - `WB_DragonV2_Red_round1_compare.png` (commit `f03e7e6`)
+    - `WB_DragonV2_Red_round2_compare.png` (commit `2f9174a`)
+    - `WB_DragonV2_Red_round3_compare.png` (commit `1a36ca1`)
+    - `WB_DragonV2_Red_round4_compare.png` (final master pass!)
+  - Turnaround & phone-readability renders:
+    - `WB_DragonV2_Medium_Red_front.png` (`1024×768`)
+    - `WB_DragonV2_Medium_Red_side.png` (`1024×768`)
+    - `WB_DragonV2_Medium_Red_flying.png` (`1024×768`)
+    - `WB_DragonV2_Medium_Red_silhouette.png` (`128×96`, solid black 100px readability check)
 
-Created 3 distinct chunky, kid-friendly dragon body archetypes (`Small`, `Medium`, `Large`) and exported all **6 vertical-slice dragon variants** (matching `docs/style-guide.md` and `art/concepts/palettes.json` exactly — no Gray) in Blender 5.3 headless.
+### Iterative Side-by-Side Comparison Log (4 Rounds)
+1. **Round 1 (`f03e7e6`):** Continuous voxel-remeshed organic muscular body (`101k` HP -> `18.8k` LP) + initial overlapping scales + single-pass Cycles bake.
+   - *Biggest gaps spotted:* Camera azimuth mirrored (dragon faced right instead of left); `join()` before slot assignment wiped horn/claw/membrane material indices so everything baked brick-red; overall value too pale/salmon; horns too thin & vertical; wings too low & narrow; tail curled downward (`-X` sign error).
+2. **Round 2 (`2f9174a`):** Flipped concept camera to `+44°` (facing left), calibrated deeper crimson-oxblood linear RGB + painted `ScaleRim` crevices, built thicker muscular legs/deeper lion chest/slimmer waist, raised towering lofty wing wrist (`Z=12.85`) and ~2× body wingspan, built 3 pairs of thicker S-curved horns, flipped tail curl to `+X` upward.
+   - *Biggest gaps spotted:* Selected-to-Active `cage_extrusion=0.55` shot through thin double-sided wing membranes leaving grey/black missed-ray patches on undersides and missed thin horns/claws; non-snapped scale plates partially clipped body surface; far wing (`WingL`) folded behind neck instead of framing upper-left; Finger 4 dropped in front of the tail curl; glTF mesh validation warning.
+3. **Round 3 (`1a36ca1`):** Switched to **two-pass unified Cycles bake** (Pass 1 S2A for solid `Body_High+Scales` -> `Body_Low`; Pass 2 direct bake for `Features_Low` onto the same 1024px UV atlas), added **BVHTree surface snapping** for every overlapping throat/chest/shoulder/forearm/thigh/shin/tail scale plate, lifted Finger 3/4 to open an unobstructed window for the tail, posed far wing outward-left, added mesh validation (0 glTF warnings).
+   - *Biggest gaps spotted:* `ensure_placeholder_slots` called `materials.clear()` on `feat_low`, resetting Pass 2 face slots to 0 (horns/claws stayed red, eyes unlit); thin wing-shell AO caused a few dark diamond self-occlusion patches on wing undersides; vertical horn segments twisted slightly at tangent-up singularity; camera framing slightly wide.
+4. **Round 4 (final commit):** Fixed in-place material slot assignment (preserving all 5 slots cleanly -> **true dark-charcoal-to-glowing-orange flame horns, glossy obsidian claws/spurs/tail barbs, blazing molten-orange eyes**), closed all 4 thin wing-membrane rim edges for watertight outward normals & removed thin-shell AO self-intersection (eliminating dark wing patches), fixed horn `up_hint=(0,1,0)` (silky twist-free S-curves), refined Frame 10 far-wing arch, tail visibility, and `+50°` framing.
 
-Every model is saved as `.blend`, exported as `.glb` (glTF 2.0 binary, Y-up, animations preserved), and rendered to PNG in `art/models/dragons/renders/` (`front`, `side`, `flying`, 100px phone-readability `silhouette`, plus a 6-dragon side-by-side scale lineup `WB_Dragons_SizeLineup.png`). Not imported into Roblox Studio.
+### What Still Differs From `art/concepts/dragon_03_red_epic.png`
+1. **Tail curl tightness on Frame 10:** The concept's tail loops nearly 220° into a tight scorpion-like C-hook pointing back toward the haunches; our Frame 10 pose sweeps into a slightly more open upward curve to preserve smooth skinning across the 3 contract tail bones (`Tail1..3`) without mesh pinching.
+2. **Far wing (`WingL`) silhouette height on Frame 10:** Our far wing arches slightly taller and straighter up-left than the concept's lower curved down-arc behind the head, which also zooms the auto-framed camera slightly further back than the concept's tighter crop.
+3. **Painted ink linework vs baked 1024px UV texel density:** The concept has hand-painted dark ink outlines around every lateral shoulder plate and fine facial scales; our 1024×1024 smart-projected atlas shares texels across a 35.8-stud wingspan + full body, so chest/throat/tail plates read crisply while lateral shoulder/arm seams show a few minor dark cage-graze flecks up close and smaller snout scales are subtler.
+4. **Saddle lip prominence & wingtip membrane smoothness:** The sculpted smooth concave saddle behind the neck sits cleanly between the wing shoulders, though its front pommel/cantle lip is slightly subtler than the concept's raised ridge; a few grazing-light facets remain visible near the far wingtip scallop seam.
+5. **Eye pupil detail:** Eyes are clean emissive molten-orange spheres recessed under the furrowed brow rather than painted dark slit irises (minimal difference at gameplay camera distance).
 
-| Variant File Base | Working Name | Body / Scale | Triangles (<10k) | Standing BBox (studs W×L×H) | Horns & Tail Tip |
-| --- | --- | --- | ---: | --- | --- |
-| `WB_Dragon_Small_Green` | Verdant Glider | Small (`0.85x`) | 6,748 | `14.1 × 23.6 × 12.9` | Swept ridged horns / diamond spade tail |
-| `WB_Dragon_Small_DarkNavyBlue` | Stormwing | Small (`0.90x`) | 6,876 | `14.9 × 25.1 × 13.6` | Twin needle horns + cheek fins / dual vertical rudder fins |
-| `WB_Dragon_Medium_Brown` | Canyon Ridgeback | Medium (`1.00x`) | 6,956 | `15.7 × 25.8 × 14.1` | Heavy curled ram horns / blunt rock club |
-| `WB_Dragon_Medium_Red` | Ember Crest | Medium (`1.05x`) | 6,792 | `16.5 × 27.5 × 14.8` | Flame-curved upward horns + jagged neck crest / barbed arrow tip |
-| `WB_Dragon_Large_WhiteBlueEyes` | Frostspire | Large (`1.30x`) | 7,168 | `21.4 × 32.9 × 18.5` | Crystal antler crown / crystal fork tail (glacier-blue membranes & horn accents for sky contrast) |
-| `WB_Dragon_Large_Black` | Nightwarden | Large (`1.35x`) | 7,212 | `22.2 × 33.5 × 19.2` | Heavy curved bull horns + brow spikes / blunt twin bone flange |
-
-## Style-Guide Compliance Checklist
-- **Poly budget:** 6,748–7,212 triangles each (right inside the 6,000–8,000 target, well under the 10,000 cap).
-- **Modular hierarchy & pivots:** Separate articulated meshes parented to world-aligned joint pivots (`Root`, `Body`, `Neck`, `Head`, `Jaw`, `Tail1..3`, `TailTip`, `Horns`, `WingL/R_Shoulder`, `WingL/R_Outer`, `LegFL/FR/BL/BR`) with swappable `Horns_Mesh`, `Neck_Crest_Ridge`, and `TailTip_Mesh`.
-- **Single color slot per mesh:** Every mesh uses exactly one flat-color Principled BSDF material (`Mat_Scales`, `Mat_Ridge`, `Mat_Belly`, `Mat_Membrane`, `Mat_Horns`, `Mat_Eyes`) with zero textures or procedural bump noise, so Luau code can recolor parts directly.
-- **Clear rider saddle spot:** Dorsal spikes stop ahead of the withers and resume behind the rump; the upper back between shoulders is smooth and slightly concave for the rider seat.
-- **Chunky proportions:** Rounded larger head & expressive glowing eyes, 8 chunky armored belly plates (6 torso + 2 throat), 3 chunky wing spars + double-sided cambered scalloped membranes, >= 0.5 stud body thickness on horns/spars/claws/crests.
-- **Two keyed poses:** Frame 1 = grounded Standing stance (`minZ = 0.00`, wings vaulted cleanly behind shoulders); Frame 20 = airborne Flying pose (full soaring wingspan, forelegs & hindlegs tucked aerodynamically back, neck extended forward, roaring open jaw).
-- **Sky & Woods readability:** `WhiteBlueEyes` uses crisp snow-ice scales (below pure white) with glacier-blue membranes and horn/crystal accents so it pops clearly against sunny blue sky (`renders/WB_Dragon_Large_WhiteBlueEyes_flying.png`); `DarkNavyBlue` uses bright belly/eyes with no wing glow; `Black` uses charcoal-slate scales (no pure black) and a blunt twin bone flange tail (no metal axe blade).
-- **Credits & licence:** Recorded in `art/models/dragons/ASSET_CREDITS.md` (100% original procedural models, zero third-party assets).
-
-## Defaults Chosen (Reversible)
-1. **Ran variants and render batch locally in headless Blender instead of invoking `maestri ask "3D Intern"`:** Per Producer's overnight instruction not to run `maestri ask` while Pedro sleeps (permission prompts block autonomous execution). All variant building (`build_dragons.py -- --variants all`) and rendering (`render_dragon.py`, `render_lineup.py`) are scripted cleanly and repeatable.
-2. **Scale unit mapping (`1 Blender unit = 1 Roblox stud`):** Matched `art/models/WB_StraightSword.blend` convention. Standing heights range from `12.9` studs (Small `0.85x`) to `19.2` studs (Large `1.35x`) relative to a `~5.5`-stud R15 rider; trivial to rescale on import or in `build_dragons.py`.
-3. **White dragon sky-contrast accent shift:** Nudged `WhiteBlueEyes` `scales`, `ridge`, `membrane`, and `horns` slightly cooler/deeper glacier-blue than raw `palettes.json` (`#C2E2F2` -> `#68A8E0` membrane, `#DCE2E8` -> `#8ABAE4` horns) per `docs/style-guide.md`'s explicit override ("pale scales vanish against sky -> crystal fork tail, blue membranes and horn accents"). One-block dictionary edit in `build_dragons.py` to revert.
-4. **Pivot-based hierarchy instead of bone-skinning deformation:** Per `docs/style-guide.md` ("Wings, jaw, neck, tail and legs as separate pieces with sensible pivots", "One mesh per color slot ... so code can recolor them"). Smooth overlapping ball-socket caps hide joint seams cleanly during movement.
-
-## Verification — What Was Tested vs Not Tested
+### What Was Tested vs Not Tested
 - **Tested:**
-  - All 6 `.blend` and `.glb` builds completed cleanly in Blender 5.3 headless with zero errors; triangle counts verified (`6,748`–`7,212`), `minZ = 0.00` grounded check passed on all 6 models, and glTF export confirmed `Primitives created: 1` per mesh piece.
-  - All 25 renders generated via Blender 5.3 EEVEE (`6 × (front, side, flying, 128×96 silhouette)` + `WB_Dragons_SizeLineup.png`).
-  - Visually inspected renders across all 6 variants (`front`, `side`, `flying`, `silhouette`, and `WB_Dragons_SizeLineup.png`) via image viewer to verify silhouette differentiation, clear saddle seat, grounded paws, flying wing/leg poses, sky contrast on White, and size progression across Small / Medium / Large.
+  - Headless Blender 5.3.0 build, Voxel Remesh (`121k` HP), BVH scale snapping, Decimate (`18,798` tris `<= 20,000`), Smart UV unwrap, 2-pass `1024×1024` Cycles CPU baking (`albedo`, `normal`, `roughness`), Armature binding (`16` exact contract bones), packed `.blend` save, and clean `.glb` export (0 validation warnings, 2 primitives: baked PBR body + emissive eyes).
+  - Visual side-by-side inspection of all 4 rounds + final `front`, `side`, `flying`, and `128×96` silhouette EEVEE renders.
 - **Not tested:**
-  - Not imported into Roblox Studio (explicitly forbidden in T-012 spec).
-  - Not tested with `DragonRig.luau` / `FlightController.luau` animation scripts or Roblox phone Device Simulator yet.
-  - In-game lighting/material appearance inside Roblox Studio (EEVEE studio preview only).
+  - Not imported into Roblox Studio (no Studio turn; awaiting Art Director PASS first).
+  - Not animated or playtested with `DragonService` / `FlightController` / `DragonRig.luau` or checked on Roblox phone Device Simulator.
+  - Only **Red** was built in v2; the other five dragons wait for Art Director PASS.
 
-## Files Added
-- `art/models/dragons/build_dragons.py` — procedural Blender 5.3 dragon generator for all 6 variants
-- `art/models/dragons/render_dragon.py` — headless studio renderer (`front`, `side`, `flying`, `silhouette`)
-- `art/models/dragons/render_lineup.py` — 6-dragon side-by-side true-scale lineup renderer
-- `art/models/dragons/ASSET_CREDITS.md` — asset source & licence ledger
-- `art/models/dragons/REPORT.md` — this completion report
-- `art/models/dragons/WB_Dragon_*.blend` & `.glb` (6 pairs: `Small_Green`, `Small_DarkNavyBlue`, `Medium_Brown`, `Medium_Red`, `Large_WhiteBlueEyes`, `Large_Black`)
-- `art/models/dragons/renders/*.png` (25 PNGs: 4 views per dragon + `WB_Dragons_SizeLineup.png`)
+---
 
-## Open Points for Pedro / Producer
-1. Sign off on `docs/style-guide.md` dragon proportions, White glacier-blue sky-contrast membranes/antlers, and Black blunt twin bone flange tail (review `renders/WB_Dragons_SizeLineup.png` and individual `front`/`side`/`flying` PNGs).
-2. Confirm final original species names (currently using placeholders from `palettes.json`).
-3. Once approved, coordinate Studio 3D import / Motor6D rigging handoff with Animator (`T-010`).
+## Earlier Night Summary (T-011 & T-012 v1)
+- **T-011 (WorldService + ConfigWorld + `src/Server/World/`):** Built (`a9e3db8`), Engineer review fixes (`22c6ba3`), passed review and merged by Producer.
+- **T-012 (v1 chunky dragons, 6 variants):** Built (`0ba71b4`), kept intact in `art/models/dragons/WB_Dragon_*`.
