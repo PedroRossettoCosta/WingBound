@@ -265,3 +265,24 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `art/models/dragons/`
 - Spec: Red v2 is approved. First put `docs/T-022-review-3.md` items 3, 4 and 5 into the shared build script and rebuild Red with them. Then Green, stop for one review by the Art Director, then Brown, Dark Navy Blue, White with blue eyes, Black. Bodies, sizes, horns and tails from `docs/style-guide.md`; look from `art/concepts/dragon_0X_*_epic.png`, or the shape notes in `art/concepts/INDEX.md` where a picture is missing. Under 20,000 triangles, 17 bones with the same names, 1024 maps. Each must be recognizable by outline alone.
 - Fallback task: none
+
+### T-031: Smaller, clearer HUD  [M5]
+- Status: in progress
+- Owner: UI Designer
+- Owned directory: `src/Client/Controllers/HUDController.luau`, `src/Client/Controllers/QuestController.luau`, `src/Shared/ConfigUI.luau`
+- Spec: Pedro on the buttons: "covering too much of the screen, compact them more". Do the same for the rest: quest panel (says "Cross the bridge" twice), compass, minimap, health bars. See `docs/qa/world-look/after_*.jpg`. Measure the share of a 667x375 screen covered now and after; aim for half. Readable for kids: text at least 12 px on a phone, bars still clear in a fight. Do not touch the touch buttons or any quest logic. Code on your branch, no Studio: the Producer tests it.
+- Fallback task: none
+
+### T-032: Slice pacing check  [M5]
+- Status: in progress
+- Owner: Balance
+- Owned directory: `docs/balance/`
+- Spec: read only for code. With the numbers in `src/Shared/Config*.luau`, calculate for a new kid and for a good player: minutes per step from bridge to Captain, hits to die and to win in every fight, flight time, trial fail chance. Flag anything outside a 15 to 25 minute first run, too hard for a kid, or boring. At most 6 changes with exact values.
+- Fallback task: none
+
+### T-033: Area ambience and parry variants  [M4]
+- Status: in progress
+- Owner: Sound
+- Owned directory: `audio/`
+- Spec: same local method as T-014, no downloads, no paid tools. Two more parry variants, plus loopable quiet ambience: canyon wind (bridge), birds and leaves (woods), low wind and distant fire (outpost). Each loop 20 to 30 s, no audible seam, under 1 MB. Drafts only, no uploads.
+- Fallback task: none
