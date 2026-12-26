@@ -1,14 +1,13 @@
 """
-Headless Blender 5.3 renderer & side-by-side concept comparator for WingBound T-022 (WB_DragonV2_Medium_Red).
-Renders:
-  - Concept-angle hero render (Frame 10, matching art/concepts/dragon_03_red_epic.png camera & grey studio backdrop!)
-  - Side-by-side comparison PNG (Reference concept on LEFT | Blender v2 render on RIGHT)
-  - Standard turnaround views: front (Frame 1), side (Frame 1), flying (Frame 20), and 100px silhouette (Frame 1)
-
-Usage:
-  "C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background \
-      art/models/dragons/WB_DragonV2_Medium_Red.blend \
-      --python art/models/dragons/render_v2_compare.py -- --round 1
+Headless Blender 5.3 renderer & side-by-side concept comparator for WingBound T-022 Review 1 fixes.
+Renders EVERY round:
+  1. Matched-framing 16:9 hero render (dragon fills frame just like art/concepts/dragon_03_red_epic.png, head turned left!)
+  2. Side-by-side comparison PNG (Reference LEFT | Our Render RIGHT)
+  3. Three mandatory close-up inspection renders:
+       - closeup_head  (wedge profile, brow shelf, separate jaw + mouth groove, 3 cheek spikes, snout plates, ringed horns)
+       - closeup_chest (11 flat-shaded overlapping V-plates, shoulder plates, S-neck, raised saddle cradle)
+       - closeup_wing  (wing arm, elbow bulge, wrist knuckle, curved fingers, ONE smooth concave-arc sheet — zero tabs/holes!)
+  4. Optional full turnaround views (--all-views): front, side, flying, 100px silhouette.
 """
 
 import math
@@ -36,7 +35,7 @@ def setup_eevee(res_x=1024, res_y=576, samples=32):
         except Exception:
             pass
     try:
-        scene.view_settings.look = "AgX - Medium High Contrast"
+        scene.view_settings.look = "AgX - Medium Contrast"
     except Exception:
         pass
     scene.view_settings.exposure = 0.05
@@ -66,16 +65,7 @@ def setup_world(mode: str):
     nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
 
     elems = ramp.color_ramp.elements
-    if mode == "concept":
-        # Soft neutral light-grey studio sweep matching art/concepts/dragon_03_red_epic.png!
-        elems[0].position = 0.0
-        elems[0].color = (0.42, 0.42, 0.42, 1.0)
-        elems[1].position = 0.52
-        elems[1].color = (0.64, 0.64, 0.64, 1.0)
-        e2 = elems.new(0.95)
-        e2.color = (0.48, 0.48, 0.48, 1.0)
-        bg.inputs["Strength"].default_value = 0.85
-    elif mode == "flying":
+    if mode == "flying":
         elems[0].position = 0.0
         elems[0].color = (0.20, 0.34, 0.54, 1.0)
         elems[1].position = 0.50
@@ -84,13 +74,14 @@ def setup_world(mode: str):
         e2.color = (0.16, 0.28, 0.48, 1.0)
         bg.inputs["Strength"].default_value = 0.85
     else:
+        # Soft neutral studio grey sweep closely matching art/concepts/dragon_03_red_epic.png
         elems[0].position = 0.0
-        elems[0].color = (0.36, 0.37, 0.39, 1.0)
+        elems[0].color = (0.44, 0.44, 0.44, 1.0)
         elems[1].position = 0.52
-        elems[1].color = (0.56, 0.57, 0.59, 1.0)
-        e2 = elems.new(0.92)
-        e2.color = (0.42, 0.43, 0.45, 1.0)
-        bg.inputs["Strength"].default_value = 0.85
+        elems[1].color = (0.58, 0.58, 0.58, 1.0)
+        e2 = elems.new(0.95)
+        e2.color = (0.42, 0.42, 0.42, 1.0)
+        bg.inputs["Strength"].default_value = 0.80
 
 
 def get_dragon_meshes():
@@ -112,7 +103,7 @@ def eval_world_pts(meshes):
     return (min_v + max_v) * 0.5, min_v, max_v, pts
 
 
-def setup_studio_lights_and_floor(center: Vector, radius: float, concept_style=True):
+def setup_studio_lights_and_floor(center: Vector, radius: float):
     for o in list(bpy.data.objects):
         if o.name.startswith("Studio_") and o.type != "CAMERA":
             bpy.data.objects.remove(o, do_unlink=True)
@@ -130,28 +121,25 @@ def setup_studio_lights_and_floor(center: Vector, radius: float, concept_style=T
     d = max(10.0, radius * 2.1)
     es = (d / 20.0) ** 2
 
-    # Soft neutral light-grey studio lighting matching dragon_03_red_epic.png (warm-neutral key from front-right/top!)
-    add_light("Studio_Key", center + Vector((d * 0.75, -d * 0.95, d * 1.15)), center, 17500.0 * es, (1.0, 0.97, 0.93), d * 0.90)
-    add_light("Studio_Fill", center + Vector((-d * 1.05, -d * 0.65, d * 0.55)), center, 8200.0 * es, (0.90, 0.94, 1.0), d * 1.00)
-    add_light("Studio_Rim", center + Vector((-d * 0.45, d * 1.15, d * 0.95)), center, 15500.0 * es, (1.0, 0.96, 0.90), d * 0.65)
-    add_light("Studio_Bounce", center + Vector((0.0, -d * 0.35, -d * 0.80)), center, 2400.0 * es, (0.95, 0.92, 0.90), d * 1.0)
+    # Soft diffused studio lights — crisp form shading on flat plates without grey-white glare!
+    add_light("Studio_Key", center + Vector((d * 0.72, -d * 0.92, d * 1.15)), center, 15500.0 * es, (1.0, 0.96, 0.92), d * 0.95)
+    add_light("Studio_Fill", center + Vector((-d * 1.00, -d * 0.65, d * 0.55)), center, 7200.0 * es, (0.90, 0.94, 1.0), d * 1.05)
+    add_light("Studio_Rim", center + Vector((-d * 0.35, d * 1.10, d * 0.90)), center, 11000.0 * es, (1.0, 0.95, 0.88), d * 0.75)
 
-    # Large seamless studio grey floor matching background so no harsh horizon band cuts across the body!
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 5.0, depth=0.4, location=(center.x, center.y, -0.20))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 6.0, depth=0.4, location=(center.x, center.y, -0.20))
     fl = bpy.context.active_object
     fl.name = "Studio_Floor"
     fmat = bpy.data.materials.new("Studio_FloorMat")
     bsdf = fmat.node_tree.nodes["Principled BSDF"]
-    col = (0.43, 0.43, 0.43, 1.0) if concept_style else (0.42, 0.43, 0.45, 1.0)
-    bsdf.inputs["Base Color"].default_value = col
-    bsdf.inputs["Roughness"].default_value = 0.92
+    bsdf.inputs["Base Color"].default_value = (0.46, 0.46, 0.46, 1.0)
+    bsdf.inputs["Roughness"].default_value = 0.95
     fl.data.materials.append(fmat)
     return fl
 
 
 def create_camera():
     cd = bpy.data.cameras.new("Studio_CamData")
-    cd.lens = 45.0
+    cd.lens = 48.0
     cd.clip_start = 0.1
     cd.clip_end = 500.0
     co = bpy.data.objects.new("Studio_Camera", cd)
@@ -160,13 +148,12 @@ def create_camera():
     return co
 
 
-def frame_camera(cam_obj, pts, azim_deg: float, elev_deg: float, margin=1.15):
+def frame_camera(cam_obj, pts, azim_deg: float, elev_deg: float, margin=1.06):
     scene = bpy.context.scene
     aspect = scene.render.resolution_x / float(scene.render.resolution_y)
     fov_x = cam_obj.data.angle_x
     fov_y = 2.0 * math.atan(math.tan(fov_x * 0.5) / aspect)
 
-    # azim=0 -> -Y (front), azim=-40 -> front-left (-X, -Y) matching dragon_03_red_epic.png!
     az = math.radians(azim_deg)
     el = math.radians(elev_deg)
     cam_dir = Vector((math.sin(az) * math.cos(el), -math.cos(az) * math.cos(el), math.sin(el))).normalized()
@@ -201,19 +188,20 @@ def frame_camera(cam_obj, pts, azim_deg: float, elev_deg: float, margin=1.15):
     cam_obj.rotation_euler = (target - cam_pos).normalized().to_track_quat("-Z", "Y").to_euler()
 
 
+def aim_camera(cam_obj, pos: Vector, target: Vector, lens=55.0):
+    cam_obj.data.lens = lens
+    cam_obj.location = pos
+    cam_obj.rotation_euler = (target - pos).normalized().to_track_quat("-Z", "Y").to_euler()
+
+
 def stitch_side_by_side(ref_path: str, render_path: str, out_path: str):
-    """Stitches reference concept (LEFT) and our Blender render (RIGHT) at identical height via Blender Image + numpy."""
     img_ref = bpy.data.images.load(ref_path)
     img_ren = bpy.data.images.load(render_path)
-
     rw, rh = img_ren.size[0], img_ren.size[1]
-    # Scale reference image to match render height & width cleanly
     img_ref.scale(rw, rh)
 
     p_ref = np.array(img_ref.pixels[:], dtype=np.float32).reshape((rh, rw, 4))
     p_ren = np.array(img_ren.pixels[:], dtype=np.float32).reshape((rh, rw, 4))
-
-    # 8-pixel dark divider bar between reference (left) and our model (right)
     div = np.full((rh, 8, 4), [0.12, 0.12, 0.14, 1.0], dtype=np.float32)
     comb = np.concatenate([p_ref, div, p_ren], axis=1)
 
@@ -251,7 +239,8 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
         m.data.materials.append(bmat)
 
     setup_world("silhouette")
-    frame_camera(cam_obj, pts, -90.0, 4.0, margin=1.18)
+    cam_obj.data.lens = 48.0
+    frame_camera(cam_obj, pts, 90.0, 4.0, margin=1.14)
     scene.render.filepath = out_png
     bpy.ops.render.render(write_still=True)
 
@@ -266,11 +255,11 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
 def parse_cli():
     argv = sys.argv
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
-    opts = {"round": 1, "all_views": False}
+    opts = {"tag": "rev1_r1", "all_views": False}
     i = 0
     while i < len(extra):
-        if extra[i] == "--round" and i + 1 < len(extra):
-            opts["round"] = int(extra[i + 1])
+        if extra[i] == "--tag" and i + 1 < len(extra):
+            opts["tag"] = extra[i + 1]
             i += 2
         elif extra[i] == "--all-views":
             opts["all_views"] = True
@@ -288,32 +277,60 @@ def main():
     os.makedirs(renders_dir, exist_ok=True)
     ref_path = os.path.abspath(os.path.join(dragons_dir, "..", "..", "concepts", "dragon_03_red_epic.png"))
     base_name = os.path.splitext(os.path.basename(blend_path))[0]
+    tag = opts["tag"]
 
     meshes = get_dragon_meshes()
     cam_obj = create_camera()
 
-    # 1. Concept-angle 16:9 render (matches dragon_03_red_epic.png 16:9 framing & front-left 3/4 camera!)
+    # 1. Concept-angle 16:9 hero render (tight margin=1.04 so dragon fills frame just like dragon_03_red_epic.png!)
     setup_eevee(1024, 576, samples=32)
     bpy.context.scene.frame_set(10)
     bpy.context.view_layer.update()
     center, min_v, max_v, pts = eval_world_pts(meshes)
-    fl = setup_studio_lights_and_floor(center, (max_v - min_v).length * 0.5, concept_style=True)
+    fl = setup_studio_lights_and_floor(center, (max_v - min_v).length * 0.5)
     fl.hide_render = False
     setup_world("concept")
-    # Front-right 3/4 view (+50 deg -> dragon faces LEFT matching art/concepts/dragon_03_red_epic.png!)
-    frame_camera(cam_obj, pts, azim_deg=50.0, elev_deg=5.0, margin=1.06)
-    hero_png = os.path.join(renders_dir, f"WB_DragonV2_Red_round{opts['round']}_hero.png")
+    cam_obj.data.lens = 48.0
+    frame_camera(cam_obj, pts, azim_deg=54.0, elev_deg=5.0, margin=1.04)
+
+    hero_png = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_hero.png")
     bpy.context.scene.render.filepath = hero_png
     bpy.ops.render.render(write_still=True)
     print(f"[HERO_OK] {hero_png}")
 
-    # Stitch Reference (LEFT) vs Round N Render (RIGHT)
-    cmp_png = os.path.join(renders_dir, f"WB_DragonV2_Red_round{opts['round']}_compare.png")
+    cmp_png = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_compare.png")
     stitch_side_by_side(ref_path, hero_png, cmp_png)
 
-    # 2. Optional full turnaround suite (front, side, flying, 100px silhouette)
+    # 2. THREE MANDATORY CLOSE-UPS (Head, Chest/Saddle, Wing) on Frame 10 ConceptHero pose!
+    setup_eevee(768, 768, samples=32)
+    # 2a. Close-up: Head & 3 pairs of horns (looking at head from front-right 3/4!)
+    head_target = Vector((0.4, -5.2, 10.9))
+    aim_camera(cam_obj, head_target + Vector((6.2, -5.2, 0.9)), head_target, lens=60.0)
+    cu_head = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_closeup_head.png")
+    bpy.context.scene.render.filepath = cu_head
+    bpy.ops.render.render(write_still=True)
+    print(f"[CLOSEUP_OK] {cu_head}")
+
+    # 2b. Close-up: Chest V-plates, shoulder armor & smooth raised saddle!
+    chest_target = Vector((0.8, -2.5, 5.2))
+    aim_camera(cam_obj, chest_target + Vector((10.2, -7.8, 1.4)), chest_target, lens=55.0)
+    cu_chest = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_closeup_chest.png")
+    bpy.context.scene.render.filepath = cu_chest
+    bpy.ops.render.render(write_still=True)
+    print(f"[CLOSEUP_OK] {cu_chest}")
+
+    # 2c. Close-up: Near Wing (arm, elbow bulge, wrist, curved fingers & smooth concave-arc membrane sheet!)
+    wing_target = Vector((11.5, 4.2, 10.6))
+    aim_camera(cam_obj, wing_target + Vector((14.0, -14.5, 1.5)), wing_target, lens=45.0)
+    cu_wing = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_closeup_wing.png")
+    bpy.context.scene.render.filepath = cu_wing
+    bpy.ops.render.render(write_still=True)
+    print(f"[CLOSEUP_OK] {cu_wing}")
+
+    # 3. Optional full turnaround suite (front, side, flying, 100px silhouette)
     if opts["all_views"]:
         setup_eevee(1024, 768, samples=32)
+        cam_obj.data.lens = 48.0
         for vname, frame, az, el, is_fly in [
             ("front", 1, 0.0, 8.0, False),
             ("side", 1, 90.0, 5.0, False),
@@ -322,20 +339,19 @@ def main():
             bpy.context.scene.frame_set(frame)
             bpy.context.view_layer.update()
             c, mn, mx, p_list = eval_world_pts(meshes)
-            fl = setup_studio_lights_and_floor(c, (mx - mn).length * 0.5, concept_style=False)
+            fl = setup_studio_lights_and_floor(c, (mx - mn).length * 0.5)
             fl.hide_render = is_fly
-            setup_world("flying" if is_fly else "turnaround")
-            frame_camera(cam_obj, p_list, az, el, margin=1.15)
+            setup_world("flying" if is_fly else "concept")
+            frame_camera(cam_obj, p_list, az, el, margin=1.12)
             out_p = os.path.join(renders_dir, f"{base_name}_{vname}.png")
             bpy.context.scene.render.filepath = out_p
             bpy.ops.render.render(write_still=True)
             print(f"[VIEW_OK] {out_p}")
 
-        # 100px phone readability silhouette (Frame 1)
         bpy.context.scene.frame_set(1)
         bpy.context.view_layer.update()
         c, mn, mx, p_list = eval_world_pts(meshes)
-        fl = setup_studio_lights_and_floor(c, (mx - mn).length * 0.5, concept_style=False)
+        fl = setup_studio_lights_and_floor(c, (mx - mn).length * 0.5)
         fl.hide_render = True
         render_silhouette(cam_obj, meshes, p_list, os.path.join(renders_dir, f"{base_name}_silhouette.png"))
 
