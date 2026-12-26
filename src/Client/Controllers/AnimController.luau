@@ -116,12 +116,11 @@ local LOCO = {
 }
 -- TEST (feat/forge-anim-test): ForgeGUI clips, switched by the workspace attribute ForgeAnims.
 local FORGE = {
-	idle = "ForgeIdle",
 	walk = { clip = "ForgeWalk", speed = 3.4 },
 	run = { clip = "ForgeRun", speed = 11.7 },
 	walkBelow = 7,
-	light = { from = 0.33, strike = 0.667, to = 1.1 }, -- one overhead slash, used for hits 1 to 4
-	heavy = { from = 0.0, strike = 0.667, to = 1.5 },
+	light = { from = 0.13, strike = 0.467, to = 0.9 }, -- one overhead slash, used for hits 1 to 4
+	heavy = { from = 0.0, strike = 0.467, to = 1.0 },
 }
 local function forgeOn(): boolean
 	return workspace:GetAttribute("ForgeAnims") == true
@@ -1062,7 +1061,7 @@ local function stepUnarmedLoco(state: State, dt: number)
 	local walkSet, jogSet = if forge then FORGE.walk else LOCO.walk, if forge then FORGE.run else LOCO.jog
 	local sprintSet = if forge then FORGE.run else LOCO.sprint
 	local walkBelow = if forge then FORGE.walkBelow else LOCO.walkBelow
-	local idle = MocapPlayer.get(if forge then FORGE.idle else LOCO.idle)
+	local idle = MocapPlayer.get(LOCO.idle)
 	local walk, jog, sprint = MocapPlayer.get(walkSet.clip), MocapPlayer.get(jogSet.clip), MocapPlayer.get(sprintSet.clip)
 	if not (idle and walk and jog and sprint) then
 		return
