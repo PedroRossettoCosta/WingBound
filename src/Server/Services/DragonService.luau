@@ -167,18 +167,12 @@ function Service.mount(player: Player): boolean
 	return true
 end
 
--- Mirror CombatService.stun through its registered entity until a public helper exists.
 local function stagger(npc: Model, attacker: Model)
 	local entity = Combat.getEntity(npc)
-	if entity then
-		entity.stunnedUntil = math.max(entity.stunnedUntil, os.clock() + staggerDuration)
-		entity.defending = false
-		entity.defendPressAt = nil
-		entity.attackToken += 1
-		entity.phase = "Idle"
-		entity.bufferedAttack = nil
+	if entity and Combat.stagger(entity, staggerDuration) then
+		Combat.markCombat(entity)
+		Net.get("CombatFX"):FireAllClients(Net.FX.Stagger, npc, attacker, staggerDuration)
 	end
-	Net.get("CombatFX"):FireAllClients(Net.FX.Stagger, npc, attacker, staggerDuration)
 end
 
 local function breathe(player: Player, r: Ride?)
@@ -189,6 +183,8 @@ local function breathe(player: Player, r: Ride?)
 		or not hum or hum.Health <= 0 or char:GetAttribute("Stunned") then return end
 	local now = workspace:GetServerTimeNow()
 	if now < (player:GetAttribute("BreathReadyAt") or 0) then return end
+	local attacker = Combat.getEntity(char)
+	if not attacker or not Combat.markCombat(attacker) then return end
 	player:SetAttribute("BreathReadyAt", now + C.BreathCooldown)
 	local origin = root.Position
 	local facing = if r then r.facing else root.CFrame.LookVector
