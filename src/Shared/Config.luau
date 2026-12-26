@@ -33,6 +33,10 @@ Config.Combat = table.freeze({
 	-- Pressure: after hitting / being blocked / parrying, each new attack keeps the other fighter unable to attack
 	-- until it ends + this grace. Stop attacking for longer and they're free. Only a parry takes the initiative back.
 	PRESSURE_GRACE = 0.2,
+	-- If the presser starts their next attack within this long after the lock ran out (and you haven't started an
+	-- attack or a block in that gap), the lock picks up again: a combo with small pauses (NPCs) still counts as one
+	-- combo, so dashing out of it is an escape (on cooldown), not a free normal dash.
+	PRESSURE_CHAIN = 0.6,
 	-- Hit while winding up an attack = counter hit: the attack is cancelled and you're staggered (full stun:
 	-- no parry, block or dash) for this long. Applies to NPCs too (they no longer have windup armor).
 	WINDUP_STAGGER = 0.5,
@@ -45,7 +49,6 @@ Config.Combat = table.freeze({
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
 	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
-	MIN_WINDUP = 0.5, -- every NPC attack telegraphs at least this long
 })
 
 -- windup = time from start to the hit landing; recovery = lock after the hit.
@@ -67,20 +70,23 @@ local function attack(def: AttackDef): AttackDef
 end
 
 Config.Attacks = table.freeze({
-	PlayerLight = attack({ windup = 0.22, recovery = 0.28, damage = 10, posture = 8, range = 6, width = 5, lunge = 1.5 }),
-	PlayerHeavy = attack({ windup = 0.55, recovery = 0.5, damage = 18, posture = 22, range = 7, width = 6, stamina = 15, lunge = 4 }),
+	-- 2026-12-03: all attacks 15% slower (user: too hard to react). Before: PlayerLight 0.22/0.28, PlayerHeavy 0.55/0.5,
+	-- FistLight 0.25/0.3, FistHeavy 0.75/0.56, NpcLight 0.22/0.28, NpcHeavy 0.55/0.5, NpcSweep 0.58/0.65.
+	PlayerLight = attack({ windup = 0.25, recovery = 0.32, damage = 10, posture = 8, range = 6, width = 5, lunge = 1.5 }),
+	PlayerHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 18, posture = 22, range = 7, width = 6, stamina = 15, lunge = 4 }),
 	-- Sword sheathed = fists: faster and weaker than the sword, same parry/block rules.
 	-- 2026-11-30: user asked for 25% slower punches (was windup 0.2 / recovery 0.24, heavy 0.6 / 0.45)
-	FistLight = attack({ windup = 0.25, recovery = 0.3, damage = 6, posture = 6, range = 5, width = 4.5, lunge = 1 }),
-	FistHeavy = attack({ windup = 0.75, recovery = 0.56, damage = 13, posture = 20, range = 5.5, width = 5, stamina = 15, lunge = 3 }),
-	NpcLight = attack({ windup = 0.55, recovery = 0.6, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
-	NpcHeavy = attack({ windup = 0.85, recovery = 0.8, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
-	NpcSweep = attack({ windup = 0.9, recovery = 1.0, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
+	FistLight = attack({ windup = 0.29, recovery = 0.35, damage = 6, posture = 6, range = 5, width = 4.5, lunge = 1 }),
+	FistHeavy = attack({ windup = 0.86, recovery = 0.64, damage = 13, posture = 20, range = 5.5, width = 5, stamina = 15, lunge = 3 }),
+	-- 2026-12-03: user asked for NPC attacks at player speed (were light 0.55/0.6, heavy 0.85/0.8, sweep 0.9/1.0).
+	NpcLight = attack({ windup = 0.25, recovery = 0.32, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
+	NpcHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
+	NpcSweep = attack({ windup = 0.67, recovery = 0.75, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
 })
 
 Config.Movement = table.freeze({
 	WALK_SPEED = 16,
-	SWORD_WALK_SPEED = 9, -- sword drawn, not sprinting: a combat-stance walk the walk animations can keep up with
+	SWORD_WALK_SPEED = 11.25, -- sword drawn, not sprinting (2026-12-02: user asked 25% faster, was 9)
 	SPRINT_SPEED = 26,
 	BLOCK_SPEED = 9,
 	ATTACK_SPEED = 10, -- while winding up / recovering
@@ -97,7 +103,7 @@ Config.Movement = table.freeze({
 	ESCAPE_COOLDOWN = 10,
 	-- In combat: starting an attack, or being hit / blocking / parrying / dodging an attack, keeps you "in combat"
 	-- this long. The escape cooldown only counts in combat: leaving combat makes the escape ready again.
-	COMBAT_TIMEOUT = 21,
+	COMBAT_TIMEOUT = 33,
 })
 
 Config.Stamina = table.freeze({

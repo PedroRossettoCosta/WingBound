@@ -58,7 +58,7 @@ local function doDash()
 	end
 	-- Under pressure the dash is an escape with its own cooldown (server decides; mirror it so we don't move alone)
 	local escapeReadyAt = (character:GetAttribute("EscapeReadyAt") :: number?) or 0
-	if character:GetAttribute("AttackLocked") and Workspace:GetServerTimeNow() < escapeReadyAt then
+	if character:GetAttribute("Pressured") and Workspace:GetServerTimeNow() < escapeReadyAt then
 		return
 	end
 	_dashReadyAt = t + MOVE.DASH_COOLDOWN
