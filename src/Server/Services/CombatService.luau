@@ -62,6 +62,7 @@ export type Entity = {
 	comboIndex: number,
 	comboAttack: string?, -- which light chain comboIndex counts (sword or fists)
 	lastAttackAt: number,
+	attackReadyAt: number,
 	bufferedAttack: string?, -- attack pressed while busy (fires as soon as allowed)
 	bufferedAt: number,
 
@@ -600,6 +601,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	if not def or not isAlive(e) or CombatService.isBusy(e) then
 		return false
 	end
+	if e.player and now() < e.attackReadyAt then return false end
 	local cost = def.stamina or 0
 	if cost > 0 then
 		if e.stamina < cost then
@@ -712,6 +714,11 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			return -- got parried during resolution
 		end
 		e.phase = "Recovery"
+		-- Defending can cancel the animation, but cannot start another hit sooner.
+		if e.player then
+			local light = attackName == "PlayerLight" or attackName == "FistLight"
+			e.attackReadyAt = now() + def.recovery * (if light then COMBAT.COMBO_CANCEL else 1)
+		end
 		-- combo cancel: a buffered light attack may start partway through the recovery
 		task.delay(def.recovery * COMBAT.COMBO_CANCEL, function()
 			if e.attackToken == token and e.bufferedAttack == attackName and (attackName == "PlayerLight" or attackName == "FistLight") then
@@ -782,6 +789,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		attackToken = 0,
 		comboIndex = 0,
 		lastAttackAt = 0,
+		attackReadyAt = 0,
 		bufferedAttack = nil,
 		bufferedAt = 0,
 		stunnedUntil = 0,
