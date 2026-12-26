@@ -313,8 +313,8 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-037: Fast tapping in the trial and yard  [M5]
-- Status: Director decides
+- Status: decided, waiting for the ChatGPT reset, stays with the Developer
 - Owner: Developer, after the ChatGPT reset
 - Owned directory: `CombatService.luau`, `TrialService.luau`, `QuestService.luau`
-- Spec: taps every 0.55 s or faster pass 0% of swipes, because each release restarts the 0.5 s parry cooldown. Also the Engineer's note 2: move the YardReleaseHint line above the early return in DefendUp.
+- Spec: section T-037 of `docs/T-032-decisions.md`: a Block press counts in the trial and yard lesson even during the cooldown, fights unchanged. Background: taps every 0.55 s or faster pass 0% of swipes, because each release restarts the 0.5 s parry cooldown. Also the Engineer's note 2: move the YardReleaseHint line above the early return in DefendUp.
 - Fallback task: none
