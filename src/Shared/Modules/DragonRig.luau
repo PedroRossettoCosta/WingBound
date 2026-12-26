@@ -59,39 +59,48 @@ function DragonRig.build(color: Color3, scale: number): Model
 	weld(body, belly, "BellyWeld", CFrame.new(0, -0.38 * scale, -0.05 * scale))
 
 	local neck = newPart(model, "Neck", Vector3.new(0.85, 0.9, 1.55) * scale, color, Enum.PartType.Ball)
-	local neckMotor = connect(body, neck, "NeckMotor", CFrame.new(0, 0.25 * scale, -1.45 * scale))
+	connect(body, neck, "NeckMotor", CFrame.new(0, 0.25 * scale, -1.45 * scale))
 	local head = newPart(model, "Head", Vector3.new(1.15, 0.9, 1.55) * scale, color, Enum.PartType.Ball)
-	local headMotor = connect(neck, head, "HeadMotor", CFrame.new(0, 0.08 * scale, -0.95 * scale))
+	connect(neck, head, "HeadMotor", CFrame.new(0, 0.08 * scale, -0.95 * scale))
 	local muzzle = newPart(model, "Muzzle", Vector3.new(0.72, 0.48, 0.8) * scale, color, Enum.PartType.Ball)
 	weld(head, muzzle, "MuzzleWeld", CFrame.new(0, -0.12 * scale, -0.88 * scale))
 
-	local leftWing = newPart(model, "LeftWing", Vector3.new(2.6, 0.16, 1.75) * scale, color, Enum.PartType.Wedge)
+	local leftWing = newPart(model, "LeftWing", Vector3.new(4.2, 0.22, 2.1) * scale, color, Enum.PartType.Wedge)
 	local leftWingMotor = connect(body, leftWing, "LeftWingMotor", CFrame.new(-1.05 * scale, 0.55 * scale, 0.15 * scale) * CFrame.Angles(0, 0, math.rad(7)))
-	local rightWing = newPart(model, "RightWing", Vector3.new(2.6, 0.16, 1.75) * scale, color, Enum.PartType.Wedge)
+	local rightWing = newPart(model, "RightWing", Vector3.new(4.2, 0.22, 2.1) * scale, color, Enum.PartType.Wedge)
 	local rightWingMotor = connect(body, rightWing, "RightWingMotor", CFrame.new(1.05 * scale, 0.55 * scale, 0.15 * scale) * CFrame.Angles(0, 0, math.rad(-7)))
 
+	leftWingMotor.C1 = CFrame.new(2 * scale, 0, 0)
+	rightWingMotor.C1 = CFrame.new(-2 * scale, 0, 0)
+
 	local tail1 = newPart(model, "Tail1", Vector3.new(0.9, 0.85, 1.8) * scale, color, Enum.PartType.Ball)
-	local tail1Motor = connect(body, tail1, "Tail1Motor", CFrame.new(0, 0.12 * scale, 1.55 * scale))
+	connect(body, tail1, "Tail1Motor", CFrame.new(0, 0.12 * scale, 1.55 * scale))
 	local tail2 = newPart(model, "Tail2", Vector3.new(0.65, 0.62, 1.65) * scale, color, Enum.PartType.Ball)
-	local tail2Motor = connect(tail1, tail2, "Tail2Motor", CFrame.new(0, 0, 1.15 * scale))
+	connect(tail1, tail2, "Tail2Motor", CFrame.new(0, 0, 1.15 * scale))
 	local tail3 = newPart(model, "Tail3", Vector3.new(0.35, 0.38, 1.5) * scale, color, Enum.PartType.Ball)
-	local tail3Motor = connect(tail2, tail3, "Tail3Motor", CFrame.new(0, 0, 1.05 * scale))
+	connect(tail2, tail3, "Tail3Motor", CFrame.new(0, 0, 1.05 * scale))
 
 	for _, side in { -1, 1 } do
+		local eyeColor = if color.R > 0.9 then Color3.fromRGB(32, 116, 255) else Color3.fromRGB(255, 191, 56)
+		local eye = newPart(model, "Eye", Vector3.one * 0.24 * scale, eyeColor, Enum.PartType.Ball)
+		eye.Material = Enum.Material.Neon
+		weld(head, eye, "EyeWeld", CFrame.new(Vector3.new(side * 0.46, 0.1, -0.38) * scale))
+		local horn = newPart(model, "Horn", Vector3.new(0.21, 0.65, 0.32) * scale, Color3.fromRGB(245, 215, 167), Enum.PartType.Wedge)
+		weld(head, horn, "HornWeld", CFrame.new(Vector3.new(side * 0.32, 0.52, 0.25) * scale) * CFrame.Angles(0.5, 0, 0))
 		for _, fore in { false, true } do
 			local legName = if fore then "ForeLeg" else "HindLeg"
 			local x = side * (if fore then 0.78 else 0.82) * scale
 			local z = (if fore then -0.85 else 1.0) * scale
-			local leg = newPart(model, legName .. if side < 0 then "Left" else "Right", Vector3.new(0.52, 1.35, 0.58) * scale, color, Enum.PartType.Cylinder)
-			weld(body, leg, leg.Name .. "Weld", CFrame.new(x, -1.05 * scale, z) * CFrame.Angles(0, 0, math.rad(90)))
+			local leg = newPart(model, legName .. if side < 0 then "Left" else "Right", Vector3.new(1.95, 0.52, 0.58) * scale, color, Enum.PartType.Cylinder)
+			weld(body, leg, leg.Name .. "Weld", CFrame.new(x, -1.48 * scale, z) * CFrame.Angles(0, 0, math.rad(90)))
 		end
 	end
 
 	local saddle = newPart(model, "Saddle", Vector3.new(1.7, 0.22, 1.35) * scale, Color3.fromRGB(75, 48, 31))
-	weld(body, saddle, "SaddleWeld", CFrame.new(0, 2.44 * scale, 0.1 * scale))
+	weld(body, saddle, "SaddleWeld", CFrame.new(0, 0.84 * scale, 0.1 * scale))
 	local riderAttachment = Instance.new("Attachment")
 	riderAttachment.Name = "RiderAttachment"
-	riderAttachment.Position = Vector3.new(0, 0.11 * scale, 0)
+	riderAttachment.Position = Vector3.new(0, 1.71 * scale, 0)
 	riderAttachment.Parent = saddle
 	model:SetAttribute("RiderHeight", 5 * scale)
 
