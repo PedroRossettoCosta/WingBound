@@ -100,11 +100,11 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		a.phase = "Windup"
 		a.deadline = now + C.Windup + C.SwipeDelay
 		Combat.armTrialSwipe(character, a.deadline, C.DefenseWindow)
-		p:SetAttribute("SwipeAt", workspace:GetServerTimeNow() + C.Windup)
+		p:SetAttribute("QuestText", string.format("Swipes left  %d", a.remaining))
+		p:SetAttribute("SwipeAt", workspace:GetServerTimeNow() + a.deadline - now - C.SwipeDelay)
 	elseif a.phase == "Windup" then
 		local left = a.deadline - C.SwipeDelay - now
 		if a.glow then a.glow.Enabled = left <= C.DefenseCue end
-		p:SetAttribute("QuestText", string.format("%d left   Swipe in %.1f", a.remaining, math.max(0, left)))
 		if now < a.deadline then return nil end
 		p:SetAttribute("SwipeAt", nil)
 		if not Combat.avoidTrialSwipe(character, a.deadline) then return "Fail" end

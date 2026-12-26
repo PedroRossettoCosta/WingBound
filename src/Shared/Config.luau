@@ -20,7 +20,7 @@ Config.Combat = table.freeze({
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
 	-- Blocking (holding without parrying) costs a lot of posture: attack's posture damage x this.
-	-- NpcLight 10 -> 30, NpcHeavy 20 -> 60, so ~3 blocked lights or 2 blocked heavies break you.
+	-- NpcLight 7 -> 21, NpcHeavy 14 -> 42. One heavy and two lights cost 84 posture.
 	BLOCK_POSTURE_MULTIPLIER = 3,
 
 	MAX_POSTURE = 100,
@@ -84,8 +84,8 @@ Config.Attacks = table.freeze({
 	FistLight = attack({ windup = 0.29, recovery = 0.35, damage = 6, posture = 6, range = 5, width = 4.5, lunge = 1 }),
 	FistHeavy = attack({ windup = 0.86, recovery = 0.64, damage = 13, posture = 20, range = 5.5, width = 5, stamina = 15, lunge = 3 }),
 	-- 2026-12-03: user asked for NPC attacks at player speed (were light 0.55/0.6, heavy 0.85/0.8, sweep 0.9/1.0).
-	NpcLight = attack({ windup = 0.50, recovery = 0.32, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
-	NpcHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
+	NpcLight = attack({ windup = 0.50, recovery = 0.32, damage = 6, posture = 7, range = 6.5, width = 5, lunge = 1.5 }),
+	NpcHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 11, posture = 14, range = 7.5, width = 6, lunge = 3 }),
 	NpcSweep = attack({ windup = 0.67, recovery = 0.75, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
 })
 
@@ -136,7 +136,7 @@ Config.NPC = table.freeze({
 	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
 	-- Chance that an NPC parries a player's attack (rolled per attack). It raises its guard PARRY_LEAD seconds
 	-- before the hit lands and holds it PARRY_HOLD seconds. Can't parry while winding up its own attack or stunned.
-	PARRY_CHANCE = table.freeze({ Dummy = 0, Sparring = 0.35, Raider = 0.25, Captain = 0.4 }),
+	PARRY_CHANCE = table.freeze({ Dummy = 0, Sparring = 0.35, Raider = 0.15, Captain = 0.4 }),
 	PARRY_LEAD = 0.12,
 	PARRY_HOLD = 0.3,
 })
