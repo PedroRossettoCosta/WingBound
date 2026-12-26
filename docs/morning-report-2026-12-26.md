@@ -24,6 +24,9 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 - **Background sounds (T-033)**, Sound: 22 s loops for bridge, woods and outpost, plus two more parry sounds, in `art/audio/`. Lengths, sizes and loop seams measured fine; nobody has listened to them. Not in the game: that needs an upload, which waits for Pedro.
 - **New dragons (T-022, T-030)**, 3D Artist: red and green are approved by the Art Director (Blender only). Look at `WB_DragonV2_Medium_Red_t030_r5_compare.png` and `WB_DragonV2_Small_Green_t030_r5_compare.png` in `art/models/dragons/renders/`, the concept picture on the left. Known leftovers: shoulder scales look melted, green's chest strip is too narrow, its saddle is half hidden, red has a small hip crease. These are being fixed in the shared script, together with different wings, necks, horns and tails so the outlines differ. Brown is next, then navy, white, black. Not in Roblox yet: that needs an upload, which waits for Pedro. New realistic pictures for green and brown are ready; blue, white and black wait for the picture limit to reset.
 
+- **Story cards (T-038)**, UI Designer: nicer cards for naming, the trial and the restart. Engineer PASS, merged, not run yet and not in the test copy.
+- **08:54: Pedro paused the team.** Next steps are in `progress.md`.
+
 ## Decided without Pedro
 - Captain keeps his lost health when you die. To undo: reset his health in QuestService.
 - Players cannot hit each other. To undo: the player check in CombatService `findTargets`.
