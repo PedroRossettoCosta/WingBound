@@ -434,7 +434,6 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 	end
 
 	-- Rock has slopes, so invisible walls along the ridges keep players on foot inside.
-	-- CanQuery is off: dragons move by raycast and fly straight through.
 	local westX, eastX, rimZ = 98, WOODS.MAX_X + 16, WOODS.MAX_Z + 14
 	local passZ = 19 -- the open pass to the college
 	local walls = {
