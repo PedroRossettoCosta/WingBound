@@ -17,6 +17,7 @@
 -- Stunned (full lock, nothing works) is now only the posture break.
 
 local Players = game:GetService("Players")
+local Tags = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
@@ -316,8 +317,12 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 		local look = origin.LookVector * Vector3.new(1, 0, 1)
 		if not (look.Magnitude >= COMBAT.MIN_HORIZONTAL_LOOK) then return {} end
 		origin = CFrame.lookAt(origin.Position, origin.Position + look.Unit)
-		local ignore: {Instance} = {}
-		for model in _entities do table.insert(ignore, model) end
+		-- Dead fighters leave _entities before their bodies leave the map.
+		local ignore = Tags:GetTagged("CombatNPC")
+		for _, p in Players:GetPlayers() do
+			local character = p.Character
+			if character then table.insert(ignore, character) end
+		end
 		local params = RaycastParams.new()
 		params.FilterDescendantsInstances = ignore
 		params.RespectCanCollide = true
@@ -344,7 +349,13 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
 			if foe and (not target.player or target.player.UserId ~= foe) then continue end
 			if isAlive(target) then
-				if walls and workspace:Raycast(origin.Position, target.root.Position - origin.Position, walls) then continue end
+				if walls then
+					local delta = target.root.Position - origin.Position
+					local upper = origin.Position + Vector3.yAxis * COMBAT.MELEE_UPPER_RAY
+					if workspace:Raycast(origin.Position, delta, walls) and workspace:Raycast(upper, delta, walls) then
+						continue
+					end
+				end
 				table.insert(targets, target)
 			end
 		end
