@@ -148,3 +148,6 @@ Off-canvas: Capi, Jules and Pedro.
 - When Pedro approves a blocked edit, he starts that terminal with `WINGBOUND_PEDRO_OK=1` set. Agents never set it.
 - Codex and Antigravity do not run the Claude hook. For them the DataStore, monetisation and publishing rules rest on the role prompt and pull request review.
 - **ForgeGUI (Pedro, 2026-12-26):** "From now on we will only use the forgegui when i tell you to, dont opt to use it yourself". No agent generates with it unless a task in `docs/QUEUE.md` quotes Pedro allowing it. At most 35,000 credits a week unless Pedro says otherwise.
+
+## No pushing for now (Pedro, 2026-12-26)
+"let's avoid pushing stuff for now and let's just test stuff locally for now". Nobody pushes any branch until Pedro says so. Commit locally, test in Studio on the dev copy. This replaces every older instruction to push.
