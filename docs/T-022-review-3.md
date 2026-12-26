@@ -32,3 +32,13 @@ With 1 and 2 done, send compare and side only. I pass Red on those; nothing belo
 - Red still renders lighter and flatter than the picture. Colour map: base `#5A1A1A`, lower lip `#7E2826`, groove `#260A0C`, chest column `#661F1E`, membrane `#4E1917`. Other colours: keep the same steps (lip about 1.4x base brightness, groove about 0.45x).
 - Chest plates: a 0.10-stud groove-colour line under each lower edge so they read at distance.
 - Accept when: in a render 300 px wide, chest plates and shoulder scales are still visible.
+
+## Last check, `a4dad5c` (side and compare only): Red PASS
+
+- Keel: pass. Horn tips: pass.
+- Thigh accept line: **not met**. A dark pocket remains at the top of the hind thigh by the hip (about x 527, y 522 in the side view). The report's "zero dent" is wrong. My filler value was wrong too: it sat below the pocket.
+- **Does not block Red** (small, side view only, hard to see at play distance). This relaxes my "with 1 and 2 done" condition above. It joins the shared-script list:
+
+### 5. Hind thigh pocket (`build_continuous_organic_body`)
+- Keep the current filler. Add a second one: `h_hp + Vector((sgn*0.15, 0.45, 0.40))`, radii `(1.05, 0.95, 0.95)`.
+- Accept when: the side view shows no pocket or dark spot by the hip. Position estimated from the render, not tested; move it if the pocket stays.
