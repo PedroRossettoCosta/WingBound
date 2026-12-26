@@ -247,7 +247,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-028: Small security fixes  [M5]
-- Status: ready
+- Status: in progress since 07:44
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
