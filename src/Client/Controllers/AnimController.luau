@@ -813,10 +813,10 @@ end
 -- thrust (arm fully extended, blade straight ahead, chest turned into it, leaning in) -> hold -> back to guard.
 local THRUST_FORWARD = Vector3.new(0, -0.06, -1).Unit
 local THRUST_ARM_BLEND = 0.15 -- seconds to ease the sword arm from the previous swing into the thrust -- blade direction at full extension (character space)
-local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: number, w: number, r: number, from: any): { [string]: CFrame }
+local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: number, w: number, r: number, from: any): (CFPose, number)
 	local rig = state.rigR
 	if not rig or not base.Root or not base.Waist then
-		return base
+		return base, 0
 	end
 	local out = table.clone(base)
 	-- 0 at guard, 1 fully coiled, then 2 fully extended
@@ -847,7 +847,8 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	if base.Neck then
 		out.Neck = CFrame.Angles(0, -0.8 * twist, 0) * base.Neck
 	end
-	out.Root = CFrame.new(0, -0.10 * relax - 0.25 * ext, 0.12 * relax - 0.40 * ext - 0.08 * drift) * out.Root
+	local drop = 0.10 * relax + 0.25 * ext
+	out.Root = CFrame.new(0, -drop, 0.12 * relax - 0.40 * ext - 0.08 * drift) * out.Root
 	local toTorso = (out.Root.Rotation * out.Waist.Rotation):Inverse()
 	-- hand: from the guard to the hip (coil) to full reach straight ahead (thrust)
 	local coilDir = toTorso * Vector3.new(0.35, -0.75, 0.55)
@@ -880,7 +881,7 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	end
 	-- free arm swings back for balance on the thrust
 	out.LeftShoulder = CFrame.Angles(math.rad(-35) * ext, 0, math.rad(-20) * ext) * (base.LeftShoulder or CFrame.identity)
-	return out
+	return out, drop
 end
 
 -- Smooth changes of local velocity, independent of gait phase. Keep the lean
@@ -942,6 +943,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 			s.mocapLingerUntil = now + MOCAP_LINGER
 		end
 	end
+	local thrustDrop = 0
 	local previous = s.mocapPrevAction
 	s.mocapPrevAction = action
 
@@ -975,7 +977,8 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		local base = MocapPlayer.blend(action.thrustFrom.pose, stance, k * k * (3 - 2 * k))
 		-- no extra crossfade: the thrust already starts from the current pose
 		action.thrustFrom.localT = now - action.thrustFrom.clock
-		key, target, fade = action, thrustPose(state, base, elapsed, w, r, action.thrustFrom), 0.01
+		key, fade = action, 0.01
+		target, thrustDrop = thrustPose(state, base, elapsed, w, r, action.thrustFrom)
 	elseif action then
 		-- (NPC light counters keep counting up, so wrap them onto the table too)
 		local hit = MOCAP_COMBO_STRIKES[((action.combo or 1) - 1) % #MOCAP_COMBO_STRIKES + 1]
@@ -1102,7 +1105,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt, nil, key == "loco")
+		pose = FootLock.step(state.model, pose, dt, nil, key == "loco", thrustDrop)
 	else
 		FootLock.reset(state.model)
 	end
@@ -1324,7 +1327,7 @@ local function stepFists(state: State, dt: number, elapsed: number)
 		if punch and FIST_TIMING[punch] and elapsed <= action.windup + 0.5 * action.recovery then
 			free = if punch == "UnarmedCrossL" then FREE_LEFT else FREE_RIGHT
 		end
-		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free, false)
+		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free, false, 0)
 		for _, name in { "RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle", "Root" } do
 			if stepped[name] then
 				local jointPose = stepped[name]

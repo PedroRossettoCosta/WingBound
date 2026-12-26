@@ -233,7 +233,7 @@ local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame
 	out[side .. "Ankle"] = (llRot * leg.ankle0.Rotation):Inverse() * ft.Rotation * leg.ankle1.Rotation
 end
 
-function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?): Pose
+function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?, rootDrop: number?): Pose
 	local rig = getRig(model)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
@@ -373,6 +373,8 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		return target
 	end
 
+	-- The thrust already lowered Root. Restore only the ankle targets.
+	local footLift = sink + (rootDrop or 0)
 	local out = table.clone(pose)
 	for side, leg in rig.legs do
 		if free and free[side] then continue end
@@ -392,7 +394,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			local k = math.clamp(leg.stepT, 0, 1)
 			local e = k * k * (3 - 2 * k)
 			local p = flat(leg.stepFrom):Lerp(flat(leg.stepTo :: Vector3), e)
-			target = Vector3.new(p.X, f.ankle.Y + sink + (if walking then 0.28 else STEP_HEIGHT) * math.sin(math.pi * k), p.Z)
+			target = Vector3.new(p.X, f.ankle.Y + footLift + (if walking then 0.28 else STEP_HEIGHT) * math.sin(math.pi * k), p.Z)
 			footRot = (leg.stepFromRot or f.ft.Rotation):Lerp(f.ft.Rotation, e) -- the foot turns while in the air
 			if leg.stepT >= 1 then
 				leg.planted = leg.stepTo
@@ -401,7 +403,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			end
 		else
 			local p = leg.planted :: Vector3
-			target = Vector3.new(p.X, f.ankle.Y + sink, p.Z) -- stance height (the hips sank, the feet did not)
+			target = Vector3.new(p.X, f.ankle.Y + footLift, p.Z) -- stance height (the hips sank, the feet did not)
 		end
 		-- knee points between where the hips want it and where the planted foot points (no twisted legs)
 		local toes = flat(footRot.LookVector)
