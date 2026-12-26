@@ -28,6 +28,7 @@ local _feedback: TextLabel
 local _feedbackToken = 0
 local _escape: TextLabel
 local _inCombat: TextLabel
+local _pressured: TextLabel
 
 local function makeBar(parent: Instance, name: string, order: number)
 	local back = Instance.new("Frame")
@@ -101,6 +102,20 @@ local function buildGui()
 	_inCombat.Visible = false
 	_inCombat.Parent = gui
 
+	_pressured = Instance.new("TextLabel")
+	_pressured.Name = "Pressured"
+	_pressured.AnchorPoint = Vector2.new(0.5, 0)
+	_pressured.Position = UDim2.new(0.5, 0, 0, 94)
+	_pressured.Size = UDim2.fromOffset(340, 28)
+	_pressured.BackgroundTransparency = 1
+	_pressured.Font = Enum.Font.GothamBlack
+	_pressured.TextSize = 20
+	_pressured.TextColor3 = Color3.fromRGB(255, 150, 70)
+	_pressured.TextStrokeTransparency = 0.2
+	_pressured.Text = "PRESSURED — DASH TO ESCAPE"
+	_pressured.Visible = false
+	_pressured.Parent = gui
+
 	_escape = Instance.new("TextLabel")
 	_escape.Name = "Escape"
 	_escape.AnchorPoint = Vector2.new(0, 1)
@@ -169,8 +184,10 @@ local function update()
 	setFill("Stamina", stamina / maxStamina)
 	local serverNow = Workspace:GetServerTimeNow()
 	_inCombat.Visible = serverNow < ((character:GetAttribute("InCombatUntil") :: number?) or 0)
+	_pressured.Visible = character:GetAttribute("Pressured") == true
 	-- Escape (dash out of a combo) cooldown
 	local left = ((character:GetAttribute("EscapeReadyAt") :: number?) or 0) - Workspace:GetServerTimeNow()
+	_pressured.Text = if left > 0 then "PRESSURED" else "PRESSURED — DASH TO ESCAPE"
 	if left > 0 then
 		_escape.Text = string.format("Escape %ds", math.ceil(left))
 		_escape.TextColor3 = Color3.fromRGB(170, 170, 170)
