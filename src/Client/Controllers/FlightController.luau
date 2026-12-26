@@ -130,10 +130,12 @@ function Controller:Start()
 	local savedMax = player.CameraMaxZoomDistance
 	local hidden: {[GuiButton]: boolean} = {}
 	-- GetButton may wait indefinitely after a desktop-to-touch switch.
-	-- Keep one outstanding lookup per action across all refreshes and remounts.
-	local pending: {[string]: boolean} = {}
-	local function hideCombatButton(name: string)
+	-- Keep one outstanding lookup per action until a new button appears.
+	local pending: {[string]: number} = {}
+	local generation = 0
+	local function hideCombatButton(name: string, revision: number)
 		local ok, button = pcall(function() return CAS:GetButton("WB_"..name) end)
+		if pending[name] ~= revision then return end
 		pending[name] = nil
 		if not ok or not player:GetAttribute("Mounted") or not UIS.TouchEnabled then return end
 		if button and button:IsA("GuiButton") and button.Visible then
@@ -185,8 +187,8 @@ function Controller:Start()
 			if mounted then
 				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
 					if not pending[name] then
-						pending[name] = true
-						task.defer(hideCombatButton, name)
+						pending[name] = generation
+						task.defer(hideCombatButton, name, generation)
 					end
 				end
 			end
@@ -219,7 +221,11 @@ function Controller:Start()
 	watchCamera()
 	-- Jump or the combat buttons appeared late or were recreated.
 	player:WaitForChild("PlayerGui").DescendantAdded:Connect(function(child)
-		if child:IsA("GuiButton") then refreshSoon() end
+		if child:IsA("GuiButton") then
+			generation += 1
+			table.clear(pending)
+			refreshSoon()
+		end
 	end)
 	refresh()
 	local elapsed = 0
