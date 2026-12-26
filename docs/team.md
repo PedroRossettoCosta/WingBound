@@ -82,7 +82,7 @@ Before designing or building combat, movement, animation, UI, progression or gam
 - **Never-block rule:** an agent blocked >15 min logs the blocker + the most reversible default it chose in STATE.md, switches to its fallback task, keeps working.
 - **Decision defaults:** reversible choices are made and logged, not asked. Irreversible/player-facing/spending actions are parked in the morning report.
 - **Watchdog:** Producer checks every agent hourly; no output or same error 3x = restart that agent with fresh context from STATE.md and reassign its task. Jules/Astra overnight queue is the backstop workforce.
-- **Quota pacing:** heavy Opus work before midnight or saved for morning review; overnight volume runs on Astra/Neon/Jules. If a model hits its limit, its tasks reroute down the ladder (Opus -> Sonnet -> Astra -> Neon) and the reroute is logged.
+- **Quota pacing:** heavy Opus work before midnight or saved for morning review; overnight volume runs on Astra/Neon/Jules. Shortly before a model hits its limit, its agent commits, pushes and reports what is done and what is left. Its tasks are not given to other agents: they wait until the limit resets (Pedro, 2026-12-26).
 - **Safety rails stay on:** hooks block merge-to-main, publishing, DataStore schema and monetisation changes all night. Work lands in branches/worktrees.
 - **Morning report** (one message, decision-shaped): what got built, what got decided without Pedro (with defaults chosen), blockers parked, at most ~7 one-line questions.
 
