@@ -7,7 +7,9 @@ local UIS = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigDragon"))
 local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
+local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 local player = Players.LocalPlayer
+local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", Down = "Arrow", Fire = "Fire"}
 local Controller = {}
 
 local function flame(origin: Vector3, aim: Vector3)
@@ -60,8 +62,7 @@ function Controller:Start()
 		button.Size = UDim2.fromOffset(104, 55)
 		button.AnchorPoint = Vector2.new(1, 0.5)
 		button.Position = UDim2.new(1, -14, 0.58, (index-2.5)*58)
-		button.BackgroundColor3 = Color3.fromRGB(25,25,30)
-		button.BackgroundTransparency = 0.25
+		UISkin.plate(button, 2)
 		button.TextStrokeTransparency = 0.5
 		button.TextColor3 = Color3.fromRGB(255,228,164)
 		button.TextSize = 15
@@ -109,6 +110,13 @@ function Controller:Start()
 		button.AnchorPoint = Vector2.zero
 		button.Size = UDim2.fromOffset(size,size)
 		button.Position = UDim2.new(1,-x,1,-y)
+		local stroke = button:FindFirstChildOfClass("UIStroke")
+		if stroke then stroke.Enabled = false end
+		local art = UISkin.round(button, ICONS[action], -2)
+		art.Rotation = if action == "Down" then 180 else 0
+		button.TextYAlignment = Enum.TextYAlignment.Bottom
+		button.TextSize = 12
+		button.TextStrokeTransparency = 0
 	end
 	local overlay = Instance.new("Frame",buttons.Fire)
 	overlay.AnchorPoint = Vector2.new(0,1)
@@ -187,9 +195,18 @@ function Controller:Start()
 			overlay.Size = UDim2.fromScale(1, math.min(1,left/C.BreathCooldown))
 			buttons.Fire.Text = tostring(math.ceil(left))
 			buttons.Fire.TextSize = 24
+			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
+			if art then
+				-- round touch button: dim the flame instead of the square shade
+				overlay.BackgroundTransparency = 1
+				art.ImageTransparency = 0.65
+				buttons.Fire.TextYAlignment = Enum.TextYAlignment.Center
+			end
 		elseif overlay.Visible then
 			overlay.Visible = false
 			buttons.Fire.TextSize = 15
+			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
+			if art then art.ImageTransparency = 0 end
 			scale.Scale = 1.15
 			game:GetService("TweenService"):Create(scale,TweenInfo.new(0.15),{Scale=1}):Play()
 			refresh()

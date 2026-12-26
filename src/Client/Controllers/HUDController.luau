@@ -9,6 +9,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
+local UISkin = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("UISkin"))
 
 local touch = game:GetService("UserInputService").TouchEnabled
 local BAR_WIDTH = if touch then 180 else 300
@@ -18,7 +19,6 @@ local COLORS = {
 	Posture = Color3.fromRGB(240, 190, 50),
 	PostureBroken = Color3.fromRGB(255, 110, 30),
 	Stamina = Color3.fromRGB(70, 200, 110),
-	Back = Color3.fromRGB(25, 25, 30),
 }
 
 local HUDController = {}
@@ -36,8 +36,7 @@ local function makeBar(parent: Instance, name: string, order: number)
 	back.Name = name
 	back.LayoutOrder = order
 	back.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
-	back.BackgroundColor3 = COLORS.Back
-	back.BackgroundTransparency = 0.25
+	UISkin.plate(back, 2)
 	back.BorderSizePixel = 0
 	back.Parent = parent
 	Instance.new("UICorner").Parent = back
@@ -49,6 +48,7 @@ local function makeBar(parent: Instance, name: string, order: number)
 	fill.BorderSizePixel = 0
 	fill.Parent = back
 	Instance.new("UICorner").Parent = fill
+	UISkin.shine(fill)
 
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1

@@ -26,7 +26,7 @@ Pedro's rule: agents near their limit report, and their tasks wait for the reset
 - Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
 
 ## Blockers parked
-- ForgeGUI: added to Codex (signed in) and Antigravity. Antigravity still needs Pedro to run the command with the key. Terminals see it after a restart. Generating costs ForgeGUI credits, so agents don't use it until Pedro says so.
+- ForgeGUI: Pedro has the Creator plan (150k credits a month) and set a limit of 35k a week. About 25.2k used on 2026-12-26 (12 button/panel images, roughly 1.7k each, and 1 dragon picture, roughly 5k). Only the Producer generates. The price of a 3D model is not shown anywhere, so none was made.
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
 - Saving (DataStore) not started: needs Pedro.
 - Sounds need Pedro to listen, then upload them to Roblox.

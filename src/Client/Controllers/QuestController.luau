@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local C = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigQuest"))
+local UISkin = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("UISkin"))
 local BOND_HOLD_SECONDS = C.BondSeconds
 local QuestController = {}
 local _player = Players.LocalPlayer
@@ -23,8 +24,6 @@ local _bondStartedAt = 0
 local _bondInputObject: InputObject? = nil
 
 local COLORS = {
-	Panel = Color3.fromRGB(25, 25, 30),
-	PanelEdge = Color3.fromRGB(101, 130, 151),
 	Text = Color3.fromRGB(240, 245, 248),
 	Muted = Color3.fromRGB(166, 181, 194),
 	Accent = Color3.fromRGB(98, 205, 189),
@@ -36,14 +35,6 @@ local function addCorner(instance: GuiObject, radius: number)
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(0, radius)
 	corner.Parent = instance
-end
-
-local function addStroke(instance: GuiObject, color: Color3, transparency: number)
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = color
-	stroke.Transparency = transparency
-	stroke.Thickness = 1
-	stroke.Parent = instance
 end
 
 local function makeLabel(parent: Instance, name: string, text: string, position: UDim2, size: UDim2, textSize: number): TextLabel
@@ -88,12 +79,10 @@ local function makePanel(parent: Instance, name: string, position: UDim2, size: 
 	panel.Name = name
 	panel.Position = position
 	panel.Size = size
-	panel.BackgroundColor3 = COLORS.Panel
-	panel.BackgroundTransparency = 0.25
 	panel.BorderSizePixel = 0
 	panel.Parent = parent
 	addCorner(panel, 8)
-	addStroke(panel, COLORS.PanelEdge, 0.35)
+	UISkin.plate(panel, 2)
 	return panel
 end
 

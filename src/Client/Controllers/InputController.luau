@@ -17,6 +17,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
+local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 
 local MOVE = Config.Movement
 local STAMINA = Config.Stamina
@@ -172,13 +173,16 @@ local function applyTouchLayout(lift: number)
 		local name = spec.name
 		local position = UDim2.new(1, -spec.right, 1, -spec.bottom - lift)
 		local size = spec.size
-		ContextActionService:SetTitle(name, spec.title)
+		ContextActionService:SetTitle(name, "") -- the skin draws the name under the icon
 		ContextActionService:SetPosition(name, position)
 		local button = ContextActionService:GetButton(name)
 		if button then
 			-- CAS can retain the requested position while replacing the actual button.
 			button.Position = position
 			button.Size = UDim2.fromOffset(size, size)
+			button.ImageTransparency = 1
+			UISkin.round(button, spec.title, button.ZIndex + 1)
+			UISkin.caption(button, spec.title, button.ZIndex + 3)
 		end
 	end
 end
