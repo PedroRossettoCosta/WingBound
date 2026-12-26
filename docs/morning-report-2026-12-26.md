@@ -1,0 +1,33 @@
+# Morning report: 2026-12-26
+
+Draft, kept current during the night. Everything is on branch `night/2026-12-26`. Nothing was merged to `main`.
+
+## Built
+- **Combat fixes (T-003)**, Developer: missed swings, letting go of block and the Captain's sweep no longer hold the lock. Reviewed, tested by the Developer in the dev place, QA retest open.
+- **World (T-011)**, 3D Artist: bridge with 3 checkpoints, woods, cliff-top outpost. Reviewed. Rough shapes, not final art.
+- **Dragon flight (T-010)**, Animator: 6 variants, up and down buttons, automatic climb, fire breath mounted and on foot. Reviewed. Animator's test: yard to outpost in 33 s holding forward.
+- **Quests, bonding trial, raiders, Captain, replay (T-013)**, Developer: reviewed, tested offline only. The last trial timing change was read by the Producer, not by the Engineer.
+- **Sync tool (T-009)**: loads a branch into `WingBound_dev.rbxl`.
+- **Drafts to judge:** `art/audio` (10 sounds, nobody has listened to them), `art/concepts` (9 images), `docs/style-guide.md`, `docs/ui/slice-hud.md`.
+- **Full playthrough (T-020)**, QA: in progress.
+
+## Decided without Pedro
+- Captain keeps his lost health when you die. To undo: reset his health in QuestService.
+- Players cannot hit each other. To undo: the player check in CombatService `findTargets`.
+- One defense against the sparring partner finishes the yard, bonding is a 2 s hold, two waves of 2 raiders. To undo: `ConfigQuest`.
+- The outpost stays on a high cliff and dragons climb by themselves. To undo: `ConfigWorld`, `ConfigDragon`.
+- The woods stay open outside the trial (the MVP doc says only during it).
+- Working dragon names and color to size pairing come from the concepts.
+
+## Agent limits
+Pedro's rule: agents near their limit report, and their tasks wait for the reset.
+- Developer, Animator and QA share the ChatGPT limit: 22% of the 5 h window left at about 03:50.
+
+## Blockers parked
+- Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
+- Saving (DataStore) not started: needs Pedro.
+- Sounds need Pedro to listen, then upload them to Roblox.
+
+## Questions (max 7, one line each)
+1. Should the Captain heal when you die? Default if no answer: no.
+2. Is the style guide right for you? Default if no answer: the 3D Artist keeps following the draft.
