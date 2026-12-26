@@ -24,7 +24,8 @@ Status: `ready` -> `doing` -> `review` -> `done`, or `parked` (needs Pedro).
 
 ## Queue
 
-No other game work until Pedro says go. T-001 and T-002 check work that already exists (Pedro asked for this on 2026-12-26).
+Pedro said go on 2026-12-26: work overnight, autonomously, so there is a lot to test in the morning. Read `docs/slice-contract.md` first.
+Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T-013), QA (T-020). Without the turn, write code and check it offline.
 
 ### T-001: Playtest the 2026-12-03 combat tuning  [M2]
 - Status: ready (waiting for Pedro to open WingBound_dev.rbxl)
@@ -74,3 +75,87 @@ No other game work until Pedro says go. T-001 and T-002 check work that already 
 - Needs Studio: yes
 - Fallback task: none
 - Log:
+
+### T-009: Load code from disk into the dev place  [M1]
+- Status: ready
+- Owner: Developer
+- Owned directory: `tools/dev_sync/`
+- Spec: a small tool that puts every script of a chosen checkout's `src/` into the open `WingBound_dev.rbxl` through the Studio MCP, creating missing ModuleScripts. Suggested: a local server on 127.0.0.1 only, read by `execute_luau` with HttpService. It must refuse to run if the open place is not `WingBound_dev.rbxl`. Follow the file-name rules in CLAUDE.md.
+- Acceptance criteria:
+  - [ ] After a run, a checksum of every script matches disk
+- Needs Studio: yes, briefly
+- Fallback task: T-013 code
+
+### T-010: Dragon mount and flight  [M3]
+- Status: ready
+- Owner: Animator
+- Owned directory: DragonService, FlightController, `src/Shared/ConfigDragon.luau`, `src/Shared/Modules/DragonRig.luau`
+- Spec: see the contract. A dragon built from parts with flapping wings, neck and tail motion, in 6 color and size variants. Mount, take off, fly, land, dismount on PC, gamepad and touch. Fire breath with about a 20 s cooldown, damage decided by the server. Flight must feel good on a phone: few buttons, forgiving landing, camera pulled back.
+- Acceptance criteria:
+  - [ ] Yard to outpost takes 25 to 45 s, no console errors
+  - [ ] Falling off, dying or leaving while mounted cleans everything up
+  - [ ] The server rejects impossible speeds and positions
+- Needs Studio: yes, after T-003
+- Fallback task: wing, tail and landing animation polish
+
+### T-011: Slice world greybox, built by code  [M4]
+- Status: ready
+- Owner: 3D Artist
+- Owned directory: WorldService, `src/Server/World/`, `src/Shared/ConfigWorld.luau`
+- Spec: see the contract. Readable shapes and lighting, not flat grey boxes. Bridge obby for beginners: 60 to 90 s, 3 checkpoints, respawn on fall. Keep it under about 3000 parts, all anchored, for phones.
+- Acceptance criteria:
+  - [ ] Every marker exists and stands on solid ground
+  - [ ] The bridge can be finished with normal jumps (jump height 7.2, walk speed 16)
+- Needs Studio: no (QA checks it)
+- Fallback task: T-012
+
+### T-012: Dragon models in Blender  [M3]
+- Status: ready, after T-011
+- Owner: 3D Artist, variants by 3D Intern
+- Owned directory: `art/models/dragons/`
+- Spec: original designs, 3 body types (small and quick, medium, large). Blender can run headless: `"C:/Program Files/Blender Foundation/Blender 5.3/blender.exe" --background --python <script>`. Under 10k triangles each. Save the .blend, a .glb and rendered PNGs so Pedro can judge them. Do not import into Roblox.
+- Acceptance criteria:
+  - [ ] 3 models with front, side and flying renders
+- Needs Studio: no
+- Fallback task: outpost props
+
+### T-013: Quest flow, bonding trial, raider and captain encounter  [M4]
+- Status: ready, after T-003
+- Owner: Developer
+- Owned directory: QuestService, TrialService, QuestController, `src/Shared/ConfigQuest.luau`, and the combat files
+- Spec: see the contract. Raiders and the Captain spawn at the outpost markers with the `CombatNPC` tag. The captain fight ends with a done screen and a replay button.
+- Acceptance criteria:
+  - [ ] One player can go from `Bridge` to `Done` in 15 to 20 minutes with no console errors
+  - [ ] Dying, leaving or resetting at any step does not break the flow
+- Needs Studio: yes
+- Fallback task: unit tests for QuestService
+
+### T-014: Sound effect drafts  [M4]
+- Status: ready
+- Owner: Sound
+- Owned directory: `art/audio/`
+- Spec: original short drafts made by script (synthesis, no samples, no downloads): parry, block, hit, heavy hit, dash, posture break, wing flap, fire breath, bond success, quest step. WAV, plus a list with where each one plays.
+- Acceptance criteria:
+  - [ ] 10 files, no clipping, each under 3 s
+- Needs Studio: no
+- Fallback task: 2 variants of the parry sound
+
+### T-015: Dragon and place concepts  [M3]
+- Status: ready
+- Owner: Concept Artist
+- Owned directory: `art/concepts/`
+- Spec: original concept images for the 6 dragon variants and the outpost, kid friendly, readable shapes. Only image generation included in Pedro's plan. If none is available in the CLI, write the prompts and shape notes instead.
+- Acceptance criteria:
+  - [ ] An index file with each image or prompt and what it is for
+- Needs Studio: no
+- Fallback task: color palettes per dragon
+
+### T-020: Full playtest of the slice  [M5]
+- Status: ready, after T-013
+- Owner: QA
+- Owned directory: `docs/qa/`
+- Spec: play the whole loop on the night branch in the dev place, also with phone sizes in the Device Simulator. Log bugs with steps, screenshot and suspected file. The Producer sends them to the owner, then QA retests.
+- Acceptance criteria:
+  - [ ] Report in `docs/qa/2026-12-26.md` with pass or fail per step
+- Needs Studio: yes
+- Fallback task: check the other branches offline
