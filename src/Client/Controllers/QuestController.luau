@@ -232,7 +232,7 @@ local function navigation(gui: ScreenGui)
 	local pin = dot(compass,8,gold)
 	pin:ClearAllChildren()
 	pin.Rotation = 45
-	local distance = makeLabel(compass,"Distance","",UDim2.new(1,6,.5,0),UDim2.fromOffset(48,14),textSize)
+	local distance = makeLabel(compass,"Distance","",UDim2.new(1,6,.5,0),UDim2.fromOffset(60,14),textSize)
 	distance.AnchorPoint = Vector2.new(0,.5)
 	distance.TextXAlignment = Enum.TextXAlignment.Left
 	local map = makePanel(gui,"Map",UDim2.new(1,-size.MapMargin,0,size.MapMargin),UDim2.fromOffset(size.MapSize,size.MapSize))

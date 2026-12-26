@@ -184,6 +184,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Acceptance criteria:
   - [ ] Results added to `docs/qa/2026-12-26.md`
 - Needs Studio: yes
+- HUD checks (T-031): distance text at the start of the flight, the quest panel while the swipe countdown runs, one real fight, and one tablet (small bars there are known).
 - Fallback task: none
 
 ### T-022: Dragons v2, realistic and epic  [M3]
@@ -267,7 +268,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-031: Smaller, clearer HUD  [M5]
-- Status: in progress
+- Status: merged, Engineer PASS, waiting for QA (checks added to T-021)
 - Owner: UI Designer
 - Owned directory: `src/Client/Controllers/HUDController.luau`, `src/Client/Controllers/QuestController.luau`, `src/Shared/ConfigUI.luau`
 - Spec: Pedro on the buttons: "covering too much of the screen, compact them more". Do the same for the rest: quest panel (says "Cross the bridge" twice), compass, minimap, health bars. See `docs/qa/world-look/after_*.jpg`. Measure the share of a 667x375 screen covered now and after; aim for half. Readable for kids: text at least 12 px on a phone, bars still clear in a fight. Do not touch the touch buttons or any quest logic. Code on your branch, no Studio: the Producer tests it.
