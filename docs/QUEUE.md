@@ -275,7 +275,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-032: Slice pacing check  [M5]
-- Status: report done and re-run by the Producer (full run takes 3 minutes); Director is deciding
+- Status: done; decisions in `docs/T-032-decisions.md`, built in T-034
 - Owner: Balance
 - Owned directory: `docs/balance/`
 - Spec: read only for code. With the numbers in `src/Shared/Config*.luau`, calculate for a new kid and for a good player: minutes per step from bridge to Captain, hits to die and to win in every fight, flight time, trial fail chance. Flag anything outside a 15 to 25 minute first run, too hard for a kid, or boring. At most 6 changes with exact values.
@@ -286,4 +286,11 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owner: Sound
 - Owned directory: `audio/`
 - Spec: same local method as T-014, no downloads, no paid tools. Two more parry variants, plus loopable quiet ambience: canyon wind (bridge), birds and leaves (woods), low wind and distant fire (outpost). Each loop 20 to 30 s, no audible seam, under 1 MB. Drafts only, no uploads.
+- Fallback task: none
+
+### T-034: Kinder fights, sword kept, clearer yard  [M5]
+- Status: ready, after T-028 (needs its finding 5)
+- Owner: Developer
+- Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
+- Spec: `docs/T-032-decisions.md`, in its order: numbers (a), sword back after a death (b), take the sword first (c), three fresh presses in the yard (d). Not (e): Pedro decides. All switches and numbers in Config. No saving. Reviewed by the Engineer, then QA with the list under "Build and check".
 - Fallback task: none
