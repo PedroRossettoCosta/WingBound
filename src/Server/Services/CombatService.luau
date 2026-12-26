@@ -614,19 +614,26 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	task.delay(def.windup, function()
 		local valid = e.attackToken == token and isAlive(e)
 		local targets = if valid then findTargets(e, def) else {}
-		-- Unwind before applying contact in this same non-yielding callback.
-		-- A hit or block earns fresh pressure. Misses, dodges and cancellations do not.
+		-- Keep the source through resolution so a parry can release the earned lock.
+		-- Remove only the provisional time before applying fresh contact.
 		for other, earned in pending do
 			if other.pressuredBy == e and other.attackLockUntil == math.max(earned, bridgeEnd) then
-				other.pressuredBy = nil
 				other.attackLockUntil = earned
+			else
+				pending[other] = nil
 			end
 		end
-		if not valid then return end
-		fx(Net.FX.Swing, e.model, nil, attackName)
-		for _, target in targets do
-			applyHit(e, target, def, finisher)
+		if valid then
+			fx(Net.FX.Swing, e.model, nil, attackName)
+			for _, target in targets do
+				if now() >= target.iframesUntil then pending[target] = nil end
+				applyHit(e, target, def, finisher)
+			end
 		end
+		for other in pending do
+			if other.pressuredBy == e then other.pressuredBy = nil end
+		end
+		if not valid then return end
 		if e.attackToken ~= token then
 			return -- got parried during resolution
 		end
@@ -770,6 +777,10 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	local t = now()
+
+	if player:GetAttribute("Mounted") == true and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
+		return
+	end
 
 	if action == Net.Actions.ToggleSheath then
 		if not e.model:FindFirstChild("WB_Sword") then
