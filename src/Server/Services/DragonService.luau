@@ -12,13 +12,16 @@ local Service = {}
 -- Standalone yard bounds until the slice markers exist.
 local lower = Vector3.new(-C.FallbackRadius, -C.ZoneDepth, -C.FallbackRadius)
 local upper = Vector3.new(C.FallbackRadius, C.Ceiling, C.FallbackRadius)
+local landingPoint: Vector3? = nil
 local function loadZone()
 	local module = script.Parent:FindFirstChild("WorldService")
 	if not module or not module:IsA("ModuleScript") then return end
 	local world = require(module)
 	world.whenReady()
 	local yard = world.getMarker("YardCenter")
-	if not yard or not world.getMarker("OutpostLanding") then return end
+	local pad = world.getMarker("OutpostLanding")
+	if not yard or not pad then return end
+	landingPoint = pad.Position
 	local lo, hi = yard.Position, yard.Position
 	for _, name in {"BridgeStart", "BridgeCheckpoint1", "BridgeCheckpoint2", "BridgeCheckpoint3",
 		"BridgeEnd", "WoodsEntrance", "DragonSpot1", "DragonSpot2", "DragonSpot3", "DragonSpot4",
@@ -31,7 +34,7 @@ local function loadZone()
 		end
 	end
 	lower = lo - Vector3.new(C.ZoneMargin, C.ZoneDepth, C.ZoneMargin)
-	upper = hi + Vector3.new(C.ZoneMargin, C.Ceiling, C.ZoneMargin)
+	upper = Vector3.new(hi.X + C.ZoneMargin, pad.Position.Y + C.Ceiling, hi.Z + C.ZoneMargin)
 end
 
 local function constrain(pos: Vector3): Vector3
@@ -219,9 +222,9 @@ local function input(player: Player, action: any, direction: any)
 	local r = rides[player]
 	if action == "Steer" then
 		if not r or now - r.last < C.SteerInterval / 2 or typeof(direction) ~= "Vector3"
-			or direction.Y ~= 0 or not (direction.Magnitude <= 1.001) then return end
+			or not (math.abs(direction.Y) <= 1) or not (Vector3.new(direction.X,0,direction.Z).Magnitude <= 1.001) then return end
 		r.last = now
-		r.input = direction / math.max(1, direction.Magnitude)
+		r.input = direction
 		return
 	end
 	if typeof(action) ~= "string" or direction ~= nil or now < (actions[player] or 0) then return end
@@ -233,14 +236,16 @@ local function input(player: Player, action: any, direction: any)
 	elseif r.hum.Health > 0 and r.root.Parent == player.Character then
 		if action == "Mount" and r.mode == "Ground" then
 			Service.dismount(player)
-		elseif action == "Up" then
-			local rise = if r.mode == "Ground" then C.Clearance else C.AltitudeStep
-			local base = if r.mode == "Fly" then r.altitude else r.pos.Y
-			r.altitude = math.min(upper.Y, base + rise)
-			mode(player, r, "Fly")
-		elseif action == "Down" and r.mode ~= "Ground" then
-			r.altitude = math.max(lower.Y, math.min(r.pos.Y, r.altitude) - C.AltitudeStep)
-			mode(player, r, "Land")
+		elseif action == "Fly" then
+			if r.mode == "Ground" then
+				r.altitude = math.min(upper.Y, r.pos.Y + C.Clearance)
+				mode(player, r, "Fly")
+			elseif r.mode == "Fly" then
+				mode(player, r, "Land")
+			else
+				r.altitude = r.pos.Y
+				mode(player, r, "Fly")
+			end
 		end
 	end
 end
@@ -259,11 +264,27 @@ local function step(player: Player, r: Ride, dt: number)
 		return
 	end
 	local steer = if os.clock() - r.last <= C.InputTimeout then r.input else Vector3.zero
-	r.velocity = r.velocity:Lerp(steer * C.Speed, 1 - math.exp(-7 * dt))
+	if steer.Y ~= 0 then
+		if r.mode == "Land" then mode(player, r, "Fly") end
+		r.altitude = math.clamp(r.pos.Y + steer.Y * C.Climb * dt, lower.Y, upper.Y)
+	end
+	local horizontal = Vector3.new(steer.X, 0, steer.Z)
+	r.velocity = r.velocity:Lerp(horizontal * C.Speed, 1 - math.exp(-7 * dt))
 	local travel = r.velocity * dt
+	local assist = r.mode == "Fly" and steer.Y == 0 and horizontal.Magnitude > 0.1
+	local pad = landingPoint
+	if assist and pad then
+		local toPad = (pad - r.pos) * Vector3.new(1,0,1)
+		if toPad.Magnitude < C.ApproachDistance and toPad:Dot(horizontal) > 0 then
+			r.altitude = math.max(r.altitude, pad.Y + C.Clearance)
+		end
+	end
 	if travel.Magnitude > 0.001 then
 		local wall = workspace:Raycast(r.pos + Vector3.yAxis * 2, travel + travel.Unit * 2, r.params)
 		local highWall = workspace:Raycast(r.root.Position, travel + travel.Unit * 2, r.params)
+		if assist and (wall or highWall or workspace:Raycast(r.root.Position, travel.Unit * C.LookAhead, r.params)) then
+			r.altitude = math.min(upper.Y, math.max(r.altitude, r.pos.Y + C.Clearance))
+		end
 		if wall or highWall then travel = Vector3.zero end
 		local yaw = math.atan2(-r.facing.X, -r.facing.Z)
 		local target = math.atan2(-r.velocity.X, -r.velocity.Z)
@@ -273,11 +294,12 @@ local function step(player: Player, r: Ride, dt: number)
 	local pos = constrain(r.pos + travel)
 	local floor = ground(pos + Vector3.yAxis, C.ProbeDepth, r.params)
 	local landing = r.mode == "Land" and floor and floor.Normal.Y >= 0.65
-		and floor.Position.Y >= lower.Y and r.altitude <= floor.Position.Y + C.AltitudeStep
-	local goal = r.altitude
+		and floor.Position.Y >= lower.Y
+	local goal = if r.mode == "Land" then lower.Y else r.altitude
 	if floor then
-		goal = if landing then floor.Position.Y else math.max(goal, floor.Position.Y + C.AltitudeStep)
+		goal = if landing then floor.Position.Y else math.max(goal, floor.Position.Y + C.MinClearance)
 	end
+	if not floor and r.mode == "Land" then goal = r.pos.Y end
 	local dy = math.clamp(goal - pos.Y, -C.Climb*dt, C.Climb*dt)
 	if dy > 0 and workspace:Raycast(pos, Vector3.yAxis * (r.offset + 3 + dy), r.params) then dy = 0 end
 	local displacement = pos + Vector3.yAxis * dy - r.pos
@@ -288,6 +310,7 @@ local function step(player: Player, r: Ride, dt: number)
 	if landing and math.abs(goal - r.pos.Y) < 0.01 then
 		mode(player, r, "Ground")
 		r.velocity = Vector3.zero
+		r.input = Vector3.zero
 		r.altitude = goal + C.Clearance
 	end
 	place(r)

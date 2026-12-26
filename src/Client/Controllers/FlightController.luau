@@ -45,43 +45,73 @@ function Controller:Start()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Flight"
 	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 2
+	local held: {[string]: boolean} = {}
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local buttons: {[string]: TextButton} = {}
 	local function bind(action: string, index: number, key: Enum.KeyCode, pad: Enum.KeyCode)
 		local button = Instance.new("TextButton")
-		button.Size = UDim2.fromOffset(88, 46)
+		button.Name = action
+		button.Size = UDim2.fromOffset(104, 55)
 		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -14, 0.42, (index-2)*52)
-		button.BackgroundColor3 = Color3.fromRGB(22,38,55)
+		button.Position = UDim2.new(1, -14, 0.58, (index-2.5)*58)
+		button.BackgroundColor3 = Color3.fromRGB(25,25,30)
+		button.BackgroundTransparency = 0.25
+		button.TextStrokeTransparency = 0.5
 		button.TextColor3 = Color3.fromRGB(255,228,164)
 		button.TextSize = 15
-		button.TextScaled = true
+		button.TextScaled = false
 		button.Font = Enum.Font.GothamBold
 		button.Visible = false
 		button.Selectable = false
 		button.Parent = gui
 		Instance.new("UICorner", button)
 		buttons[action] = button
-		button.Activated:Connect(function() remote:FireServer(action) end)
-		CAS:BindAction("Dragon"..action, function(_, state)
+		local vertical = action == "Up" or action == "Down"
+		if vertical then
+			button.InputBegan:Connect(function(input)
+				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+				held[action] = true
+				input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+						held[action] = false
+					end
+				end)
+			end)
+		else
+			button.Activated:Connect(function() remote:FireServer(action) end)
+		end
+		CAS:BindActionAtPriority("Dragon"..action, function(_, state)
 			if not button.Visible then return Enum.ContextActionResult.Pass end
-			if state == Enum.UserInputState.Begin then remote:FireServer(action) end
+			if vertical then
+				held[action] = state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change
+			elseif state == Enum.UserInputState.Begin then
+				remote:FireServer(action)
+			end
 			return Enum.ContextActionResult.Sink
-		end, false, key, pad)
+		end, false, 3001, key, pad)
 	end
 	bind("Mount", 1, Enum.KeyCode.M, Enum.KeyCode.DPadUp)
-	bind("Up", 2, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
-	bind("Down", 2, Enum.KeyCode.C, Enum.KeyCode.DPadDown)
+	bind("Up", 1, Enum.KeyCode.Space, Enum.KeyCode.ButtonR2)
+	bind("Fly", 2, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
 	bind("Fire", 3, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
-
-	-- Keep both altitude controls beside the left stick and clear of combat actions.
-	buttons.Up.AnchorPoint = Vector2.new(0, 1)
-	buttons.Down.AnchorPoint = Vector2.new(0, 1)
-	buttons.Up.Position = UDim2.new(0, 154, 1, -84)
-	buttons.Down.Position = UDim2.new(0, 154, 1, -30)
-	buttons.Fire.Position = UDim2.new(1, -14, 0, 70)
-	buttons.Mount.Position = UDim2.new(1, -14, 0, 18)
-
+	bind("Down", 4, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL2)
+	local function touch(action: string, x: number, y: number, size: number)
+		local button = buttons[action]
+		button.AnchorPoint = Vector2.zero
+		button.Size = UDim2.fromOffset(size,size)
+		button.Position = UDim2.new(1,-x,1,-y)
+	end
+	local overlay = Instance.new("Frame",buttons.Fire)
+	overlay.AnchorPoint = Vector2.new(0,1)
+	overlay.Position = UDim2.fromScale(0,1)
+	overlay.BackgroundColor3 = Color3.new()
+	overlay.BackgroundTransparency = 0.35
+	overlay.BorderSizePixel = 0
+	overlay.Visible = false
+	local scale = Instance.new("UIScale",buttons.Fire)
 	local savedMin: number? = nil
 	local savedMax = player.CameraMaxZoomDistance
 	local hidden: {[GuiButton]: boolean} = {}
@@ -116,14 +146,24 @@ function Controller:Start()
 		end
 		buttons.Mount.Visible = player:GetAttribute("DragonId") ~= nil and (not mounted or mode == "Ground")
 		buttons.Mount.Text = label(if mounted then "Off" else "Mount", "M", "D-Up")
-		buttons.Up.Visible = mounted
-		buttons.Down.Visible = mounted and mode ~= "Ground"
-		buttons.Up.Text = label("Up", "E", "X")
-		buttons.Down.Text = label("Down", "C", "D-Down")
+		buttons.Fly.Visible = mounted
+		buttons.Fly.Text = label(if mode == "Fly" then "Land" else "Fly","E","X")
+		buttons.Up.Visible = mounted and mode ~= "Ground"
+		buttons.Down.Visible = buttons.Up.Visible
+		if not buttons.Up.Visible then table.clear(held) end
+		buttons.Up.Text = label("Up", "Space", "R2")
+		buttons.Down.Text = label("Down", "Ctrl", "L2")
 		buttons.Fire.Visible = player:GetAttribute("DragonId") ~= nil
-		local left = math.ceil((player:GetAttribute("BreathReadyAt") or 0) - workspace:GetServerTimeNow())
-		buttons.Fire.Text = if left > 0 then "Fire "..left.."s" else label("Fire", "G", "D-Right")
+		buttons.Fire.Text = label("Fire", "G", "D-Right")
+		if UIS.TouchEnabled then
+			touch("Mount", if mounted then 276 else 380, if mounted then 250 else 235, if mounted then 60 else 55)
+			touch("Fire", if mounted then 190 else 380, if mounted then 220 else 150, if mounted then 76 else 60)
+			touch("Up",100,200,76)
+			touch("Down",190,130,76)
+			touch("Fly",276,175,64)
+		end
 	end
+	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
 	for _, attr in {"Mounted","FlightMode","DragonId","BreathReadyAt"} do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
@@ -132,15 +172,27 @@ function Controller:Start()
 	local elapsed = 0
 	Run.Heartbeat:Connect(function(dt)
 		if not player:GetAttribute("DragonId") then return end
+		local left = (player:GetAttribute("BreathReadyAt") or 0) - workspace:GetServerTimeNow()
+		if left > 0 then
+			overlay.Visible = true
+			overlay.Size = UDim2.fromScale(1, math.min(1,left/C.BreathCooldown))
+			buttons.Fire.Text = tostring(math.ceil(left))
+			buttons.Fire.TextSize = 24
+		elseif overlay.Visible then
+			overlay.Visible = false
+			buttons.Fire.TextSize = 15
+			scale.Scale = 1.15
+			game:GetService("TweenService"):Create(scale,TweenInfo.new(0.15),{Scale=1}):Play()
+			refresh()
+		end
 		elapsed += dt
 		if elapsed < C.SteerInterval then return end
 		elapsed = 0
-		refresh()
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if savedMin and hum and player:GetAttribute("FlightMode") ~= "Ground" then
 			local move = hum.MoveDirection
-			remote:FireServer("Steer", Vector3.new(move.X, 0, move.Z))
+			remote:FireServer("Steer", Vector3.new(move.X, (if held.Up then 1 else 0) - (if held.Down then 1 else 0), move.Z))
 		end
 	end)
 	Run.PreSimulation:Connect(function()
