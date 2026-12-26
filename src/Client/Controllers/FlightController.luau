@@ -5,8 +5,8 @@ local Tags = game:GetService("CollectionService")
 local CAS = game:GetService("ContextActionService")
 local UIS = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local C = require(Shared.ConfigDragon)
-local Rig = require(Shared.Modules.DragonRig)
+local C = require(Shared:WaitForChild("ConfigDragon"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local player = Players.LocalPlayer
 local Controller = {}
 
@@ -38,6 +38,10 @@ end
 function Controller:Start()
 	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
 	remote.OnClientEvent:Connect(flame)
+	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
+	powerRemote.OnClientEvent:Connect(function(power: string)
+		Controller.Power = power
+	end)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "Flight"
 	gui.ResetOnSpawn = false

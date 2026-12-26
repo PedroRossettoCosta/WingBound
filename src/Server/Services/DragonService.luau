@@ -2,8 +2,8 @@
 local Players = game:GetService("Players")
 local Tags = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local C = require(Shared.ConfigDragon)
-local Rig = require(Shared.Modules.DragonRig)
+local C = require(Shared:WaitForChild("ConfigDragon"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local Combat = require(script.Parent.CombatService)
 local Net = require(Shared.Modules.Net)
 local staggerDuration = require(Shared.Config).Combat.WINDUP_STAGGER
@@ -51,6 +51,14 @@ type Ride = {
 	death: RBXScriptConnection?, rotate: boolean,
 }
 local rides: {[Player]: Ride} = {}
+local powerRemote = Instance.new("RemoteEvent")
+powerRemote.Name = "DragonPower"
+local bondedPowers: {[Player]: string} = {}
+
+function Service.getPower(player: Player): string?
+	return bondedPowers[player]
+end
+
 local actions: {[Player]: number} = {}
 
 local function variant(id: string)
@@ -93,7 +101,8 @@ function Service.giveDragon(player: Player, id: string)
 	assert(powers[id], "Unknown dragon")
 	Service.dismount(player)
 	player:SetAttribute("DragonId", id)
-	player:SetAttribute("DragonPower", powers[id])
+	bondedPowers[player] = powers[id]
+	powerRemote:FireClient(player, powers[id])
 end
 
 local function mode(player: Player, r: Ride, value: string)
@@ -108,6 +117,17 @@ local function place(r: Ride)
 	r.root.CFrame = cf + Vector3.yAxis * r.offset
 end
 
+local function ground(origin: Vector3, depth: number, params: RaycastParams): RaycastResult?
+	local hit = workspace:Raycast(origin, -Vector3.yAxis * depth, params)
+	while hit do
+		local model = hit.Instance:FindFirstAncestorOfClass("Model")
+		if not model or not model:FindFirstChildOfClass("Humanoid") then break end
+		params:AddToFilter(model)
+		hit = workspace:Raycast(origin, -Vector3.yAxis * depth, params)
+	end
+	return hit
+end
+
 function Service.mount(player: Player): boolean
 	local id = Service.getDragon(player)
 	local char = player.Character
@@ -115,11 +135,15 @@ function Service.mount(player: Player): boolean
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not id or rides[player] or not char or not root or not root:IsA("BasePart")
 		or root.Anchored or not hum or hum.Health <= 0 or hum.Sit then return false end
+	local entity = Combat.getEntity(char)
+	if not entity or Combat.isBusy(entity) or char:GetAttribute("Pressured") then return false end
 	local params = RaycastParams.new()
 	params.FilterDescendantsInstances = {char}
 	params.RespectCanCollide = true
-	local hit = workspace:Raycast(root.Position, -Vector3.yAxis * (hum.HipHeight + root.Size.Y + 2), params)
+	local hit = ground(root.Position, hum.HipHeight + root.Size.Y + 2, params)
 	if not hit or hit.Normal.Y < 0.65 or constrain(hit.Position) ~= hit.Position then return false end
+	local height = C.Saddle * variant(id).size
+	if workspace:Raycast(hit.Position + Vector3.yAxis, Vector3.yAxis * (height + 2), params) then return false end
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < 0.01 then return false end
 	local dragon = Service.spawnWild(id, CFrame.new(hit.Position))
@@ -127,7 +151,7 @@ function Service.mount(player: Player): boolean
 	local r: Ride = {
 		root = root, hum = hum, dragon = dragon, params = params,
 		pos = hit.Position, facing = facing.Unit, input = Vector3.zero, velocity = Vector3.zero,
-		last = -math.huge, mode = "Ground", offset = C.Saddle * variant(id).size,
+		last = -math.huge, mode = "Ground", offset = height,
 		altitude = hit.Position.Y + C.Clearance, rotate = hum.AutoRotate, death = nil,
 	}
 	rides[player] = r
@@ -176,6 +200,8 @@ local function breathe(player: Player, r: Ride?)
 	params.RespectCanCollide = true
 	for _, npc in enemies do
 		if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) or Players:GetPlayerFromCharacter(npc) then continue end
+		local owner = npc:GetAttribute("QuestOwner")
+		if owner ~= nil and owner ~= player.UserId then continue end
 		local target = npc:FindFirstChild("HumanoidRootPart")
 		local hum = npc:FindFirstChildOfClass("Humanoid")
 		if not hum or hum.Health <= 0 or not target or not target:IsA("BasePart") then continue end
@@ -227,7 +253,7 @@ local function step(player: Player, r: Ride, dt: number)
 		return
 	end
 	if r.mode == "Ground" then
-		if not workspace:Raycast(r.pos + Vector3.yAxis, -Vector3.yAxis * 2, r.params) then
+		if not ground(r.pos + Vector3.yAxis, 2, r.params) then
 			Service.dismount(player)
 		end
 		return
@@ -237,14 +263,15 @@ local function step(player: Player, r: Ride, dt: number)
 	local travel = r.velocity * dt
 	if travel.Magnitude > 0.001 then
 		local wall = workspace:Raycast(r.pos + Vector3.yAxis * 2, travel + travel.Unit * 2, r.params)
-		if wall then travel = Vector3.zero end
+		local highWall = workspace:Raycast(r.root.Position, travel + travel.Unit * 2, r.params)
+		if wall or highWall then travel = Vector3.zero end
 		local yaw = math.atan2(-r.facing.X, -r.facing.Z)
 		local target = math.atan2(-r.velocity.X, -r.velocity.Z)
 		local diff = math.atan2(math.sin(target-yaw), math.cos(target-yaw))
 		r.facing = CFrame.Angles(0, yaw + math.clamp(diff, -5*dt, 5*dt), 0).LookVector
 	end
 	local pos = constrain(r.pos + travel)
-	local floor = workspace:Raycast(pos + Vector3.yAxis, -Vector3.yAxis * C.ProbeDepth, r.params)
+	local floor = ground(pos + Vector3.yAxis, C.ProbeDepth, r.params)
 	local landing = r.mode == "Land" and floor and floor.Normal.Y >= 0.65
 		and floor.Position.Y >= lower.Y and r.altitude <= floor.Position.Y + C.AltitudeStep
 	local goal = r.altitude
@@ -278,8 +305,10 @@ function Service:Start()
 	Players.PlayerRemoving:Connect(function(player)
 		Service.dismount(player)
 		actions[player] = nil
+		bondedPowers[player] = nil
 	end)
 	remote.OnServerEvent:Connect(input)
+	powerRemote.Parent = Shared
 	remote.Parent = Shared
 	game:GetService("RunService").Heartbeat:Connect(function(dt)
 		for player, r in rides do step(player, r, math.min(dt, C.MaxStep)) end
