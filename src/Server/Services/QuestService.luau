@@ -199,7 +199,7 @@ local function update(p: Player, s: Session)
 	if step == "Bridge" then
 		local goal = marker(if cp < 3 then "BridgeCheckpoint" .. (cp + 1) else "BridgeEnd")
 		objective(p, "Cross the bridge  " .. cp .. "/3", goal.Position)
-		if cp == 3 and (pos - goal.Position).Magnitude <= C.BridgeRadius then Quest.advance(p, step) end
+		if cp == 3 and (pos - goal.Position).Magnitude <= C.BridgeRadius and World.canFinishBridge(p) then Quest.advance(p, step) end
 	elseif step == "Yard" then
 		objective(p, "Block or parry a sparring partner's attack", nearestSparring(pos))
 		if p:GetAttribute("YardTrained") then Quest.advance(p, step) end
@@ -209,7 +209,14 @@ local function update(p: Player, s: Session)
 		elseif result == "Bonded" then Quest.advance(p, step) end
 	elseif step == "Fly" then
 		local goal = marker("OutpostLanding")
-		if p:GetAttribute("Mounted") and p:GetAttribute("FlightMode") == "Fly" then s.flew = true end
+		local delta = pos - goal.Position
+		local nearby = Vector3.new(delta.X, 0, delta.Z).Magnitude <= C.FlightArrivalRadius
+		local mode = p:GetAttribute("FlightMode")
+		if not nearby then
+			s.flew = false
+		elseif p:GetAttribute("Mounted") and (mode == "Fly" or mode == "Land") then
+			s.flew = true
+		end
 		objective(p, "Fly to the outpost and dismount at the marker", goal.Position)
 		if s.flew and p:GetAttribute("DragonName") and not p:GetAttribute("Mounted") and (pos - goal.Position).Magnitude <= C.LandingRadius then
 			Quest.advance(p, step)

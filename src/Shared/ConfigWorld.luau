@@ -279,6 +279,7 @@ ConfigWorld.Bridge = table.freeze({
 	CORRIDOR_MIN_Z = 92,
 	CORRIDOR_MAX_Z = 990,
 	CHECKPOINT_RADIUS = 11.5,
+	CHECKPOINT_MAX_SPEED = 45, -- average studs/s, above sprint plus dashes
 	RESPAWN_HEIGHT_OFFSET = 3.5,
 	RESPAWN_DEBOUNCE = 0.5,
 	CHECK_INTERVAL = 0.15,

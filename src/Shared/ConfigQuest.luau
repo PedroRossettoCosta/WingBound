@@ -17,6 +17,7 @@ return table.freeze({
 	Swipes = {2, 3, 4},
 	BondSeconds = 2,
 	LandingRadius = 25,
+	FlightArrivalRadius = 60,
 	Waves = {{1, 3}, {2, 4}},
 	Names = {"Pip", "Juniper", "Storm", "Kite", "Vale", "Echo"},
 })
