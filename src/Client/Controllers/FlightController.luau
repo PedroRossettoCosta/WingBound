@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigDragon"))
 local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
+local TouchLayout = require(Shared:WaitForChild("Modules"):WaitForChild("TouchLayout"))
 local player = Players.LocalPlayer
 local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", Down = "Arrow", Fire = "Fire"}
 local Controller = {}
@@ -105,17 +106,16 @@ function Controller:Start()
 	bind("Fly", 2, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
 	bind("Fire", 3, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
 	bind("Down", 4, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL2)
-	local function touch(action: string, x: number, y: number, size: number)
+	local function touch(action: string, spot: string)
 		local button = buttons[action]
 		button.AnchorPoint = Vector2.zero
-		button.Size = UDim2.fromOffset(size,size)
-		button.Position = UDim2.new(1,-x,1,-y)
+		button.Position, button.Size = TouchLayout.get(button, spot)
 		local stroke = button:FindFirstChildOfClass("UIStroke")
 		if stroke then stroke.Enabled = false end
 		local art = UISkin.round(button, ICONS[action], -2)
 		art.Rotation = if action == "Down" then 180 else 0
 		button.TextYAlignment = Enum.TextYAlignment.Bottom
-		button.TextSize = 12
+		button.TextSize = 10
 		button.TextStrokeTransparency = 0
 	end
 	local overlay = Instance.new("Frame",buttons.Fire)
@@ -173,11 +173,11 @@ function Controller:Start()
 		buttons.Fire.Visible = player:GetAttribute("DragonId") ~= nil
 		buttons.Fire.Text = label("Fire", "G", "D-Right")
 		if UIS.TouchEnabled then
-			touch("Mount", if mounted then 276 else 380, if mounted then 250 else 235, if mounted then 60 else 55)
-			touch("Fire", if mounted then 190 else 380, if mounted then 220 else 150, if mounted then 76 else 60)
-			touch("Up",100,200,76)
-			touch("Down",190,130,76)
-			touch("Fly",276,175,64)
+			touch("Mount", if mounted then "Off" else "Call")
+			touch("Fire", if mounted then "Fire" else "Breath")
+			touch("Up", "Up")
+			touch("Down", "Down")
+			touch("Fly", "Fly")
 		end
 	end
 	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
@@ -185,6 +185,11 @@ function Controller:Start()
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	UIS.LastInputTypeChanged:Connect(refresh)
+	-- Rotation or resize moves Jump; follow it once Roblox has placed it again.
+	local camera = workspace.CurrentCamera
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function() task.delay(0.1, refresh) end)
+	end
 	refresh()
 	local elapsed = 0
 	Run.Heartbeat:Connect(function(dt)

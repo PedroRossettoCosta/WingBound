@@ -18,6 +18,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
+local TouchLayout = require(Shared:WaitForChild("Modules"):WaitForChild("TouchLayout"))
 
 local MOVE = Config.Movement
 local STAMINA = Config.Stamina
@@ -159,73 +160,50 @@ local function onSheath(_: string, state: Enum.UserInputState)
 	return Enum.ContextActionResult.Sink
 end
 
-local TOUCH_LAYOUT = {
-	{name = "WB_Defend", title = "Block", right = 130, bottom = 150, size = 95},
-	{name = "WB_Light", title = "Attack", right = 230, bottom = 110, size = 75},
-	{name = "WB_Heavy", title = "Heavy", right = 230, bottom = 195, size = 60},
-	{name = "WB_Dash", title = "Dash", right = 120, bottom = 235, size = 60},
-	{name = "WB_Sprint", title = "Run", right = 310, bottom = 150, size = 60},
-	{name = "WB_Sheath", title = "Sword", right = 310, bottom = 235, size = 55},
+-- action -> spot in ConfigUI.Touch (also the icon and the name under it)
+local TOUCH_BUTTONS = {
+	WB_Defend = "Block",
+	WB_Light = "Attack",
+	WB_Heavy = "Heavy",
+	WB_Dash = "Dash",
+	WB_Sprint = "Run",
+	WB_Sheath = "Sword",
 }
 
-local function applyTouchLayout(lift: number)
-	for _, spec in TOUCH_LAYOUT do
-		local name = spec.name
-		local position = UDim2.new(1, -spec.right, 1, -spec.bottom - lift)
-		local size = spec.size
+local function applyTouchLayout()
+	for name, spot in TOUCH_BUTTONS do
 		ContextActionService:SetTitle(name, "") -- the skin draws the name under the icon
-		ContextActionService:SetPosition(name, position)
 		local button = ContextActionService:GetButton(name)
 		if button then
+			local position, size = TouchLayout.get(button, spot)
+			ContextActionService:SetPosition(name, position)
 			-- CAS can retain the requested position while replacing the actual button.
 			button.Position = position
-			button.Size = UDim2.fromOffset(size, size)
+			button.Size = size
 			button.ImageTransparency = 1
-			UISkin.round(button, spec.title, button.ZIndex + 1)
-			UISkin.caption(button, spec.title, button.ZIndex + 3)
+			UISkin.round(button, spot, button.ZIndex + 1)
+			UISkin.caption(button, spot, button.ZIndex + 3)
 		end
 	end
 end
 
 local function watchTouchLayout()
 	local gui = _player:WaitForChild("PlayerGui")
-	local lift = 0
 	local revision = 0
 	local viewportConnection: RBXScriptConnection? = nil
 
-	-- Allow CAS to finish parenting and sizing. Invalidate old callbacks on
-	-- input switches or rotation. Our own writes never schedule a new pass.
+	-- Allow CAS and Jump to finish parenting and sizing: lay out now and once more a
+	-- frame later. Invalidate old callbacks on input switches or rotation. Our own
+	-- writes never schedule a new pass.
 	local function refresh()
 		revision += 1
 		local token = revision
 		if not UserInputService.TouchEnabled then return end
 		RunService.RenderStepped:Once(function()
 			if token ~= revision then return end
-			applyTouchLayout(lift)
+			applyTouchLayout()
 			RunService.RenderStepped:Once(function()
-				if token ~= revision then return end
-				local block = ContextActionService:GetButton("WB_Defend")
-				local camera = Workspace.CurrentCamera
-				if not block or not camera then return end
-				local a, u = block.AbsolutePosition, block.AbsoluteSize
-				local viewport = camera.ViewportSize
-				if a.X < 0 or a.Y < 0 or a.X + u.X > viewport.X or a.Y + u.Y > viewport.Y then
-					warn("[WingBound] Block outside viewport, restoring touch layout once", a, u, viewport)
-					applyTouchLayout(lift)
-					return
-				end
-				local touch = gui:FindFirstChild("TouchGui")
-				local jump = touch and touch:FindFirstChild("JumpButton", true)
-				if not jump or not jump:IsA("GuiObject") then return end
-				local b, v = jump.AbsolutePosition, jump.AbsoluteSize
-				-- Test the unlifted rectangle so repeated refreshes cannot toggle the lift.
-				local top = a.Y + lift
-				local overlap = a.X < b.X + v.X and b.X < a.X + u.X and top < b.Y + v.Y and b.Y < top + u.Y
-				local wanted = if overlap then 35 else 0
-				if wanted ~= lift then
-					lift = wanted
-					applyTouchLayout(lift)
-				end
+				if token == revision then applyTouchLayout() end
 			end)
 		end)
 	end

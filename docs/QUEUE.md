@@ -175,6 +175,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owner: QA
 - Owned directory: `docs/qa/`
 - Spec: sync the latest night branch into the dev place, then:
+  0. New since T-020: compact buttons around Jump and new art. Press every button (combat, and dragon on foot and mounted) and confirm that it does its action.
   1. Block fully visible and pressable on 667x375 and 844x390: gamepad to touch switch, fresh start, after switching preset. No overlap with Jump, also after bonding.
   2. Trial: a defense on the signal passes, at the shown zero passes, none fails and restarts the year.
   3. If quota allows, a run without helpers: the bridge on foot with its time, and one raider fight without changing health.
