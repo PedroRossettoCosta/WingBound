@@ -286,7 +286,7 @@ local function navigation(gui: ScreenGui)
 		local angle = wrap(yaw(offset) - heading)
 		for i, label in points do
 			local x = .5 + wrap((i-1)*math.pi/2 - heading)/math.pi
-			label.Visible = x >= 0 and x <= 1
+			label.Visible = x >= .06 and x <= .94
 			label.Position = UDim2.fromScale(x,.4)
 		end
 		local x = math.clamp(.5+angle/math.pi,.025,.975)
