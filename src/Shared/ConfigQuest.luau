@@ -8,6 +8,7 @@ return table.freeze({
 	TrialRadius = 19,
 	Leash = 33,
 	Windup = 1.25,
+	DefenseCue = 0.32, -- cue slightly ahead of the defense window for reaction time
 	Rest = 1.5,
 	Swipes = {2, 3, 4},
 	BondSeconds = 2,

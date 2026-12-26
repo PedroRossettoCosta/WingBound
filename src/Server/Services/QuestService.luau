@@ -10,7 +10,7 @@ local Trial = require(script.Parent.TrialService)
 local Quest = {}
 type Session = {
 	step: string, character: Model?, wave: number, mobs: {Model}, lastInput: number,
-	flew: boolean, resetting: boolean, removing: RBXScriptConnection?,
+	flew: boolean, resetting: boolean, lastCancel: number, removing: RBXScriptConnection?,
 }
 local sessions: {[Player]: Session} = {}
 local templates: {[string]: Model} = {}
@@ -165,9 +165,9 @@ local function update(p: Player, s: Session)
 		elseif result == "Bonded" then Quest.advance(p, step) end
 	elseif step == "Fly" then
 		local goal = marker("OutpostLanding")
-		if p:GetAttribute("Mounted") then s.flew = true end
+		if p:GetAttribute("Mounted") and p:GetAttribute("FlightMode") == "Fly" then s.flew = true end
 		objective(p, "Fly to the outpost and dismount at the marker", goal.Position)
-		if s.flew and not p:GetAttribute("Mounted") and (pos - goal.Position).Magnitude <= C.LandingRadius then
+		if s.flew and p:GetAttribute("DragonName") and not p:GetAttribute("Mounted") and (pos - goal.Position).Magnitude <= C.LandingRadius then
 			Quest.advance(p, step)
 		end
 	elseif step == "Raiders" or step == "Captain" then
@@ -185,7 +185,10 @@ local function input(p: Player, action: unknown, value: unknown)
 	if s.resetting then return end
 	local now = os.clock()
 	if action == "CancelBond" then
-		if s.step == "Trial" then Trial.input(p, action, nil, Vector3.zero) end
+		if s.step == "Trial" and now - s.lastCancel >= C.InputGap then
+			s.lastCancel = now
+			Trial.input(p, action, nil, Vector3.zero)
+		end
 		return
 	end
 	if now - s.lastInput < C.InputGap then return end
@@ -194,9 +197,9 @@ local function input(p: Player, action: unknown, value: unknown)
 	local h = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
 	if not h or h.Health <= 0 or not root or not root:IsA("BasePart") then return end
-	if action == "Replay" and s.step == "Done" then
+	if action == "Replay" and value == nil and s.step == "Done" then
 		restart(p, s, false)
-	elseif s.step == "Trial" then
+	elseif s.step == "Trial" and (action == "Pick" or value == nil) then
 		Trial.input(p, action, value, root.Position)
 	elseif action == "Name" and s.step == "Fly" and typeof(value) == "number" and value % 1 == 0 and C.Names[value] then
 		p:SetAttribute("DragonName", C.Names[value])
@@ -207,12 +210,16 @@ local function join(p: Player)
 	if sessions[p] then return end
 	local s: Session = {
 		step = "Bridge", character = nil, wave = 1, mobs = {}, lastInput = -math.huge,
-		flew = false, resetting = false, removing = nil,
+		flew = false, resetting = false, lastCancel = -math.huge, removing = nil,
 	}
 	sessions[p] = s
 	enter(p, s, "Bridge")
 	s.removing = p.CharacterRemoving:Connect(function()
-		if Trial.started(p) then restart(p, s, true, true) end
+		if Trial.started(p) then
+			restart(p, s, true, true)
+		elseif s.step == "Trial" then
+			Trial.clear(p)
+		end
 	end)
 end
 

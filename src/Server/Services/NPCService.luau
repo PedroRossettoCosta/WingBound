@@ -2,7 +2,7 @@
 -- Simple NPC fighters. Any Model in Workspace tagged "CombatNPC" (with a Humanoid + HumanoidRootPart)
 -- becomes a fighter. Its "Behavior" attribute picks the attack pattern:
 --   Dummy    - never attacks (training)
---   Sparring - slow light attacks and an occasional heavy; teaches parry
+--   Sparring - nonlethal heavy and three lights; teaches parry
 --   Raider   - lights + heavies, chases further
 --   Captain  - adds the unparryable sweep (must be dodged)
 -- On death the NPC respawns from a copy kept in ServerStorage.
@@ -99,6 +99,7 @@ local function runBrain(model: Model)
 
 	while model.Parent and humanoid.Health > 0 do
 		task.wait(NPC.THINK_INTERVAL)
+		if not model.Parent or humanoid.Health <= 0 then break end
 		if #pattern == 0 then
 			continue -- dummy: just stand
 		end
