@@ -86,11 +86,14 @@ VARIANTS = {
         "world_scale": 1.00,          # Reference Medium 1.05x
         "slim_body": 1.00,
         "slim_limbs": 1.00,
+        "neck_z_offset": 0.0,
+        "head_y_offset": 0.0,
+        "wing": {"span": 1.00, "height": 1.00, "chord": 1.00, "sag": 0.18, "f1_extra_x": 0.0},
         "horn_style": "flame_triple",
         "tail_style": "barbed_spear",
         "tail_belly_stripe": False,
         "colors": {
-            # EXACT Review 3 Item 4 hexes!
+            # EXACT Review 3 Item 4 hexes + Review 1 Item 3 red saddle lip (#7E2826)!
             "base": "#5A1A1A",
             "lip": "#7E2826",
             "groove": "#260A0C",
@@ -99,7 +102,7 @@ VARIANTS = {
             "membrane": "#4E1917",
             "mem_edge": "#34100E",
             "saddle_seat": "#5A1A1A",
-            "saddle_lip": "#6E2321",
+            "saddle_lip": "#7E2826",
             "horn_base": "#3A1A18",
             "horn_ridge": "#4E2420",
             "horn_tip": "#B5502A",
@@ -115,6 +118,10 @@ VARIANTS = {
         "world_scale": 0.85 / 1.05,   # Small 0.85x vs Red 1.05x (~0.81x exact!)
         "slim_body": 0.92,            # Agile leaner torso & waist
         "slim_limbs": 0.93,           # Lighter swift limbs
+        "neck_z_offset": 0.0,
+        "head_y_offset": 0.0,
+        # Review 1 Item 4: swallow-point deeply scalloped wing (0.95 / 1.00 / 0.90 / 0.25, f1 +1.2 out!)
+        "wing": {"span": 0.95, "height": 1.00, "chord": 0.90, "sag": 0.25, "f1_extra_x": 1.20},
         "horn_style": "swept_ridged",
         "tail_style": "diamond_spade",
         "tail_belly_stripe": True,    # Cream-tan ventral stripe down curled tail (matches dragon_01_green_epic.png!)
@@ -124,10 +131,10 @@ VARIANTS = {
             "lip": "#4C874B",         # ~1.42x fresh moss lower scale lip
             "groove": "#112614",      # ~0.43x deep pine under-scale groove
             "chest": "#B3A374",       # Warm parchment cream-tan chest V-column (dragon_01_green_epic.png!)
-            "chest_groove": "#3B311D",# Crisp 0.10-stud dark olive-umber groove under every cream V-plate!
+            "chest_groove": "#3B311D",# Crisp 0.06-stud dark olive-umber groove on middle 80% of each cream V-plate!
             "membrane": "#416838",    # Matte satin jade-olive leather wing membrane (subtle warm olive glow matching concept!)
             "mem_edge": "#233C20",    # Darker bone-crease leather edge
-            "saddle_seat": "#643E2D", # Warm brown leather sculpted saddle behind neck!
+            "saddle_seat": "#643E2D", # Warm brown leather sculpted saddle behind neck (Review 1 Item 3 exact!)
             "saddle_lip": "#7B4F3B",
             "horn_base": "#5C4934",   # Weathered umber-tan ridged horn base
             "horn_ridge": "#7A6347",
@@ -136,6 +143,39 @@ VARIANTS = {
             "claw": "#24231D",        # Dark horn claws
             "eye": "#EE8A10",         # Molten amber-gold eye
             "spike": "#487E46",
+        },
+    },
+    "brown": {
+        "asset_name": "WB_DragonV2_Medium_Brown",
+        "working_name": "Canyon Ridgeback v2",
+        "world_scale": 1.00 / 1.05,   # Medium 1.00x vs Red 1.05x (~0.952x exact!)
+        "slim_body": 1.12,            # Review 1 Item 4 exact: broad heavy earth-tank build!
+        "slim_limbs": 1.08,           # Stocky sturdy armored limbs
+        "neck_z_offset": -0.90,       # Review 1 Item 4 exact: neck and head 0.9 lower!
+        "head_y_offset": -0.35,       # Sturdy forward-thrust charging neck silhouette
+        # Review 1 Item 4 exact: broad, blunt soaring wings (0.90 / 0.82 / 1.20 / 0.10!)
+        "wing": {"span": 0.90, "height": 0.82, "chord": 1.20, "sag": 0.10, "f1_extra_x": 0.0},
+        "horn_style": "ram_curl",     # Thick ram curl: back, down, then forward beside jaw, base 1.1!
+        "tail_style": "rock_club",    # Faceted armored rock club 1.8 across!
+        "tail_belly_stripe": False,
+        "colors": {
+            # Warm terracotta-umber canyon stone palette (dragon_02_brown_epic.png, Review 3 Item 4 contrast steps!)
+            "base": "#6E4229",        # Matte terracotta-umber primary armor scales
+            "lip": "#9C623E",         # ~1.42x warm clay beveled scale lower lip
+            "groove": "#2F190E",      # ~0.43x deep espresso crevice shadow
+            "chest": "#BA915C",       # Warm sandy-ochre broad chest V-column
+            "chest_groove": "#3D2715",# Crisp 0.06-stud espresso groove on middle 80% of chest plates
+            "membrane": "#825434",    # Warm matte bronze-tan leather wing membrane
+            "mem_edge": "#4D2E1B",    # Deep umber wing-bone crease
+            "saddle_seat": "#643E2D", # Review 1 Item 3 exact leather saddle!
+            "saddle_lip": "#7B4F3B",
+            "horn_base": "#3D2C22",   # Charcoal-brown ridged ram horn base
+            "horn_ridge": "#5E4635",
+            "horn_tip": "#A27F5C",    # Weathered bronze-tan curled tip
+            "horn_tip_start": 0.35,
+            "claw": "#2A201A",        # Dark basalt horn claws
+            "eye": "#E68A24",         # Warm copper-gold eye
+            "spike": "#8A5334",       # Earthy armored dorsal ridge plates
         },
     },
 }
@@ -434,11 +474,13 @@ class DragonAnatomyV2:
         self.p_waist = Vector((0.0, 0.30, 5.15))
         self.p_chest = Vector((0.0, -2.45, self.shoulder_z))
 
-        self.p_neck_base = Vector((0.0, -3.85, 5.95))
-        self.p_neck_mid = Vector((0.0, -4.45, 7.95))
-        self.p_neck_top = Vector((0.0, -4.15, 9.75))
+        nz = cfg.get("neck_z_offset", 0.0)
+        hy = cfg.get("head_y_offset", 0.0)
+        self.p_neck_base = Vector((0.0, -3.85 + hy * 0.15, 5.95 + nz * 0.20))
+        self.p_neck_mid = Vector((0.0, -4.45 + hy * 0.55, 7.95 + nz * 0.60))
+        self.p_neck_top = Vector((0.0, -4.15 + hy * 0.85, 9.75 + nz * 0.95))
 
-        self.p_head = Vector((0.0, -4.75, 10.45))
+        self.p_head = Vector((0.0, -4.75 + hy, 10.45 + nz))
         self.p_jaw = self.p_head + Vector((0.0, -0.18, -0.52))
 
         # Approved 4-segment tail
@@ -448,7 +490,7 @@ class DragonAnatomyV2:
         self.p_tail_4 = Vector((0.0, 15.05, 4.45))
         self.p_tail_tip = Vector((0.0, 17.45, 5.95))
 
-        # Approved legs (subtle agile slimming for Small variants)
+        # Approved legs (subtle agile slimming for Small, sturdy wider stance for Brown/Black)
         sx = 0.5 + 0.5 * self.slim_b
         self.fore_sh = Vector((1.95 * sx, -2.45, 4.85))
         self.fore_el = Vector((2.10 * sx, -1.85, 3.05))
@@ -460,22 +502,39 @@ class DragonAnatomyV2:
         self.hind_hk = Vector((1.88 * sx, 2.85, 1.65))
         self.hind_ft = Vector((1.92 * sx, 2.20, 0.38))
 
-        # Approved wing bones
+        # Review 1 Item 4: Per-variant wing outline multipliers (span=x, height=z above wing root, chord=y depth of tips!)
+        wcfg = cfg.get("wing", {"span": 1.0, "height": 1.0, "chord": 1.0, "sag": 0.18, "f1_extra_x": 0.0})
+        w_span = wcfg.get("span", 1.0)
+        w_height = wcfg.get("height", 1.0)
+        w_chord = wcfg.get("chord", 1.0)
+        f1_extra_x = wcfg.get("f1_extra_x", 0.0)
+        self.w_sag = wcfg.get("sag", 0.18)
+
         self.w_root = Vector((1.42 * sx, -1.15, 5.65))
-        self.w_elbow = Vector((3.45, 0.55, 8.15))
-        self.w_wrist = Vector((5.85, -0.15, 13.30))
+        base_root_x = 1.42
+        base_root_z = 5.65
+        base_wrist_y = -0.15
 
-        self.f1_mid = Vector((12.0, -0.15, 15.55))
-        self.f1_tip = Vector((18.3, 1.45, 13.85))
+        def wp(bx: float, by: float, bz: float, apply_chord: bool = False, extra_x: float = 0.0) -> Vector:
+            x = self.w_root.x + (bx - base_root_x) * w_span + extra_x
+            y = base_wrist_y + (by - base_wrist_y) * w_chord if apply_chord else by
+            z = base_root_z + (bz - base_root_z) * w_height
+            return Vector((x, y, z))
 
-        self.f2_mid = Vector((11.3, 2.10, 12.95))
-        self.f2_tip = Vector((15.9, 5.20, 10.10))
+        self.w_elbow = wp(3.45, 0.55, 8.15, apply_chord=False)
+        self.w_wrist = wp(5.85, -0.15, 13.30, apply_chord=False)
 
-        self.f3_mid = Vector((9.4, 3.05, 11.10))
-        self.f3_tip = Vector((12.1, 6.45, 8.20))
+        self.f1_mid = wp(12.0, -0.15, 15.55, apply_chord=True, extra_x=f1_extra_x * 0.45)
+        self.f1_tip = wp(18.3, 1.45, 13.85, apply_chord=True, extra_x=f1_extra_x)
 
-        self.f4_mid = Vector((7.1, 2.95, 9.60))
-        self.f4_tip = Vector((8.1, 6.15, 7.45))
+        self.f2_mid = wp(11.3, 2.10, 12.95, apply_chord=True)
+        self.f2_tip = wp(15.9, 5.20, 10.10, apply_chord=True)
+
+        self.f3_mid = wp(9.4, 3.05, 11.10, apply_chord=True)
+        self.f3_tip = wp(12.1, 6.45, 8.20, apply_chord=True)
+
+        self.f4_mid = wp(7.1, 2.95, 9.60, apply_chord=True)
+        self.f4_tip = wp(8.1, 6.15, 7.45, apply_chord=True)
 
 
 # ---------------------------------------------------------------------------
@@ -560,10 +619,8 @@ def build_continuous_organic_body(A: DragonAnatomyV2):
 
         h_hp, h_kn, h_hk, h_ft = fn(A.hind_hp), fn(A.hind_kn), fn(A.hind_hk), fn(A.hind_ft)
         add_ellipsoid(bm, h_hp + Vector((-sgn * 0.20, -0.05, 0.15)), Vector((1.40 * sl, 1.76 * sl, 1.76)), segs=12, rings=8)
-        # Review 3 Item 1 filler (mid/lower thigh) + Item 5 SECOND filler + glute-to-tail-root bridge (smooth upper hip on BOTH Red & Green!)
+        # Keep Review 3 Item 1 thigh filler only (extra filler ellipsoids replaced by Review 1 Item 5 localized post-remesh hip smooth!)
         add_ellipsoid(bm, h_hp + Vector((-sgn * 0.10, 0.25, -0.45)), Vector((1.20 * sl, 1.35 * sl, 1.40)), segs=10, rings=7)
-        add_ellipsoid(bm, h_hp + Vector((-sgn * 0.18, 0.28, 0.18)), Vector((1.12 * sl, 1.42 * sl, 1.28)), segs=10, rings=7)
-        add_ellipsoid(bm, Vector((sgn * 0.95 * sb, 3.05, 4.70)), Vector((0.95 * sb, 1.15, 0.98)), segs=10, rings=7)
         add_ellipsoid(bm, h_kn + Vector((0, 0.28, -0.16)), Vector((0.96 * sl, 1.12 * sl, 1.10)), segs=10, rings=7)
         h_samp = sample_chain([h_hp + Vector((-sgn * 0.16, 0, 0.15)), h_kn, h_hk, h_ft], 4)
         h_rads = [1.48 * sl, 1.04 * sl, 0.64 * sl, 0.74 * sl]
@@ -612,6 +669,27 @@ def build_continuous_organic_body(A: DragonAnatomyV2):
     sm.factor = 0.55
     sm.iterations = 6
     bpy.ops.object.modifier_apply(modifier=sm.name)
+
+    # T-030 Review 1 Item 5: localized hip crease smooth ONLY on verts within 1.0 stud of h_hp + (sgn*0.15, 0.45, 0.40) (factor 0.8, 20 passes!)
+    vg_hip = obj.vertex_groups.new(name="HipCreaseSmooth")
+    hip_centers = [
+        A.hind_hp + Vector((0.15, 0.45, 0.40)),
+        mirror_v(A.hind_hp) + Vector((-0.15, 0.45, 0.40)),
+    ]
+    hip_indices = [
+        v.index for v in obj.data.vertices
+        if (v.co - hip_centers[0]).length <= 1.0 or (v.co - hip_centers[1]).length <= 1.0
+    ]
+    if hip_indices:
+        vg_hip.add(hip_indices, 1.0, "REPLACE")
+        sm_hip = obj.modifiers.new("HipCreaseSmoothMod", type="SMOOTH")
+        sm_hip.factor = 0.8
+        sm_hip.iterations = 20
+        sm_hip.vertex_group = vg_hip.name
+        bpy.ops.object.modifier_apply(modifier=sm_hip.name)
+    vg_rem = obj.vertex_groups.get("HipCreaseSmooth")
+    if vg_rem is not None:
+        obj.vertex_groups.remove(vg_rem)
 
     obj.select_set(False)
     return obj
@@ -843,6 +921,28 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
             ]
             add_tube(bm_he, h2, 0.26, 0.012, n_sides=8, segs=4, smooth=False, ridge_depth=0.044, ridge_count=5, power=1.15, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
+        elif horn_style == "ram_curl":
+            # BROWN (Review 1 Item 4 exact!): thick ram curl — back, down, then forward beside the jaw, base diameter 1.1 (r_start=0.55)!
+            h1_p0 = A.p_head + Vector((sgn * 0.42, 0.14, 0.60))
+            h1 = [
+                h1_p0,
+                h1_p0 + Vector((sgn * 0.56, 0.82, 0.34)),   # Sweeps thick back & slightly up-out
+                h1_p0 + Vector((sgn * 1.04, 1.48, -0.18)),  # Heavy outer back arch starting downward
+                h1_p0 + Vector((sgn * 1.14, 1.12, -1.10)),  # Loops boldly DOWN behind cheek/jaw hinge
+                h1_p0 + Vector((sgn * 0.94, 0.02, -1.36)),  # Curls FORWARD underneath/beside the jaw
+                h1_p0 + Vector((sgn * 0.86, -0.96, -1.04)), # Forward ram point beside jaw (unmistakable in 100px silhouette!)
+            ]
+            add_tube(bm_he, h1, 0.55, 0.045, n_sides=10, segs=5, smooth=False, ridge_depth=0.075, ridge_count=7, power=1.05, up_hint=Vector((0, 0, 1)), col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Sturdy short armored brow-back crest spur (keeps ram curl dominant in silhouette!)
+            h2_p0 = A.p_head + Vector((sgn * 0.58, 0.16, 0.18))
+            h2 = [
+                h2_p0,
+                h2_p0 + Vector((sgn * 0.36, 0.56, -0.02)),
+                h2_p0 + Vector((sgn * 0.60, 0.96, -0.18)),
+            ]
+            add_tube(bm_he, h2, 0.24, 0.025, n_sides=8, segs=3, smooth=False, ridge_depth=0.030, ridge_count=3, power=1.10, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
     bmesh.ops.recalc_face_normals(bm_he, faces=bm_he.faces)
     he_mesh = bpy.data.meshes.new("DragonHornsEyes_Mesh")
     bm_he.to_mesh(he_mesh)
@@ -853,7 +953,7 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
 
 
 # ---------------------------------------------------------------------------
-# 3. Sunk 0.08-Proud Chest V-Column (Returns Exact 11 Lower-Edge Polylines for Crisp 0.10-Stud Grooves!)
+# 3. Review 1 Item 2: Broad Sunk Chest V-Column (1.0 jaw -> 2.9 breast -> 1.6 between forelegs, 0.06 groove on middle 80%!)
 # ---------------------------------------------------------------------------
 def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
     H = A.H
@@ -867,13 +967,14 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
     bm = bmesh.new()
     col_l, rgh_l, tag_l = new_float_layers(bm)
 
+    sb_w = 0.5 + 0.5 * A.slim_b
     throat_chest_ctrl = [
-        A.p_jaw + Vector((0, -0.58, -0.62)),
+        A.p_jaw + Vector((0, -0.58, -0.56)),
         A.p_neck_top + Vector((0, -0.82, -0.15)),
         A.p_neck_mid + Vector((0, -1.16, -0.05)),
         A.p_neck_base + Vector((0, -1.30, -0.25)),
-        Vector((0.0, -4.70, 4.55)),
-        Vector((0.0, -4.05, 3.05)),
+        Vector((0.0, -4.70 - 0.18 * (A.slim_b - 1.0), 4.55)),
+        Vector((0.0, -4.05 - 0.12 * (A.slim_b - 1.0), 3.05)),
         Vector((0.0, -2.50, 2.75)),
     ]
     raw_chain = sample_chain(throat_chest_ctrl, 8)
@@ -892,8 +993,8 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
     n_chest = 11
     spacing = total_arc / float(n_chest)
     plate_h_base = spacing * 1.25
-    n_cols = 8
-    lower_edge_lines = []   # Stores exact 3D (pts, down_dir) of every V-plate's lower lip for Review 3 Item 4's 0.10-stud groove line!
+    n_cols = 10   # 10 cols -> ci=1..9 is EXACT middle 80% of each plate (u in [-0.80, +0.80])!
+    lower_edge_lines = []   # Stores exact middle-80% 3D (pts, down_dir) of every V-plate's lower lip for 0.06-stud grooves!
 
     for idx in range(n_chest):
         u_ch = idx / float(n_chest - 1)
@@ -904,10 +1005,20 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
         down_d = (p_next - p_prev).normalized()
         n_hint = Vector((0.0, -0.88 * (1.0 - u_ch) - 0.14 * u_ch, -0.20 * (1.0 - u_ch) - 0.94 * u_ch)).normalized()
 
-        w_curve = math.sin(min(1.0, (u_ch * 0.88 + 0.12)) * math.pi * 0.72)
-        width = (0.10 * H + (0.21 * H) * (w_curve ** 1.05)) * (0.5 + 0.5 * A.slim_b)
-        height = plate_h_base * (0.90 + 0.20 * w_curve)
-        wrap_r = (0.68 + 1.35 * w_curve) * (0.5 + 0.5 * A.slim_b)
+        # Review 1 Item 2 EXACT wrapped width: 1.0 at jaw -> 2.9 at breast (u~0.68) -> 1.6 between forelegs (45-55% front breast width!)
+        if u_ch <= 0.68:
+            t_w = u_ch / 0.68
+            t_s = t_w * t_w * (3.0 - 2.0 * t_w)
+            w_base = 1.00 + 1.90 * t_s
+            r_wrap_base = 0.88 + 1.08 * t_s
+        else:
+            t_w = (u_ch - 0.68) / 0.32
+            t_s = t_w * t_w * (3.0 - 2.0 * t_w)
+            w_base = 2.90 - 1.30 * t_s
+            r_wrap_base = 1.96 - 0.60 * t_s
+        width = w_base * sb_w
+        wrap_r = r_wrap_base * sb_w
+        height = plate_h_base * (0.92 + 0.18 * math.sin(u_ch * math.pi * 0.85))
 
         loc0, nrm0, _, _ = bvh.find_nearest(p_approx)
         c_pos = loc0 if loc0 is not None else p_approx
@@ -918,7 +1029,7 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
 
         hw, hh = width * 0.5, height * 0.5
         top_f, mid_f, bot_f, top_b, bot_b = [], [], [], [], []
-        bot_pts_3d = []
+        bot_pts_mid80 = []
 
         for ci in range(n_cols + 1):
             u = -1.0 + 2.0 * (ci / float(n_cols))
@@ -948,38 +1059,44 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
             nb = (nb.normalized() * 0.75 + n * 0.25).normalized()
 
             side_taper = max(0.0, 1.0 - (au ** 2.6))
-            proud_bot = 0.08 * side_taper
-            proud_mid = 0.062 * side_taper
-            proud_top = 0.032 * side_taper
+            # Tuck outer 10% bevel cleanly -0.045 inside the body mesh so ZERO grazing coplanar sawtooth edges appear!
+            tuck_edge = -0.045 * max(0.0, (au - 0.82) / 0.18) ** 1.4
+            proud_bot = 0.080 * side_taper + tuck_edge
+            proud_mid = 0.064 * side_taper + tuck_edge
+            proud_top = 0.036 * side_taper + tuck_edge
 
             pb_front = lb + nb * proud_bot
-            bot_pts_3d.append(pb_front.copy())
+            if au <= 0.801:   # EXACT middle 80% only (Review 1 Item 2!)
+                bot_pts_mid80.append(pb_front.copy())
 
             top_f.append(bm.verts.new(lt + nt * proud_top))
             mid_f.append(bm.verts.new(lm + nm * proud_mid))
-            top_b.append(bm.verts.new(lt - nt * 0.05))
+            top_b.append(bm.verts.new(lt - nt * 0.06))
             bot_f.append(bm.verts.new(pb_front))
-            bot_b.append(bm.verts.new(lb - nb * 0.04))
+            bot_b.append(bm.verts.new(lb - nb * 0.05))
 
-        lower_edge_lines.append((bot_pts_3d, d.copy()))
+        lower_edge_lines.append((bot_pts_mid80, d.copy()))
 
         for ci in range(n_cols):
+            u_seg_mid = abs(-1.0 + 2.0 * ((ci + 0.5) / float(n_cols)))
             f_up = bm.faces.new((top_f[ci], mid_f[ci], mid_f[ci + 1], top_f[ci + 1]))
             f_dn = bm.faces.new((mid_f[ci], bot_f[ci], bot_f[ci + 1], mid_f[ci + 1]))
             for f_out in (f_up, f_dn):
-                f_out.smooth = False
+                f_out.smooth = True
                 f_out.material_index = 0
                 paint_faces([f_out], col_l, rgh_l, col_chest, ROUGH_BODY, tag_l, reg_tag(1, 1.0))
 
+            # Subtle dark lip strictly on middle 80% so outer plate wings taper cleanly without reading as black dashes!
+            lip_col = col_ch_groove if u_seg_mid <= 0.80 else col_chest
             f_lip = bm.faces.new((bot_f[ci], bot_b[ci], bot_b[ci + 1], bot_f[ci + 1]))
             f_lip.smooth = False
             f_lip.material_index = 0
-            paint_faces([f_lip], col_l, rgh_l, col_ch_groove, ROUGH_BODY, tag_l, reg_tag(1, 1.0))
+            paint_faces([f_lip], col_l, rgh_l, lip_col, ROUGH_BODY, tag_l, reg_tag(1, 1.0))
 
             f_und = bm.faces.new((bot_b[ci], top_b[ci], top_b[ci + 1], bot_b[ci + 1]))
             f_und.smooth = False
             f_und.material_index = 0
-            paint_faces([f_und], col_l, rgh_l, col_ch_groove, ROUGH_BODY, tag_l, reg_tag(1, 1.0))
+            paint_faces([f_und], col_l, rgh_l, lip_col, ROUGH_BODY, tag_l, reg_tag(1, 1.0))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mdata = bpy.data.meshes.new("DragonChestVPlates_Mesh")
@@ -991,44 +1108,75 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
 
 
 # ---------------------------------------------------------------------------
-# 4. Sculpted Smooth Saddle (Color-Matched per Variant — e.g., Warm Brown Leather on Green!)
+# 4. Review 1 Item 3: Raycast-Seated Sculpted Saddle (seat=hit+0.30, lips=hit+0.90, skirt 0.08 proud of flank!)
 # ---------------------------------------------------------------------------
-def build_sculpted_smooth_saddle(A: DragonAnatomyV2):
-    H = A.H
+def build_sculpted_smooth_saddle(A: DragonAnatomyV2, body_ref):
     cols = A.cfg["colors"]
     col_seat = hex_col(cols["saddle_seat"])
     col_lip = hex_col(cols["saddle_lip"])
     col_crevice = hex_col(cols["groove"])
+
+    deps = bpy.context.evaluated_depsgraph_get()
+    bvh = BVHTree.FromObject(body_ref, deps)
 
     bm = bmesh.new()
     col_l, rgh_l, tag_l = new_float_layers(bm)
 
     n_len = 14
     n_arc = 10
-    y_start = -2.65
-    y_end = 0.05
+    y_start = -2.60
+    y_end = 0.25
+    sb_w = 0.5 + 0.5 * A.slim_b
+
+    # Raycast straight down onto final decimated body centerline at each station!
+    ys = [y_start + (y_end - y_start) * (i / float(n_len)) for i in range(n_len + 1)]
+    z_hits = []
+    for y in ys:
+        hit_loc, _, _, _ = bvh.ray_cast(Vector((0.0, y, 12.0)), Vector((0.0, 0.0, -1.0)), 12.0)
+        z_hits.append(hit_loc.z if hit_loc is not None else 6.45)
+    # Gentle 1-pass filter on dorsal hit height so decimated facets stay silky smooth
+    z_smooth = [z_hits[0]] + [0.25 * z_hits[k - 1] + 0.50 * z_hits[k] + 0.25 * z_hits[k + 1] for k in range(1, len(z_hits) - 1)] + [z_hits[-1]]
 
     grid_top, grid_bot = [], []
     for i in range(n_len + 1):
         u = i / float(n_len)
-        y = y_start + (y_end - y_start) * u
-        lip_f = math.exp(-((u - 0.10) / 0.16) ** 2) * (0.090 * H)
-        lip_r = math.exp(-((u - 0.90) / 0.16) ** 2) * (0.090 * H)
-        end_taper = math.sin(u * math.pi) ** 0.30
-        z_seat = 6.72 + (lip_f + lip_r) * (0.60 + 0.40 * end_taper)
-        half_w = (0.88 + 0.60 * math.sin(u * math.pi)) * (0.58 + 0.42 * end_taper) * (0.5 + 0.5 * A.slim_b)
+        y = ys[i]
+        zh = z_smooth[i]
+        # Exact Review 1 Item 3 heights: seat = hit + 0.30, smooth rolled front & rear lips = hit + 0.90!
+        lip_f = math.exp(-((u - 0.16) / 0.21) ** 2)
+        lip_r = math.exp(-((u - 0.84) / 0.21) ** 2)
+        lip_fac = max(lip_f, lip_r) * (math.sin(u * math.pi) ** 0.35)
+        z_spine_top = zh + 0.30 + 0.60 * lip_fac
+
+        end_taper = math.sin(u * math.pi) ** 0.36
+        half_w = (1.12 + 0.58 * math.sin(u * math.pi)) * (0.62 + 0.38 * end_taper) * sb_w
 
         row_t, row_b = [], []
         for j in range(n_arc + 1):
             v = -1.0 + 2.0 * (j / float(n_arc))
             av = abs(v)
             x = v * half_w
-            skirt_drop = 0.96 * (av ** 2.0)
-            rim_bump = 0.10 * math.sin(av * math.pi)
-            zt = z_seat - skirt_drop + rim_bump
-            zb = zt - (0.38 * (1.0 - 0.38 * av))
-            row_t.append(bm.verts.new(Vector((x, y, zt))))
-            row_b.append(bm.verts.new(Vector((x, y, zb))))
+
+            # Query actual flank surface underneath skirt via BVH so skirt edges hug cleanly 0.08 proud of the flank!
+            p_probe = Vector((x, y, zh - 0.90 * (av ** 1.65)))
+            loc_s, nrm_s, _, _ = bvh.find_nearest(p_probe)
+            if loc_s is None:
+                loc_s = p_probe
+                nrm_s = Vector((0.65 * v, 0.0, 0.75)).normalized()
+            else:
+                nrm_s = nrm_s.normalized()
+
+            # Spine center sits at z_spine_top (hit+0.30 seat / hit+0.90 lips), smoothly blending out to loc_s + nrm_s*0.08 at skirt edge!
+            p_raised = Vector((x, y, z_spine_top - 0.85 * (av ** 2.0) + 0.08 * math.sin(av * math.pi)))
+            p_skirt = loc_s + nrm_s * 0.08
+            blend_sk = av ** 1.55
+            pt = p_raised.lerp(p_skirt, blend_sk)
+            # Keep seat & raised front/rear lips standing clearly above body in both side and hero views!
+            pt.z = max(pt.z, loc_s.z + 0.08 + (1.0 - blend_sk) * (0.22 + 0.60 * lip_fac))
+
+            pb = loc_s - nrm_s * 0.14
+            row_t.append(bm.verts.new(pt))
+            row_b.append(bm.verts.new(pb))
         grid_top.append(row_t)
         grid_bot.append(row_b)
 
@@ -1037,11 +1185,11 @@ def build_sculpted_smooth_saddle(A: DragonAnatomyV2):
         is_lip = (u_m < 0.22 or u_m > 0.78)
         for j in range(n_arc):
             v_m = abs(-1.0 + 2.0 * ((j + 0.5) / float(n_arc)))
-            c_top = col_lip if is_lip else lerp_col(col_seat, col_crevice, v_m * 0.22)
+            c_top = col_lip if is_lip else lerp_col(col_seat, col_crevice, v_m * 0.18)
             ft = bm.faces.new((grid_top[i][j], grid_top[i][j + 1], grid_top[i + 1][j + 1], grid_top[i + 1][j]))
             ft.smooth = True
             ft.material_index = 0
-            paint_faces([ft], col_l, rgh_l, c_top, ROUGH_BODY, tag_l, reg_tag(2, 0.85))
+            paint_faces([ft], col_l, rgh_l, c_top, ROUGH_BODY, tag_l, reg_tag(2, 0.80))
 
             fb = bm.faces.new((grid_bot[i][j + 1], grid_bot[i][j], grid_bot[i + 1][j], grid_bot[i + 1][j + 1]))
             fb.smooth = True
@@ -1054,14 +1202,14 @@ def build_sculpted_smooth_saddle(A: DragonAnatomyV2):
         for f in (ff, fr):
             f.smooth = True
             f.material_index = 0
-            paint_faces([f], col_l, rgh_l, col_seat, ROUGH_BODY, tag_l, reg_tag(2, 0.90))
+            paint_faces([f], col_l, rgh_l, col_lip, ROUGH_BODY, tag_l, reg_tag(2, 0.85))
     for i in range(n_len):
         fl = bm.faces.new((grid_top[i][0], grid_top[i + 1][0], grid_bot[i + 1][0], grid_bot[i][0]))
         fr = bm.faces.new((grid_top[i + 1][-1], grid_top[i][-1], grid_bot[i][-1], grid_bot[i + 1][-1]))
         for f in (fl, fr):
             f.smooth = True
             f.material_index = 0
-            paint_faces([f], col_l, rgh_l, col_crevice, ROUGH_BODY, tag_l, reg_tag(2, 1.0))
+            paint_faces([f], col_l, rgh_l, col_seat, ROUGH_BODY, tag_l, reg_tag(2, 0.90))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mdata = bpy.data.meshes.new("DragonSaddle_Mesh")
@@ -1108,7 +1256,7 @@ def add_smooth_concave_wing_sheet(bm, curves, sgn: float, col_layer, rough_layer
                 arc_curve = math.sin(v * math.pi)
                 chord_len = (crv_b[-1] - crv_a[-1]).length
                 avg_span_len = 0.5 * ((crv_a[-1] - crv_a[0]).length + (crv_b[-1] - crv_b[0]).length)
-                pull_frac = min(0.32, (sag_ratio * chord_len) / max(1.0, avg_span_len))
+                pull_frac = min(0.42, (sag_ratio * chord_len) / max(1.0, avg_span_len))
                 u_eff = u * (1.0 - pull_frac * (arc_curve ** 0.90) * (u ** 1.35))
 
                 p = interp(crv_a, u_eff).lerp(interp(crv_b, u_eff), v)
@@ -1201,7 +1349,7 @@ def build_approved_wings_only(A: DragonAnatomyV2):
         add_smooth_concave_wing_sheet(
             bm, [f_curves[0], f_curves[1], f_curves[2], f_curves[3], flank_crv],
             sgn=sgn, col_layer=col_l, rough_layer=rgh_l, col_mem=col_mem, col_edge=col_edge,
-            sag_ratio=0.18, arc_segs=12, radial_rows=8, camber=0.38,
+            sag_ratio=A.w_sag, arc_segs=12, radial_rows=8, camber=0.38,
         )
 
     mdata = bpy.data.meshes.new("DragonWingsOnly_Mesh")
@@ -1322,6 +1470,37 @@ def build_claws_and_variant_tail_details(A: DragonAnatomyV2):
         ]
         add_tube(bm, rib_pts, 0.22, 0.025, n_sides=6, segs=3, smooth=True, col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.70))
 
+    elif tail_style == "rock_club":
+        # BROWN (Review 1 Item 4 exact + dragon_02_brown_epic.png): Faceted organic ROCK CLUB ~1.8 studs across!
+        club_len = 2.55
+        n_cl = 9
+        cl_rings = []
+        for i in range(n_cl + 1):
+            u = i / float(n_cl)
+            # Bulbous armored rock mace: flares out to radius 0.90 (= 1.80 across!) around u=0.52..0.68 then tapers to blunt faceted tip!
+            if u < 0.56:
+                prof = 0.28 + 0.72 * (math.sin((u / 0.56) * math.pi * 0.5) ** 0.85)
+            else:
+                prof = max(0.14, ((1.0 - (u - 0.56) / 0.44) ** 0.72))
+            step_bump = 1.0 + 0.10 * math.sin(u * math.pi * 6.0)
+            pos = A.p_tail_tip - t_dir * 0.30 + t_dir * (u * club_len) + t_up * (0.22 * (u ** 1.4))
+            rx = max(0.10, 0.90 * prof * step_bump)
+            rz = max(0.10, 0.88 * prof * step_bump)
+            cl_rings.append({"pos": pos, "tan": t_dir + t_up * (0.20 * u), "rx": rx, "rz": rz, "up": t_up, "keel": 0.14})
+        add_loft(bm, cl_rings, n_sides=7, cap_start=True, cap_end=True, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.80))
+
+        # 3 rings of bold chunky angular rock-armor osteoderms jutting off the club (matches dragon_02_brown_epic.png & 100px silhouette!)
+        for u_ring, rad_off, l_rock, w_rock in ((0.28, 0.52, 0.68, 0.36), (0.52, 0.72, 0.82, 0.42), (0.74, 0.56, 0.74, 0.36)):
+            c_pos = A.p_tail_tip - t_dir * 0.30 + t_dir * (u_ring * club_len) + t_up * (0.22 * (u_ring ** 1.4))
+            for k_ang in range(5):
+                ang = (2.0 * math.pi * k_ang / 5.0) + u_ring * 2.1
+                r_dir = (t_right * math.cos(ang) + t_up * math.sin(ang)).normalized()
+                p_b = c_pos + r_dir * (rad_off * 0.72)
+                p_t = p_b + (r_dir * 0.65 + t_dir * 0.76).normalized() * l_rock
+                add_tube(bm, [p_b, p_t], w_rock, w_rock * 0.32, n_sides=5, segs=1, smooth=False,
+                         col_layer=col_l, rough_layer=rgh_l, col=col_lip, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.75))
+
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mdata = bpy.data.meshes.new("DragonBodyDetails_Mesh")
     bm.to_mesh(mdata)
@@ -1332,10 +1511,11 @@ def build_claws_and_variant_tail_details(A: DragonAnatomyV2):
 
 
 # ---------------------------------------------------------------------------
-# 6. REVIEW 3 ITEMS 3 & 4: WHOLE-BODY ROUNDED-V SCALES + DEDICATED HEAD SCALE COORDS
-#    + 0.25-STUD EYE/MOUTH/NOSTRIL CLEAR ZONES + 0.10-STUD CHEST-PLATE GROOVE LINES!
+# 6. T-030 REVIEW 1 ITEM 1 & ITEM 2: WHOLE-BODY ROUNDED-V SCALES WITH NOMINAL RADII
+#    (ZERO melted/dripping scales on breast/shoulder, WHOLE-SCALE GROOVE SWITCHES,
+#     0.06-stud middle-80% chest-plate groove lines, head-relative Z for all heights!)
 # ---------------------------------------------------------------------------
-def eval_rounded_v_scales_np(u_in: np.ndarray, v_in: np.ndarray, rand_amp: float = 0.05):
+def eval_rounded_v_scales_np(u_in: np.ndarray, v_in: np.ndarray, rand_amp: float = 0.05, cell_mask_fn=None):
     n = u_in.shape[0]
     row_base = np.floor(v_in).astype(np.int32)
 
@@ -1344,6 +1524,7 @@ def eval_rounded_v_scales_np(u_in: np.ndarray, v_in: np.ndarray, rand_amp: float
     groove_mask = np.zeros(n, dtype=np.float32)
     rand_val = np.ones(n, dtype=np.float32)
     covered = np.zeros(n, dtype=bool)
+    active_any = np.zeros(n, dtype=bool)
 
     for dr in (-1, 0, 1):
         r_id = row_base + dr
@@ -1353,15 +1534,27 @@ def eval_rounded_v_scales_np(u_in: np.ndarray, v_in: np.ndarray, rand_amp: float
         du = (u_sh - c_id.astype(np.float32)) - 0.5
         dv = (v_in - r_id.astype(np.float32)) * 0.65  # 35% overlap
 
+        if cell_mask_fn is not None:
+            u_ctr = (c_id.astype(np.float32) + 0.5) - shift
+            v_ctr = r_id.astype(np.float32) + 0.5
+            keep_cell = cell_mask_fn(u_ctr, v_ctr)
+        else:
+            keep_cell = None
+
         tip_lim = 1.0 - 0.58 * (np.abs(2.0 * du) ** 1.65)
         edge_d = tip_lim - dv
 
         # Bold crisp 12% dark groove under each overlapping lower lip so shoulder scales read at 300 px wide!
         in_groove = (edge_d <= 0.0) & (edge_d > -0.125) & (dv > 0.12)
+        if keep_cell is not None:
+            in_groove = in_groove & keep_cell
         groove_str = np.where(in_groove, np.clip(1.0 + edge_d / 0.125, 0.0, 1.0) ** 0.68, 0.0)
         groove_mask = np.where(~covered, np.maximum(groove_mask, groove_str), groove_mask)
+        active_any = active_any | in_groove
 
         inside = (edge_d > 0.0) & (dv >= -0.02) & (~covered)
+        if keep_cell is not None:
+            inside = inside & keep_cell
         if np.any(inside):
             slope_h = np.clip(dv / np.maximum(0.20, tip_lim), 0.0, 1.0)
             bevel = np.clip(edge_d / 0.12, 0.0, 1.0) ** 0.65
@@ -1378,17 +1571,19 @@ def eval_rounded_v_scales_np(u_in: np.ndarray, v_in: np.ndarray, rand_amp: float
             lip_mask = np.where(inside, lip_cur, lip_mask)
             rand_val = np.where(inside, rv_cur, rand_val)
             covered = covered | inside
+            active_any = active_any | inside
 
     height = np.clip(height - 0.25 * groove_mask, 0.0, 1.0)
-    return height, lip_mask, groove_mask, rand_val
+    return height, lip_mask, groove_mask, rand_val, active_any
 
 
-def project_polyline_np(pts: np.ndarray, poly: np.ndarray, poly_v: np.ndarray, poly_w: np.ndarray):
+def project_polyline_np(pts: np.ndarray, poly: np.ndarray, poly_v: np.ndarray, poly_w: np.ndarray, poly_r: np.ndarray):
     n = pts.shape[0]
     m = poly.shape[0] - 1
     best_d2 = np.full(n, 1e9, dtype=np.float32)
     best_v = np.zeros(n, dtype=np.float32)
     best_w = np.full(n, 0.5, dtype=np.float32)
+    best_r = np.full(n, 1.0, dtype=np.float32)
     best_p = np.zeros((n, 3), dtype=np.float32)
     best_tan = np.zeros((n, 3), dtype=np.float32)
 
@@ -1408,33 +1603,37 @@ def project_polyline_np(pts: np.ndarray, poly: np.ndarray, poly_v: np.ndarray, p
             best_d2 = np.where(better, d2, best_d2)
             best_v = np.where(better, poly_v[i] * (1.0 - t) + poly_v[i + 1] * t, best_v)
             best_w = np.where(better, poly_w[i] * (1.0 - t) + poly_w[i + 1] * t, best_w)
+            best_r = np.where(better, poly_r[i] * (1.0 - t) + poly_r[i + 1] * t, best_r)
             best_p = np.where(better[:, None], proj, best_p)
             tn = ab / math.sqrt(l2)
             best_tan = np.where(better[:, None], tn[None, :], best_tan)
 
-    return np.sqrt(best_d2), best_v, best_w, best_p, best_tan
+    return np.sqrt(best_d2), best_v, best_w, best_r, best_p, best_tan
 
 
-def build_integrated_polyline(ctrl_pts, size_fn, segs=5):
+def build_integrated_polyline(ctrl_pts, size_rad_fn, segs=5):
     samps = sample_chain(ctrl_pts, segs)
     poly = np.array([[p.x, p.y, p.z] for _, p in samps], dtype=np.float32)
     ws = np.zeros(len(samps), dtype=np.float32)
     ls = np.zeros(len(samps), dtype=np.float32)
+    rs = np.zeros(len(samps), dtype=np.float32)
     for i, (u, p) in enumerate(samps):
-        w_s, l_s = size_fn(u, p)
+        w_s, l_s, r_s = size_rad_fn(u, p)
         ws[i] = w_s
         ls[i] = l_s
+        rs[i] = r_s
     vs = np.zeros(len(samps), dtype=np.float32)
     for i in range(1, len(samps)):
         ds = float(np.linalg.norm(poly[i] - poly[i - 1]))
         l_mid = 0.5 * (ls[i - 1] + ls[i])
         vs[i] = vs[i - 1] + ds / max(0.08, 0.65 * l_mid)
-    return poly, vs, ws
+    return poly, vs, ws, rs
 
 
 def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img, nrm_img, base_img, tag_img, ao_img, tex_size=1024):
     cols = A.cfg["colors"]
     hs_x = 0.94 if A.slim_b < 1.0 else 1.0
+    sx = 0.5 + 0.5 * A.slim_b
 
     pos_raw = np.array(pos_img.pixels[:], dtype=np.float32).reshape((-1, 4))
     nrm_raw = np.array(nrm_img.pixels[:], dtype=np.float32).reshape((-1, 4))
@@ -1450,12 +1649,12 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
     part_id = np.round(tag_raw[:, 0] * 10.0).astype(np.int32)
     ao_mult_tag = np.clip(tag_raw[:, 1], 0.0, 1.0)
 
-    # --- 1. BODY SPINE POLYLINES (Review 3 Item 3: upper neck 0.45x0.60, mid-neck 0.40x0.50, flank/back/tail 0.50x0.65!) ---
-    spine_ctrl = [
-        A.p_neck_top + Vector((0, 0.0, 0.45)),
-        A.p_neck_top,
-        A.p_neck_mid,
-        A.p_neck_base,
+    # --- 1. REVIEW 1 ITEM 1: INDEPENDENT NON-AVERAGED POLYLINES WITH NOMINAL RADII INTERPOLATED ALONG v! ---
+    # 1a. TORSO + TAIL polyline: extends straight forward through breast so front breast NEVER clamps or shears!
+    #     Nominal radius: breast 2.20 plateau -> gentle taper through waist/pelvis (1.70) -> tail (1.10 -> 0.30).
+    torso_ctrl = [
+        Vector((0.0, -5.40, 5.20)),
+        Vector((0.0, -3.60, 5.10)),
         A.p_chest,
         A.p_waist,
         A.p_pelvis,
@@ -1465,41 +1664,70 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
         A.p_tail_4,
         A.p_tail_tip,
     ]
-    def spine_sizes(u, p: Vector):
-        if p.z > 7.6 and p.y < -2.8:
-            return 0.45, 0.60   # Upper neck: EXACT Review 3 Item 3 (0.45 x 0.60 studs!)
-        elif p.z > 6.1 and p.y < -2.6:
-            return 0.42, 0.54   # Lower neck transition
+    def torso_size_rad(u, p: Vector):
+        if p.y < 0.0:
+            return 0.54, 0.70, 2.20 * sx   # Breast / front chest: CONSTANT nominal radius 2.2 -> ZERO shear/drips!
+        elif p.y < 4.5:
+            t = p.y / 4.5
+            r_nom = (2.20 * (1.0 - t) + 1.55 * t) * sx
+            return 0.54 - 0.04 * t, 0.70 - 0.05 * t, r_nom
         elif p.y < 11.0:
-            return 0.50, 0.65   # Flank / back / upper tail
+            t = (p.y - 4.5) / 6.5
+            r_nom = (1.55 * (1.0 - t) + 0.72 * t) * sx
+            return 0.50 - 0.04 * t, 0.65 - 0.05 * t, r_nom
         else:
             t = max(0.0, min(1.0, (p.y - 11.0) / 7.0))
-            return 0.50 - 0.16 * t, 0.65 - 0.20 * t
+            r_nom = (0.72 * (1.0 - t) + 0.28 * t) * sx
+            return 0.46 - 0.14 * t, 0.60 - 0.18 * t, r_nom
 
-    sp_poly, sp_v, sp_w = build_integrated_polyline(spine_ctrl, spine_sizes, segs=4)
+    tr_poly, tr_v, tr_w, tr_r = build_integrated_polyline(torso_ctrl, torso_size_rad, segs=4)
 
-    def limb_sizes(u, p: Vector):
-        # Bold 0.80 x 1.00 across entire muscular shoulder & upper thigh (reads at 300px wide!), tapering smoothly to 0.35 x 0.45 on lower legs
-        t = max(0.0, min(1.0, (u - 0.30) / 0.38))
+    # 1b. NECK polyline: nominal radius 0.70 (upper neck) -> 0.90 (lower neck), exact Review 1 Item 1!
+    neck_ctrl = [
+        A.p_head + Vector((0.0, 0.25, 0.40)),
+        A.p_neck_top,
+        A.p_neck_mid,
+        A.p_neck_base,
+        A.p_neck_base + Vector((0.0, 0.60, -1.25)),
+    ]
+    def neck_size_rad(u, p: Vector):
+        t = max(0.0, min(1.0, (u - 0.15) / 0.65))
+        r_nom = (0.70 + 0.20 * t) * sx    # Exact 0.70 upper neck -> 0.90 lower neck!
+        return 0.45 - 0.03 * t, 0.60 - 0.06 * t, r_nom
+
+    nk_poly, nk_v, nk_w, nk_r = build_integrated_polyline(neck_ctrl, neck_size_rad, segs=4)
+    # Find v coordinate at neck base for exact whole-scale groove cut between Neck and Breast!
+    _, v_nk_base_arr, _, _, _, _ = project_polyline_np(
+        np.array([[A.p_neck_base.x, A.p_neck_base.y, A.p_neck_base.z]], dtype=np.float32),
+        nk_poly, nk_v, nk_w, nk_r,
+    )
+    v_nk_cut = float(v_nk_base_arr[0]) + 0.85
+
+    # 1c. LEG polylines: exact Review 1 Item 1 nominal radius 1.30 (shoulder/thigh) -> 0.65 (lower leg)!
+    def limb_size_rad(u, p: Vector):
+        t = max(0.0, min(1.0, (u - 0.32) / 0.36))
         t = t * t * (3.0 - 2.0 * t)
-        return 0.80 * (1.0 - t) + 0.35 * t, 1.00 * (1.0 - t) + 0.45 * t
+        w_l = 0.80 * (1.0 - t) + 0.35 * t
+        l_l = 1.00 * (1.0 - t) + 0.45 * t
+        r_nom = (1.30 * (1.0 - t) + 0.65 * t) * (0.5 + 0.5 * A.slim_l)
+        return w_l, l_l, r_nom
 
     leg_polylines = []
     for sgn in (1.0, -1.0):
         fn = (lambda v: v) if sgn > 0 else mirror_v
-        # Extend top control point well above shoulder/hip dome (+1.35 Z) so v_l advances smoothly with ZERO clamped/stretched arcs!
-        f_ctrl = [fn(A.fore_sh + Vector((-0.15, 0.10, 1.35))), fn(A.fore_sh), fn(A.fore_el), fn(A.fore_wr), fn(A.fore_ft)]
-        h_ctrl = [fn(A.hind_hp + Vector((-0.15, 0.10, 1.35))), fn(A.hind_hp), fn(A.hind_kn), fn(A.hind_hk), fn(A.hind_ft)]
-        leg_polylines.append(("F", sgn, *build_integrated_polyline(f_ctrl, limb_sizes, segs=3)))
-        leg_polylines.append(("H", sgn, *build_integrated_polyline(h_ctrl, limb_sizes, segs=3)))
+        # Gentle smooth curve through outer shoulder/hip dome so front deltoid NEVER sits outside a sharp bend!
+        f_ctrl = [fn(A.fore_sh + Vector((-0.15, -0.25, 1.45))), fn(A.fore_sh + Vector((0.05, -0.05, 0.15))), fn(A.fore_el), fn(A.fore_wr), fn(A.fore_ft)]
+        h_ctrl = [fn(A.hind_hp + Vector((-0.15, 0.15, 1.45))), fn(A.hind_hp + Vector((0.05, 0.0, 0.15))), fn(A.hind_kn), fn(A.hind_hk), fn(A.hind_ft)]
+        leg_polylines.append(("F", sgn, *build_integrated_polyline(f_ctrl, limb_size_rad, segs=3)))
+        leg_polylines.append(("H", sgn, *build_integrated_polyline(h_ctrl, limb_size_rad, segs=3)))
 
+    # 1d. WING ARM polylines: exact Review 1 Item 1 nominal radius 0.50!
     arm_polylines = []
     for sgn in (1.0, -1.0):
         fn = (lambda v: v) if sgn > 0 else mirror_v
-        a_ctrl = [fn(A.w_root), fn(A.w_elbow), fn(A.w_wrist)]
-        arm_polylines.append((sgn, *build_integrated_polyline(a_ctrl, lambda u, p: (0.45, 0.58), segs=3)))
+        a_ctrl = [fn(A.w_root - Vector((0.35, 0.0, 0.15))), fn(A.w_root), fn(A.w_elbow), fn(A.w_wrist)]
+        arm_polylines.append((sgn, *build_integrated_polyline(a_ctrl, lambda u, p: (0.45, 0.58, 0.50), segs=3)))
 
-    sx = 0.5 + 0.5 * A.slim_b
     join_pts_list = []
     for sgn in (1.0, -1.0):
         fn = (lambda v: v) if sgn > 0 else mirror_v
@@ -1518,8 +1746,8 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
     p_sc = pts[idx]
     n_sc = nrms[idx]
 
-    # --- 1a. SEPARATE HEAD PIXELS vs BODY PIXELS (Review 3 Item 3!) ---
-    is_head_sc = (p_sc[:, 2] > 9.18) & (p_sc[:, 1] < -3.85)
+    # --- 1a. SEPARATE HEAD PIXELS vs BODY PIXELS (Head-relative Z so lowered/raised necks work identically!) ---
+    is_head_sc = (p_sc[:, 2] > A.p_head.z - 1.27) & (p_sc[:, 1] < A.p_head.y + 0.90)
     body_sub = np.where(~is_head_sc)[0]
     head_sub = np.where(is_head_sc)[0]
 
@@ -1528,71 +1756,135 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
     grv_sc = np.zeros(p_sc.shape[0], dtype=np.float32)
     rval_sc = np.ones(p_sc.shape[0], dtype=np.float32)
 
-    # --- 1b. EVALUATE BODY / NECK / LEGS / TAIL SCALES (rand +/-5%, height 0.07 studs!) ---
+    # --- 1b. EVALUATE BODY / NECK / LEGS / TAIL WITH STRICT NON-AVERAGED WHOLE-SCALE GROOVE SWITCHES! ---
     if len(body_sub) > 0:
         pb = p_sc[body_sub]
-        d_sp, v_sp, w_sp, proj_sp, tan_sp = project_polyline_np(pb, sp_poly, sp_v, sp_w)
-        rel_sp = pb - proj_sp
-        lx_sp = rel_sp[:, 0]
-        up_sp = np.stack([np.zeros_like(tan_sp[:, 0]), -tan_sp[:, 2], tan_sp[:, 1]], axis=1)
-        up_sp = up_sp / np.maximum(1e-5, np.linalg.norm(up_sp, axis=1, keepdims=True))
-        lz_sp = np.sum(rel_sp * up_sp, axis=1)
-        theta_sp = np.arctan2(lx_sp, lz_sp)
-        rad_sp = np.maximum(0.20, np.sqrt(lx_sp * lx_sp + lz_sp * lz_sp))
-        u_b = (theta_sp * rad_sp) / np.maximum(0.15, w_sp)
-        v_b = v_sp.copy()
 
-        best_leg_d = np.full(pb.shape[0], 1e9, dtype=np.float32)
-        best_leg_u = np.zeros(pb.shape[0], dtype=np.float32)
-        best_leg_v = np.zeros(pb.shape[0], dtype=np.float32)
-        is_leg_px = np.zeros(pb.shape[0], dtype=bool)
+        # Layer 0 (Base): TORSO / BREAST / FLANK / TAIL (constant nominal radius 2.2 on breast -> zero shear!)
+        _, v_tr, w_tr, r_tr, proj_tr, tan_tr = project_polyline_np(pb, tr_poly, tr_v, tr_w, tr_r)
+        rel_tr = pb - proj_tr
+        lx_tr = rel_tr[:, 0]
+        up_tr = np.stack([np.zeros_like(tan_tr[:, 0]), -tan_tr[:, 2], tan_tr[:, 1]], axis=1)
+        up_tr = up_tr / np.maximum(1e-5, np.linalg.norm(up_tr, axis=1, keepdims=True))
+        lz_tr = np.sum(rel_tr * up_tr, axis=1)
+        theta_tr = np.arctan2(lx_tr, lz_tr)
+        u_tr = (theta_tr * r_tr) / np.maximum(0.15, w_tr)
+        hb, lb, gb, rvb, _ = eval_rounded_v_scales_np(u_tr, v_tr, rand_amp=0.05)
 
-        for ltype, sgn, l_poly, l_v, l_w in leg_polylines:
-            d_l, v_l, w_l, proj_l, tan_l = project_polyline_np(pb, l_poly, l_v, l_w)
-            side_ok = (pb[:, 0] * sgn > 0.95 * sx) & (pb[:, 2] < 6.05)
-            y_ok = ((pb[:, 1] < -0.55) & (pb[:, 1] > -4.35)) if ltype == "F" else ((pb[:, 1] > 0.55) & (pb[:, 1] < 4.20))
-            rad_lim = np.where(pb[:, 2] > 3.0, 1.95, 1.30)
-            use_l = side_ok & y_ok & (d_l < rad_lim) & (d_l < best_leg_d)
+        # Layer 1: NECK (nominal radius 0.70 -> 0.90; switches to breast cleanly on a complete rounded-V groove line!)
+        cand_nk = (pb[:, 1] < -2.15 + A.cfg.get("head_y_offset", 0.0) * 0.35) & (pb[:, 2] > A.p_neck_base.z - 0.85)
+        if np.any(cand_nk):
+            p_nk = pb[cand_nk]
+            d_nk, v_nk, w_nk, r_nk, proj_nk, tan_nk = project_polyline_np(p_nk, nk_poly, nk_v, nk_w, nk_r)
+            rel_nk = p_nk - proj_nk
+            lx_nk = rel_nk[:, 0]
+            up_nk = np.stack([np.zeros_like(tan_nk[:, 0]), -tan_nk[:, 2], tan_nk[:, 1]], axis=1)
+            up_nk = up_nk / np.maximum(1e-5, np.linalg.norm(up_nk, axis=1, keepdims=True))
+            lz_nk = np.sum(rel_nk * up_nk, axis=1)
+            theta_nk = np.arctan2(lx_nk, lz_nk)
+            u_nk = (theta_nk * r_nk) / np.maximum(0.15, w_nk)
+            hn, ln_, gn, rvn, act_nk = eval_rounded_v_scales_np(
+                u_nk, v_nk, rand_amp=0.05,
+                cell_mask_fn=lambda uc, vc: vc <= v_nk_cut,
+            )
+            use_nk = act_nk & (d_nk < 2.25 * sx)
+            if np.any(use_nk):
+                nk_idx = np.where(cand_nk)[0][use_nk]
+                hb[nk_idx] = hn[use_nk]
+                lb[nk_idx] = ln_[use_nk]
+                gb[nk_idx] = gn[use_nk]
+                rvb[nk_idx] = rvn[use_nk]
+
+        # Layer 2: LEGS & SHOULDERS / THIGHS (nominal radius 1.30 -> 0.65; NO top-edge row cutoff so EVERY scale is overlapped from above!)
+        for ltype, sgn, l_poly, l_v, l_w, l_r in leg_polylines:
+            y_ok = ((pb[:, 1] < -0.35) & (pb[:, 1] > -4.55)) if ltype == "F" else ((pb[:, 1] > 0.35) & (pb[:, 1] < 4.35))
+            cand_l = (pb[:, 0] * sgn > 0.45 * sx) & (pb[:, 2] < 6.05) & y_ok
+            if not np.any(cand_l):
+                continue
+            p_l = pb[cand_l]
+            d_l, v_l, w_l, r_l, proj_l, tan_l = project_polyline_np(p_l, l_poly, l_v, l_w, l_r)
+            in_rad = d_l < np.where(p_l[:, 2] > 3.0, 2.25 * (0.5 + 0.5 * A.slim_l), 1.45 * (0.5 + 0.5 * A.slim_l))
+            if not np.any(in_rad):
+                continue
+            rel_l = p_l - proj_l
+            out_dir = np.array([sgn, 0.0, 0.0], dtype=np.float32)
+            dot_ot = np.sum(tan_l * out_dir[None, :], axis=1, keepdims=True)
+            e1 = out_dir[None, :] - dot_ot * tan_l
+            e1 = e1 / np.maximum(1e-5, np.linalg.norm(e1, axis=1, keepdims=True))
+            e2 = np.cross(tan_l, e1)
+            c1 = np.sum(rel_l * e1, axis=1)
+            c2 = np.sum(rel_l * e2, axis=1)
+            th_l = np.arctan2(c2, c1)
+            u_l = (th_l * r_l) / np.maximum(0.20, w_l)
+
+            # Continuous lateral column mask (NO horizontal vc step!) -> ZERO horizontal line/triangles across front forelegs!
+            def leg_cell_mask(uc, vc):
+                return np.abs(uc) <= 2.85
+
+            hl, ll, gl, rvl, act_l = eval_rounded_v_scales_np(u_l, v_l, rand_amp=0.05, cell_mask_fn=leg_cell_mask)
+            # Smooth continuous leg mask: side of shoulder/thigh down to free leg, ZERO z=3.45 step!
+            use_l = act_l & in_rad & (p_l[:, 0] * sgn > 0.72 * sx) & (p_l[:, 2] < 6.05)
             if np.any(use_l):
-                rel_l = pb - proj_l
-                out_dir = np.array([sgn, 0.0, 0.0], dtype=np.float32)
-                dot_ot = np.sum(tan_l * out_dir[None, :], axis=1, keepdims=True)
-                e1 = out_dir[None, :] - dot_ot * tan_l
-                e1 = e1 / np.maximum(1e-5, np.linalg.norm(e1, axis=1, keepdims=True))
-                e2 = np.cross(tan_l, e1)
-                c1 = np.sum(rel_l * e1, axis=1)
-                c2 = np.sum(rel_l * e2, axis=1)
-                th_l = np.arctan2(c2, c1)
-                r_l = np.maximum(0.22, np.sqrt(c1 * c1 + c2 * c2))
-                u_l = (th_l * r_l) / np.maximum(0.20, w_l)
+                lg_idx = np.where(cand_l)[0][use_l]
+                hb[lg_idx] = hl[use_l]
+                lb[lg_idx] = ll[use_l]
+                gb[lg_idx] = gl[use_l]
+                rvb[lg_idx] = rvl[use_l]
 
-                best_leg_d = np.where(use_l, d_l, best_leg_d)
-                best_leg_u = np.where(use_l, u_l, best_leg_u)
-                best_leg_v = np.where(use_l, v_l, best_leg_v)
-                is_leg_px = is_leg_px | use_l
+        # Layer 2b: Upper dorsal TORSO scales overlap cleanly DOWN over shoulder/hip top on complete rounded-V grooves (|theta_cell| <= 1.15 rad)!
+        cand_dors = (pb[:, 2] > 4.95) & (pb[:, 1] > -4.35) & (pb[:, 1] < 4.35) & (np.abs(pb[:, 0]) > 0.45 * sx)
+        if np.any(cand_dors):
+            p_d = pb[cand_dors]
+            _, v_d, w_d, r_d, proj_d, tan_d = project_polyline_np(p_d, tr_poly, tr_v, tr_w, tr_r)
+            rel_d = p_d - proj_d
+            lx_d = rel_d[:, 0]
+            up_d = np.stack([np.zeros_like(tan_d[:, 0]), -tan_d[:, 2], tan_d[:, 1]], axis=1)
+            up_d = up_d / np.maximum(1e-5, np.linalg.norm(up_d, axis=1, keepdims=True))
+            lz_d = np.sum(rel_d * up_d, axis=1)
+            th_d = np.arctan2(lx_d, lz_d)
+            u_d = (th_d * r_d) / np.maximum(0.15, w_d)
+            # Complete dorsal torso scales rolling down to 66 deg (1.15 rad) -> sits cleanly at shoulder/hip ridge, leaving full deltoid plates intact!
+            w_over_r = w_d / np.maximum(0.20, r_d)
+            hd, ld, gd, rvd, act_d = eval_rounded_v_scales_np(
+                u_d, v_d, rand_amp=0.05,
+                cell_mask_fn=lambda uc, vc: np.abs(uc * w_over_r) <= 1.15,
+            )
+            use_d = act_d & (p_d[:, 2] > 5.05)
+            if np.any(use_d):
+                dr_idx = np.where(cand_dors)[0][use_d]
+                hb[dr_idx] = hd[use_d]
+                lb[dr_idx] = ld[use_d]
+                gb[dr_idx] = gd[use_d]
+                rvb[dr_idx] = rvd[use_d]
 
-        u_b = np.where(is_leg_px, best_leg_u, u_b)
-        v_b = np.where(is_leg_px, best_leg_v, v_b)
-
-        for sgn, a_poly, a_v, a_w in arm_polylines:
-            d_a, v_a, w_a, proj_a, tan_a = project_polyline_np(pb, a_poly, a_v, a_w)
-            use_a = (pb[:, 0] * sgn > 1.80 * sx) & (pb[:, 2] > 5.45) & (d_a < 1.15)
+        # Layer 3: WING ARMS (nominal radius 0.50; uninterrupted rows -> ZERO un-overlapped top roots!)
+        for sgn, a_poly, a_v, a_w, a_r in arm_polylines:
+            cand_a = (pb[:, 0] * sgn > 1.55 * sx) & (pb[:, 2] > 5.25)
+            if not np.any(cand_a):
+                continue
+            p_a = pb[cand_a]
+            d_a, v_a, w_a, r_a, proj_a, tan_a = project_polyline_np(p_a, a_poly, a_v, a_w, a_r)
+            in_rad = d_a < 1.25
+            if not np.any(in_rad):
+                continue
+            rel_a = p_a - proj_a
+            fwd_ref = np.array([0.0, -1.0, 0.0], dtype=np.float32)
+            dot_fa = np.sum(tan_a * fwd_ref[None, :], axis=1, keepdims=True)
+            e1 = fwd_ref[None, :] - dot_fa * tan_a
+            e1 = e1 / np.maximum(1e-5, np.linalg.norm(e1, axis=1, keepdims=True))
+            e2 = np.cross(tan_a, e1)
+            c1 = np.sum(rel_a * e1, axis=1)
+            c2 = np.sum(rel_a * e2, axis=1)
+            th_a = np.arctan2(c2, c1)
+            u_a = (th_a * r_a) / np.maximum(0.25, w_a)
+            ha, la, ga, rva, act_a = eval_rounded_v_scales_np(u_a, v_a, rand_amp=0.05)
+            use_a = act_a & in_rad & (p_a[:, 0] * sgn > 1.75 * sx)
             if np.any(use_a):
-                rel_a = pb - proj_a
-                fwd_ref = np.array([0.0, -1.0, 0.0], dtype=np.float32)
-                dot_fa = np.sum(tan_a * fwd_ref[None, :], axis=1, keepdims=True)
-                e1 = fwd_ref[None, :] - dot_fa * tan_a
-                e1 = e1 / np.maximum(1e-5, np.linalg.norm(e1, axis=1, keepdims=True))
-                e2 = np.cross(tan_a, e1)
-                c1 = np.sum(rel_a * e1, axis=1)
-                c2 = np.sum(rel_a * e2, axis=1)
-                th_a = np.arctan2(c2, c1)
-                r_a = np.maximum(0.20, np.sqrt(c1 * c1 + c2 * c2))
-                u_a = (th_a * r_a) / np.maximum(0.25, w_a)
-                u_b = np.where(use_a, u_a, u_b)
-                v_b = np.where(use_a, v_a, v_b)
-
-        hb, lb, gb, rvb = eval_rounded_v_scales_np(u_b, v_b, rand_amp=0.05)
+                am_idx = np.where(cand_a)[0][use_a]
+                hb[am_idx] = ha[use_a]
+                lb[am_idx] = la[use_a]
+                gb[am_idx] = ga[use_a]
+                rvb[am_idx] = rva[use_a]
 
         # Fade smoothly over 0.50 studs next to wing membrane joins
         min_jd2 = np.full(pb.shape[0], 1e9, dtype=np.float32)
@@ -1617,35 +1909,33 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
         hy = ph[:, 1] - A.p_head.y
         hz = ph[:, 2] - A.p_head.z
 
-        # Dedicated head-local axis: v runs along head-local axis (nose -> occiput tailward!), u = angle around that axis!
+        # Dedicated head-local axis: v runs along head-local axis (nose -> occiput tailward!), nominal r_h along snout!
         w_face, l_face = 0.45, 0.60
         s_h = hy + 2.55
         v_h = s_h / (0.65 * l_face)
         th_h = np.arctan2(hx, hz)
-        r_h = np.clip(np.sqrt(hx * hx + hz * hz), 0.38, 1.15)
-        u_h = (th_h * r_h) / w_face
+        t_sn = np.clip((hy + 2.40) / 2.90, 0.0, 1.0)
+        r_h_nom = 0.48 + 0.36 * t_sn
+        u_h = (th_h * r_h_nom) / w_face
 
         # Exact +/-2% per-scale random value!
-        hh, lh, gh, rvh = eval_rounded_v_scales_np(u_h, v_h, rand_amp=0.02)
+        hh, lh, gh, rvh, _ = eval_rounded_v_scales_np(u_h, v_h, rand_amp=0.02)
 
         # Exact 0.25-stud NO-SCALE clear zones around eyes, mouth groove, and nostrils!
         clear_fade = np.ones(ph.shape[0], dtype=np.float32)
 
-        # Eyes (both sides): clear within 0.25 studs of eye surface (eye center + 0.14 half-size + 0.25 -> 0.39 total)
         for sgn_e in (-1.0, 1.0):
             ec = np.array([sgn_e * 0.60 * hs_x, -0.75, 0.26], dtype=np.float32)
             de = np.linalg.norm(np.stack([hx - ec[0], hy - ec[1], hz - ec[2]], axis=1), axis=1)
             fe = np.clip((de - 0.36) / 0.16, 0.0, 1.0)
             clear_fade = np.minimum(clear_fade, fe * fe * (3.0 - 2.0 * fe))
 
-        # Nostrils (both sides): clear within 0.25 studs of nostrils
         for sgn_n in (-1.0, 1.0):
             nc = np.array([sgn_n * 0.28 * hs_x, -2.06, 0.27], dtype=np.float32)
             dn = np.linalg.norm(np.stack([hx - nc[0], hy - nc[1], hz - nc[2]], axis=1), axis=1)
             fn_ = np.clip((dn - 0.25) / 0.14, 0.0, 1.0)
             clear_fade = np.minimum(clear_fade, fn_ * fn_ * (3.0 - 2.0 * fn_))
 
-        # Closed mouth groove: clear within 0.25 studs vertically of bite line along snout!
         t_m = np.clip((hy + 2.42) / 2.47, 0.0, 1.0)
         z_bite = -0.095 - 0.145 * t_m + 0.04 * np.sin(t_m * math.pi)
         dz_m = np.abs(hz - z_bite)
@@ -1659,7 +1949,7 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
         grv_sc[head_sub] = gh * clear_fade
         rval_sc[head_sub] = 1.0 + (rvh - 1.0) * clear_fade
 
-    # --- 2. COMPOSE COLOR MAP + HEIGHT MAP (Review 3 Item 4 deeper high-contrast palette!) ---
+    # --- 2. COMPOSE COLOR MAP + HEIGHT MAP ---
     c_body = hex_lin3(cols["base"])
     c_lip = hex_lin3(cols["lip"])
     c_groove = hex_lin3(cols["groove"])
@@ -1682,9 +1972,8 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
     out_col[idx] = sc_col
     out_h[idx] = h_sc
 
-    # --- 3. REVIEW 3 ITEM 4: CRISP 0.10-STUD GROOVE-COLOUR LINE UNDER EVERY CHEST V-PLATE LOWER EDGE! ---
-    # Ensures all 11 chest/throat V-plates read unmistakably even in a 300px-wide render!
-    chest_zone = valid & ((part_id == 0) | (part_id == 1)) & (np.abs(pts[:, 0]) < 1.35) & (pts[:, 1] < -1.8) & (pts[:, 2] < 10.0)
+    # --- 3. REVIEW 1 ITEM 2: REFINED 0.06-STUD GROOVE LINE ON MIDDLE 80% OF EACH CHEST V-PLATE ONLY! ---
+    chest_zone = valid & ((part_id == 0) | (part_id == 1)) & (np.abs(pts[:, 0]) < 2.05 * sx) & (pts[:, 1] < -1.5) & (pts[:, 2] < A.p_head.z - 0.30)
     cz_idx = np.where(chest_zone)[0]
     if len(cz_idx) > 0 and chest_lower_edges:
         p_cz = pts[cz_idx]
@@ -1692,7 +1981,6 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
         for edge_pts, down_d in chest_lower_edges:
             dv_np = np.array([down_d.x, down_d.y, down_d.z], dtype=np.float32)
             ep_arr = np.array([[p.x, p.y, p.z] for p in edge_pts], dtype=np.float32)
-            # Distance of each chest-zone pixel to the lower V-edge polyline segments
             for si in range(len(ep_arr) - 1):
                 a = ep_arr[si]
                 b = ep_arr[si + 1]
@@ -1703,22 +1991,21 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
                 t = np.clip(np.sum((p_cz - a) * ab, axis=1) / l2, 0.0, 1.0)
                 proj = a + t[:, None] * ab[None, :]
                 rel = p_cz - proj
-                # Signed distance DOWNWARD past the plate's lower lip (0.0 .. +0.10 studs!)
                 along_down = np.sum(rel * dv_np[None, :], axis=1)
                 perp_vec = rel - along_down[:, None] * dv_np[None, :]
                 perp_d = np.linalg.norm(perp_vec, axis=1)
-                # Crisp 0.10-stud groove line right under the lower edge (tight 0.12 normal band so it stays on surface!)
-                in_band = (along_down >= -0.01) & (along_down <= 0.105) & (perp_d < 0.14)
-                str_b = np.where(in_band, np.clip(1.0 - np.maximum(0.0, along_down - 0.075) / 0.035, 0.0, 1.0), 0.0)
+                # Exact 0.06-stud groove line (softly feathered from 0.04..0.062 -> refined shadow, NEVER heavy black dashes!)
+                in_band = (along_down >= -0.008) & (along_down <= 0.062) & (perp_d < 0.11)
+                str_b = np.where(in_band, np.clip(1.0 - np.maximum(0.0, along_down - 0.040) / 0.024, 0.0, 1.0), 0.0)
                 g_line = np.maximum(g_line, str_b)
-        out_col[cz_idx] = out_col[cz_idx] * (1.0 - g_line[:, None]) + c_ch_groove[None, :] * g_line[:, None]
-        out_h[cz_idx] = np.clip(out_h[cz_idx] - 0.32 * g_line, 0.0, 1.0)
+        out_col[cz_idx] = out_col[cz_idx] * (1.0 - 0.85 * g_line[:, None]) + c_ch_groove[None, :] * (0.85 * g_line[:, None])
+        out_h[cz_idx] = np.clip(out_h[cz_idx] - 0.28 * g_line, 0.0, 1.0)
 
     # --- 4. CYCLES AO MULTIPLY (0.55 STRENGTH, DISTANCE 1.5 STUDS) + UNDERSIDE DEPTH ---
     ao_val = np.clip(ao_raw[:, 0], 0.0, 1.0)
     under_fac = np.clip((-nrms[:, 2] - 0.15) / 0.85, 0.0, 1.0)
-    under_jaw = (pts[:, 2] > 8.6) & (pts[:, 2] < 10.2) & (pts[:, 1] < -4.2) & (nrms[:, 2] < -0.20)
-    inner_leg = (pts[:, 2] < 4.5) & (np.abs(pts[:, 0]) < 1.95) & (pts[:, 0] * nrms[:, 0] < -0.25)
+    under_jaw = (pts[:, 2] > A.p_head.z - 1.85) & (pts[:, 2] < A.p_head.z - 0.25) & (pts[:, 1] < A.p_head.y + 0.55) & (nrms[:, 2] < -0.20)
+    inner_leg = (pts[:, 2] < 4.5) & (np.abs(pts[:, 0]) < 1.95 * sx) & (pts[:, 0] * nrms[:, 0] < -0.25)
     under_boost = np.clip(0.30 * under_fac + np.where(under_jaw, 0.25, 0.0) + np.where(inner_leg, 0.22, 0.0), 0.0, 0.46)
 
     ao_factor = (1.0 - 0.55 * ao_mult_tag * (1.0 - ao_val)) * (1.0 - under_boost * ao_mult_tag)
@@ -2053,14 +2340,15 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
     vert_weights = []
     inv_s = 1.0 / world_scale
 
+    sx_sk = 0.5 + 0.5 * A.slim_b
     for v in verts:
         p = v.co * inv_s   # Evaluate skinning envelopes in canonical H=6.0 coordinates!
         w = {}
 
-        is_wing_r = (p.x > 2.85 and p.z > 3.6) or (p.x > 1.65 and p.z > 6.50)
-        is_wing_l = (p.x < -2.85 and p.z > 3.6) or (p.x < -1.65 and p.z > 6.50)
-        is_head = (p.z > 9.35 and p.y < -1.35 and abs(p.x) < 2.65)
-        is_tail = (p.y > 3.55 and abs(p.x) < 2.65)
+        is_wing_r = (p.x > 3.25 * sx_sk and p.z > 3.6) or (p.x > 2.20 * sx_sk and p.y > -1.65 and p.z > 5.35) or (p.x > 1.65 * sx_sk and p.y > -2.35 and p.z > 6.40)
+        is_wing_l = (p.x < -3.25 * sx_sk and p.z > 3.6) or (p.x < -2.20 * sx_sk and p.y > -1.65 and p.z > 5.35) or (p.x < -1.65 * sx_sk and p.y > -2.35 and p.z > 6.40)
+        is_head = (p.z > A.p_head.z - 1.45 and p.y < A.p_head.y + 3.40 and abs(p.x) < 2.65)
+        is_tail = (p.y > 3.55 and abs(p.x) < 2.65 * sx_sk)
 
         if is_head:
             t_m = max(0.0, min(1.0, (p.y - (A.p_head.y - 2.48)) / 2.56))
@@ -2068,8 +2356,8 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
             if p.z < z_bite and p.y < A.p_head.y - 0.15 and abs(p.x) < 0.85:
                 w["Jaw"] = 0.85
                 w["Head"] = 0.15
-            elif p.z < 9.75 and p.y > A.p_head.y + 0.10:
-                t_hn = max(0.0, min(1.0, (p.z - 9.35) / 0.40))
+            elif p.z < A.p_head.z - 0.70 and p.y > A.p_head.y + 0.10 and abs(p.x) < 0.95:
+                t_hn = max(0.0, min(1.0, (p.z - (A.p_head.z - 1.15)) / 0.45))
                 w["Head"] = t_hn
                 w["Neck"] = 1.0 - t_hn
             else:
@@ -2187,14 +2475,15 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
             b.keyframe_insert(data_path="rotation_quaternion", frame=frame)
             b.keyframe_insert(data_path="scale", frame=frame)
 
-    # Frame 1: Approved Standing Pose
+    # Frame 1: Approved Standing Pose (drop rock_club tail slightly more so full 1.8 club sits cleanly below Brown's deeper chord=1.20 wing!)
     bpy.context.scene.frame_set(1)
     clear_pose()
     set_world_rot("WingR_Shoulder", 4, -8, 16)
     set_world_rot("WingR_Outer", -2, -2, 8)
     set_world_rot("WingL_Shoulder", 4, 8, -16)
     set_world_rot("WingL_Outer", -2, 2, -8)
-    set_world_rot("Tail1", -10, 0, 0)
+    t1_stand = -16 if A.cfg["tail_style"] == "rock_club" else -10
+    set_world_rot("Tail1", t1_stand, 0, 0)
     set_world_rot("Tail2", 44, 0, 0)
     set_world_rot("Tail3", 58, 0, 0)
     set_world_rot("Tail4", 58, 0, 0)
@@ -2210,8 +2499,8 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
     pb["WingL_Outer"].scale = Vector((0.76, 0.76, 0.76))
     set_world_rot("WingL_Shoulder", -4, -10, 28)
     set_world_rot("WingL_Outer", -8, -8, 12)
-    # On Green's diamond spade, dip Tail1 slightly (-14 vs -10) so the entire diamond fin frames cleanly below f4_tip in Hero!
-    t1_hero = -14 if A.cfg["tail_style"] == "diamond_spade" else -10
+    # Frame distinct tail tips cleanly inside open tail curl below trailing wingtip in Hero!
+    t1_hero = -20 if A.cfg["tail_style"] == "rock_club" else (-14 if A.cfg["tail_style"] == "diamond_spade" else -10)
     set_world_rot("Tail1", t1_hero, 0, -6)
     set_world_rot("Tail2", 44, 0, -6)
     set_world_rot("Tail3", 58, 0, -4)
@@ -2283,15 +2572,15 @@ def build_variant(variant_key: str):
     cur_body_tris = len(body_ref.data.loop_triangles)
 
     skull_obj, horns_eyes_obj = build_heavy_sculpted_head_and_horns(A)
-    saddle_obj = build_sculpted_smooth_saddle(A)
     wings_only_obj = build_approved_wings_only(A)
     body_details_obj = build_claws_and_variant_tail_details(A)
 
-    for o in (skull_obj, horns_eyes_obj, saddle_obj, wings_only_obj, body_details_obj):
+    for o in (skull_obj, horns_eyes_obj, wings_only_obj, body_details_obj):
         o.data.calc_loop_triangles()
-    est_chest_tris = 704
-    fixed_tris = sum(len(o.data.loop_triangles) for o in (skull_obj, horns_eyes_obj, saddle_obj, wings_only_obj, body_details_obj))
-    target_body_tris = max(5500, 19450 - fixed_tris - est_chest_tris)
+    est_chest_tris = 880
+    est_saddle_tris = 660
+    fixed_tris = sum(len(o.data.loop_triangles) for o in (skull_obj, horns_eyes_obj, wings_only_obj, body_details_obj))
+    target_body_tris = max(5200, 19450 - fixed_tris - est_chest_tris - est_saddle_tris)
     ratio = min(1.0, target_body_tris / float(max(1, cur_body_tris)))
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -2305,6 +2594,8 @@ def build_variant(variant_key: str):
 
     chest_v_obj, chest_lower_edges = build_sunk_chest_v_column(A, body_ref)
     chest_v_obj.data.calc_loop_triangles()
+    saddle_obj = build_sculpted_smooth_saddle(A, body_ref)
+    saddle_obj.data.calc_loop_triangles()
 
     bm_b = bmesh.new()
     bm_b.from_mesh(body_ref.data)
@@ -2337,7 +2628,7 @@ def build_variant(variant_key: str):
         c = f.calc_center_median()
         side = 0 if c.x < 0.0 else 1
         ax = abs(c.x)
-        if c.y < -2.30 and c.z > 6.10:
+        if c.y < -2.30 and c.z > A.p_neck_base.z + 0.15:
             rid = 1  # Neck L/R half-cylinder
         elif c.y >= 10.50:
             rid = 2  # Tail rear half-cone
@@ -2416,15 +2707,15 @@ def build_variant(variant_key: str):
     body_full.name = "DragonBodyFull"
     body_full.data.validate(verbose=False)
 
-    # ABF++ (`ANGLE_BASED`) unwrap on clean open shells + distortion rescue guard (bake.margin=2 < pack margin=0.0035 -> >=32 px/stud & 0 bleed!)
+    # ABF++ (`ANGLE_BASED`) unwrap on clean open shells + distortion rescue guard (bake.margin=2 < pack margin=0.0028 -> >=32 px/stud & 0 bleed!)
     bpy.ops.object.select_all(action="DESELECT")
     body_full.select_set(True)
     bpy.context.view_layer.objects.active = body_full
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.unwrap(method="ANGLE_BASED", fill_holes=True, correct_aspect=True, margin=0.0035)
+    bpy.ops.uv.unwrap(method="ANGLE_BASED", fill_holes=True, correct_aspect=True, margin=0.0028)
     bpy.ops.uv.average_islands_scale()
-    bpy.ops.uv.pack_islands(margin=0.0035, rotate=True, scale=True)
+    bpy.ops.uv.pack_islands(margin=0.0028, rotate=True, scale=True)
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Rescue ANY severely squashed/failed faces (< 14 px/stud) so shoulders & hips are NEVER blurry!
@@ -2450,10 +2741,10 @@ def build_variant(variant_key: str):
 
     if bad_count > 0:
         bpy.ops.object.mode_set(mode="EDIT")
-        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.0035, area_weight=0.5, scale_to_bounds=False)
+        bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.0028, area_weight=0.5, scale_to_bounds=False)
         bpy.ops.mesh.select_all(action="SELECT")
         bpy.ops.uv.average_islands_scale()
-        bpy.ops.uv.pack_islands(margin=0.0035, rotate=True, scale=True)
+        bpy.ops.uv.pack_islands(margin=0.0028, rotate=True, scale=True)
         bpy.ops.object.mode_set(mode="OBJECT")
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -2519,7 +2810,8 @@ def build_variant(variant_key: str):
         if abs(min_z) > 0.002:
             bpy.context.view_layer.objects.active = arm_obj
             bpy.ops.object.mode_set(mode="POSE")
-            arm_obj.pose.bones["Root"].location.z -= min_z
+            # Root bone points straight along world +Z, so bone-local Y translates along world +Z!
+            arm_obj.pose.bones["Root"].location.y -= min_z
             arm_obj.pose.bones["Root"].keyframe_insert(data_path="location", frame=fr)
             bpy.ops.object.mode_set(mode="OBJECT")
     bpy.context.scene.frame_set(1)
