@@ -2,10 +2,10 @@
 
 All assets in `art/models/dragons/` are **100% original procedural 3D models and baked procedural textures** created in Blender 5.3 headless from scratch, with zero external models, downloads, ForgeGUI calls, or third-party assets.
 
-## v2 Realistic & Epic (T-022)
+## v2 Realistic & Epic (T-022 Review 1 Fixes)
 | Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Baked Textures (<=1024px) | Source | Author | Licence |
 | --- | --- | --- | ---: | --- | --- | --- | --- |
-| `WB_DragonV2_Medium_Red` | Ember Crest v2 | Medium (~1.05x) | 18,798 | 3 × 1024×1024 PNG (`albedo`, `normal`, `roughness`) | Procedural (`build_red_v2.py` + Cycles bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Medium_Red` | Ember Crest v2 | Medium (~1.05x) | 19,232 | 2 × 1024×1024 PNG (`albedo`, `roughness`) | Procedural (`build_red_v2.py` + direct Cycles bake, real 3D scale plates) | 3D Artist | Original / Project-proprietary (WingBound) |
 
 ## v1 Chunky Stylized (T-012, kept untouched)
 | Asset Base Name | Working Name (placeholder) | Body / Scale | Triangles (<10k) | Source | Author | Licence |

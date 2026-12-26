@@ -747,13 +747,13 @@ def build_sculpted_smooth_saddle(A: DragonAnatomyV2):
     bm = bmesh.new()
     col_l, rgh_l = new_float_layers(bm)
 
-    # Exact Fix #8: length = 0.45 H = 2.70 (Y = -2.45 front pommel to Y = +0.30 rear cantle)!
-    # Seat raised cleanly at Z = 6.56; front pommel & rear cantle lips rise +0.08 H (+0.48) to Z = 7.06!
+    # Exact Fix #8: length = 0.45 H = 2.70 (Y = -2.65 front pommel to Y = +0.05 rear cantle)!
+    # Seat raised smoothly at Z = 6.72; curved front pommel & rear cantle lips rise +0.085 H (+0.51) to Z = 7.23!
     # Unmistakably silhouetted behind the S-curve neck in BOTH Hero 3/4 and Side views!
     n_len = 14
     n_arc = 10
-    y_start = -2.48
-    y_end = 0.32
+    y_start = -2.65
+    y_end = 0.05
 
     # Profile along Y: raised curved front pommel -> deep smooth concave rider seat -> raised curved rear cantle!
     grid_top = []
@@ -761,21 +761,21 @@ def build_sculpted_smooth_saddle(A: DragonAnatomyV2):
     for i in range(n_len + 1):
         u = i / float(n_len)
         y = y_start + (y_end - y_start) * u
-        lip_f = math.exp(-((u - 0.09) / 0.16) ** 2) * (0.085 * H)
-        lip_r = math.exp(-((u - 0.91) / 0.16) ** 2) * (0.085 * H)
-        end_taper = math.sin(u * math.pi) ** 0.35
-        z_seat = 6.56 + (lip_f + lip_r) * (0.58 + 0.42 * end_taper)
-        half_w = (0.86 + 0.62 * math.sin(u * math.pi)) * (0.55 + 0.45 * end_taper)
+        lip_f = math.exp(-((u - 0.10) / 0.16) ** 2) * (0.090 * H)
+        lip_r = math.exp(-((u - 0.90) / 0.16) ** 2) * (0.090 * H)
+        end_taper = math.sin(u * math.pi) ** 0.30
+        z_seat = 6.72 + (lip_f + lip_r) * (0.60 + 0.40 * end_taper)
+        half_w = (0.88 + 0.60 * math.sin(u * math.pi)) * (0.58 + 0.42 * end_taper)
 
         row_t, row_b = [], []
         for j in range(n_arc + 1):
             v = -1.0 + 2.0 * (j / float(n_arc))
             av = abs(v)
             x = v * half_w
-            skirt_drop = 0.88 * (av ** 2.0)
-            rim_bump = 0.08 * math.sin(av * math.pi)
+            skirt_drop = 0.96 * (av ** 2.0)
+            rim_bump = 0.10 * math.sin(av * math.pi)
             zt = z_seat - skirt_drop + rim_bump
-            zb = zt - (0.36 * (1.0 - 0.40 * av))
+            zb = zt - (0.38 * (1.0 - 0.38 * av))
             row_t.append(bm.verts.new(Vector((x, y, zt))))
             row_b.append(bm.verts.new(Vector((x, y, zb))))
         grid_top.append(row_t)
@@ -1090,21 +1090,21 @@ def build_real_3d_scale_plates(A: DragonAnatomyV2, body_ref):
                 lift_deg=10.0, wrap_r=0.80, n_cols=2, col_layer=col_l, rough_layer=rgh_l,
             )
 
-        # 10 tightly-shingled thigh/haunch plates per side (3 interlocking columns!)
+        # 10 tightly-shingled thigh/haunch plates per side placed cleanly on the convex outer thigh muscle!
         th_grid = [
-            # Front-outer thigh (4 overlapping rows)
-            (Vector((2.58, 1.55, 5.05)), 1.38, 1.12, Vector((0.82, -0.54, 0.12)), 0.05),
-            (Vector((2.74, 1.48, 4.38)), 1.48, 1.15, Vector((0.86, -0.48, 0.08)), 0.15),
-            (Vector((2.68, 1.44, 3.70)), 1.38, 1.10, Vector((0.86, -0.46, 0.04)), 0.20),
-            (Vector((2.48, 1.50, 3.04)), 1.22, 1.00, Vector((0.82, -0.50, 0.02)), 0.25),
+            # Front-outer thigh (4 overlapping rows, cleanly below the hip crease!)
+            (Vector((2.70, 1.56, 4.62)), 1.32, 1.06, Vector((0.86, -0.50, 0.08)), 0.05),
+            (Vector((2.76, 1.50, 4.02)), 1.40, 1.10, Vector((0.88, -0.46, 0.05)), 0.12),
+            (Vector((2.66, 1.48, 3.42)), 1.34, 1.06, Vector((0.86, -0.46, 0.03)), 0.20),
+            (Vector((2.48, 1.56, 2.86)), 1.20, 0.98, Vector((0.82, -0.50, 0.02)), 0.25),
             # Mid-outer haunch (4 overlapping rows)
-            (Vector((2.92, 2.30, 4.98)), 1.44, 1.14, Vector((0.98, -0.05, 0.12)), 0.10),
-            (Vector((3.00, 2.26, 4.30)), 1.50, 1.16, Vector((0.98, -0.05, 0.08)), 0.18),
-            (Vector((2.84, 2.22, 3.62)), 1.38, 1.08, Vector((0.96, 0.02, 0.04)), 0.25),
-            (Vector((2.62, 2.26, 2.98)), 1.20, 0.98, Vector((0.94, 0.08, 0.02)), 0.30),
+            (Vector((3.00, 2.26, 4.66)), 1.38, 1.10, Vector((0.98, -0.04, 0.08)), 0.08),
+            (Vector((3.04, 2.22, 4.06)), 1.44, 1.12, Vector((0.98, -0.04, 0.05)), 0.16),
+            (Vector((2.88, 2.20, 3.46)), 1.34, 1.06, Vector((0.96, 0.02, 0.03)), 0.24),
+            (Vector((2.64, 2.24, 2.88)), 1.18, 0.96, Vector((0.94, 0.08, 0.02)), 0.28),
             # Rear haunch pair (2 plates -> 10 total!)
-            (Vector((2.72, 3.00, 4.68)), 1.32, 1.08, Vector((0.88, 0.42, 0.10)), 0.18),
-            (Vector((2.58, 2.96, 4.00)), 1.24, 1.02, Vector((0.88, 0.42, 0.06)), 0.28),
+            (Vector((2.76, 2.94, 4.44)), 1.28, 1.04, Vector((0.90, 0.40, 0.08)), 0.16),
+            (Vector((2.62, 2.90, 3.84)), 1.20, 0.98, Vector((0.90, 0.40, 0.04)), 0.25),
         ]
         for pos_r, wm, hm, nh, tn in th_grid:
             add_conforming_shield_plate(
@@ -1339,30 +1339,30 @@ def build_wings_claws_and_tail_details(A: DragonAnatomyV2):
         w_sp = 0.24 * (1.0 - 0.40 * u)
         add_dorsal_spike(bm, p + up * (rad * 0.86), -tan, up, height=h_sp, length=l_sp, width=w_sp, sweep=0.72, col_layer=col_l, rough_layer=rgh_l)
 
-    # FIX #7: Barbed Spearhead Tail Tip (~0.30 H = 1.80 long, 2 pairs of swept hooks, body red-brown #6E2222 / #8A2E2A!)
+    # FIX #7: Barbed Spearhead Tail Tip (~0.30 H = 1.80 long, 2 bold pairs of swept hooks, body red-brown #6E2222 / #8A2E2A!)
     t_dir = (A.p_tail_tip - A.p_tail_4).normalized()
     t_right = Vector((-1, 0, 0))
     t_up = t_right.cross(t_dir).normalized()
-    spear_len = 0.30 * H  # 1.80 exact!
+    spear_len = 0.32 * H  # ~1.92 bold spearhead blade!
     sp_ctrl = [
         A.p_tail_tip - t_dir * 0.22,
-        A.p_tail_tip + t_dir * (spear_len * 0.55) + t_up * 0.14,
-        A.p_tail_tip + t_dir * (spear_len * 1.05) + t_up * 0.36,
+        A.p_tail_tip + t_dir * (spear_len * 0.52) + t_up * 0.16,
+        A.p_tail_tip + t_dir * (spear_len * 1.05) + t_up * 0.38,
     ]
-    add_tube(bm, sp_ctrl, 0.24, 0.025, n_sides=6, segs=3, smooth=False, col_layer=col_l, rough_layer=rgh_l, col=COL_BODY, rough=ROUGH_BODY)
+    add_tube(bm, sp_ctrl, 0.28, 0.03, n_sides=6, segs=3, smooth=False, col_layer=col_l, rough_layer=rgh_l, col=COL_BODY, rough=ROUGH_BODY)
 
-    # 2 sleek pairs of swept-back barbed spearhead hooks (clean arrow/dragon-barb silhouette, ZERO collision!)
+    # 2 bold, unmistakable pairs of swept-back dragon spearhead barbs (clearly readable in Hero, Side & Silhouette!)
     hook_pairs = [
-        (0.18 * spear_len, 0.44 * spear_len, 0.58, 0.42),   # Pair 1: bold swept-back barbs
-        (0.56 * spear_len, 0.34 * spear_len, 0.52, 0.36),   # Pair 2: sharp forward spear barbs
+        (0.16 * spear_len, 0.56 * spear_len, 0.56, 0.62),   # Pair 1: bold primary swept hooks
+        (0.54 * spear_len, 0.42 * spear_len, 0.50, 0.54),   # Pair 2: sharp forward spear barbs
     ]
     for off_l, h_len, side_sp, up_sp in hook_pairs:
         for sgn_h in (-1.0, 1.0):
             hb = A.p_tail_tip + t_dir * off_l
-            hdir = (t_right * (sgn_h * side_sp) + t_up * up_sp - t_dir * 0.62).normalized()
-            hm = hb + hdir * (h_len * 0.55)
-            he = hm + (hdir - t_dir * 0.35).normalized() * (h_len * 0.50)
-            add_tube(bm, [hb, hm, he], 0.15, 0.02, n_sides=5, segs=2, smooth=False, col_layer=col_l, rough_layer=rgh_l, col=COL_RIDGE, rough=ROUGH_BODY)
+            hdir = (t_right * (sgn_h * side_sp) + t_up * up_sp - t_dir * 0.56).normalized()
+            hm = hb + hdir * (h_len * 0.54)
+            he = hm + (hdir - t_dir * 0.38).normalized() * (h_len * 0.54)
+            add_tube(bm, [hb, hm, he], 0.18, 0.022, n_sides=5, segs=2, smooth=False, col_layer=col_l, rough_layer=rgh_l, col=COL_RIDGE, rough=ROUGH_BODY)
 
     mdata = bpy.data.meshes.new("DragonWingsClawsTail_Mesh")
     bm.to_mesh(mdata)
@@ -1665,11 +1665,11 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj):
     set_world_rot("WingR_Outer", -2, -2, 8)
     set_world_rot("WingL_Shoulder", 4, 8, -16)
     set_world_rot("WingL_Outer", -2, 2, -8)
-    # Wide-open ~200-deg upward & forward C-curl (rest tail has +32 deg curve + 150 deg posed curl -> ZERO self-collision!)
-    set_world_rot("Tail1", -6, 0, 0)
-    set_world_rot("Tail2", 42, 0, 0)
-    set_world_rot("Tail3", 54, 0, 0)
-    set_world_rot("Tail4", 54, 0, 0)
+    # Wide-open ~200-deg upward & forward C-curl (rest tail has +32 deg curve + 158 deg posed curl -> cleanly clear of wingtip!)
+    set_world_rot("Tail1", -10, 0, 0)
+    set_world_rot("Tail2", 44, 0, 0)
+    set_world_rot("Tail3", 58, 0, 0)
+    set_world_rot("Tail4", 58, 0, 0)
     key_all(1)
 
     # --- Frame 10: CONCEPT HERO POSE (matches art/concepts/dragon_03_red_epic.png!) ---
@@ -1682,7 +1682,7 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj):
     set_world_rot("Head", 4, 0, 22)       # fierce gaze turned left toward the 3/4 camera!
 
     # Near wing (+X Right): HIGHEST & WIDEST dominating the upper-right of the frame!
-    set_world_rot("WingR_Shoulder", 2, -12, 16)
+    set_world_rot("WingR_Shoulder", 2, -13, 16)
     set_world_rot("WingR_Outer", -2, -4, 4)
 
     # Far wing (-X Left): SMALLER & LOWER, extending cleanly out to the UPPER-LEFT behind the dragon's head!
@@ -1691,11 +1691,11 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj):
     set_world_rot("WingL_Shoulder", -4, -10, 28)   # sweeps out to UPPER-LEFT behind the head, wrist lower than near wing!
     set_world_rot("WingL_Outer", -8, -8, 12)       # gracefully arched outward-left above the shoulder, WELL above floor!
 
-    # Wide-open ~200-deg upward & forward C-curl tail framed cleanly in open air below the near wing!
-    set_world_rot("Tail1", -6, 0, -6)
-    set_world_rot("Tail2", 42, 0, -6)
-    set_world_rot("Tail3", 54, 0, -4)
-    set_world_rot("Tail4", 54, 0, 4)
+    # Wide-open ~200-deg upward & forward C-curl tail framed cleanly in open air below the near wing (spearhead clearly visible!)
+    set_world_rot("Tail1", -10, 0, -6)
+    set_world_rot("Tail2", 44, 0, -6)
+    set_world_rot("Tail3", 58, 0, -4)
+    set_world_rot("Tail4", 58, 0, 4)
     key_all(10)
 
     # --- Frame 20: FLYING POSE ---
