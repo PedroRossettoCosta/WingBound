@@ -233,7 +233,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-026: Realistic references for the other five dragons  [M3]
-- Status: in progress
+- Status: done: all six realistic pictures in art/concepts, checked by the Art Director (use them for colour, head, horns and tail, not for the outline)
 - Owner: Concept Artist
 - Owned directory: `art/concepts/`
 - Spec: same style and quality as `dragon_03_red_epic.png` (Pedro: "thats how i like it"), one picture each for Green, Dark Navy Blue, Brown, White with blue eyes, Black. Each keeps its own horns, tail, size and colors. Only image generation included in the plan, never ForgeGUI.
@@ -261,7 +261,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: one item at a time, in that order
 
 ### T-030: The other five realistic dragons  [M3]
-- Status: in progress
+- Status: Red and Green PASS; Brown in its second round since 08:31 (docs/T-030-review-2.md); then Navy, White, Black
 - Owner: 3D Artist
 - Owned directory: `art/models/dragons/`
 - Spec: Red v2 is approved. First put `docs/T-022-review-3.md` items 3, 4 and 5 into the shared build script and rebuild Red with them. Then Green, stop for one review by the Art Director, then Brown, Dark Navy Blue, White with blue eyes, Black. Bodies, sizes, horns and tails from `docs/style-guide.md`; look from `art/concepts/dragon_0X_*_epic.png`, or the shape notes in `art/concepts/INDEX.md` where a picture is missing. Under 20,000 triangles, 17 bones with the same names, 1024 maps. Each must be recognizable by outline alone.
