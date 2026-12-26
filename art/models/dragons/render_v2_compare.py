@@ -328,8 +328,9 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
     saved = {}
     for m in meshes:
         saved[m] = list(m.data.materials)
-        m.data.materials.clear()
-        m.data.materials.append(bmat)
+        # Swap slots IN PLACE (NEVER call .clear(), which resets every polygon's material_index to 0!)
+        for i in range(len(m.data.materials)):
+            m.data.materials[i] = bmat
 
     setup_world("silhouette")
     cam_obj.data.lens = 48.0
@@ -338,9 +339,8 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
     bpy.ops.render.render(write_still=True)
 
     for m, mats in saved.items():
-        m.data.materials.clear()
-        for mt in mats:
-            m.data.materials.append(mt)
+        for i, mt in enumerate(mats):
+            m.data.materials[i] = mt
     scene.render.resolution_x, scene.render.resolution_y = old_x, old_y
     print(f"[SILHOUETTE_OK] {out_png}")
 

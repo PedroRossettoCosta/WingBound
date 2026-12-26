@@ -369,7 +369,7 @@ def add_tube(
     vrings, new_faces = add_loft(
         bm, rings, n_sides=n_sides, cap_start=True, cap_end=True, smooth=smooth, mat_idx=mat_idx,
         col_layer=col_layer, rough_layer=rough_layer, col=col, rough=rough, tag_layer=tag_layer, tag=tag,
-        mark_uv_seams=(horn_cfg is not None or mat_idx == 1),
+        mark_uv_seams=(horn_cfg is not None or mat_idx == 1 or (tag is not None and abs(tag[0] - 0.4) < 0.02)),
     )
 
     if horn_cfg is not None and col_layer is not None:
@@ -1117,10 +1117,12 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
             side_taper = max(0.0, 1.0 - (au ** 2.6))
             # Tuck outer 10% bevel cleanly -0.045 inside the body mesh so ZERO grazing coplanar sawtooth edges appear!
             tuck_edge = -0.045 * max(0.0, (au - 0.82) / 0.18) ** 1.4
-            # Review 2 Change 3 EXACT: real overlap (0.22 bot, 0.11 mid, 0.01 top) + centre keel (+0.08 at u=0, gone by |u|=0.3)!
-            keel_add = 0.08 * (max(0.0, 1.0 - au / 0.30) ** 1.4)
-            proud_bot = (0.22 + keel_add) * side_taper + tuck_edge
-            proud_mid = (0.11 + keel_add * 0.60) * side_taper + tuck_edge
+            # Review 2 Change 3 EXACT across breast (0.22 bot, 0.11 mid, 0.01 top + 0.08 centre keel),
+            # gently tapered on narrow upper throat (u_ch < 0.40) so side throat profile stays sleek instead of shark-toothed!
+            thr_scale = 0.58 + 0.42 * min(1.0, u_ch / 0.40)
+            keel_add = (0.08 * thr_scale) * (max(0.0, 1.0 - au / 0.30) ** 1.4)
+            proud_bot = (0.22 * thr_scale + keel_add) * side_taper + tuck_edge
+            proud_mid = (0.11 * thr_scale + keel_add * 0.60) * side_taper + tuck_edge
             proud_top = (0.01 + keel_add * 0.20) * side_taper + tuck_edge
 
             pb_front = lb + nb * proud_bot
