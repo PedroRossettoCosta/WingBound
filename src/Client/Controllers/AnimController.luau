@@ -123,6 +123,10 @@ local FIST_PLAY_RATE = FIST_CLIPS.rate -- the clip plays at most this fast into 
 local FIST_FADE_IN = 0.08 -- seconds, into a punch (and between punches)
 local FIST_FADE_OUT = 0.25 -- seconds, back to the normal Roblox idle/walk
 local MOCAP_RUN_SPEED = 10 -- studs/s the run clip was captured at (playback speeds up to match)
+-- Sword out, not sprinting: above this speed the legs switch from the side-on stepping stance to the mocap
+-- sword run as a jog (2026-12-03: sword walk 9 -> 11.25 studs/s is jogging pace; stepping got frantic at ~7 steps/s
+-- with the legs at full stretch). In shift lock the legs turn toward the movement (LOCO.maxHipYaw), torso faces forward.
+local SWORD_JOG_FROM = 7.5
 local MOCAP_FADE_ATTACK = 0.12 -- crossfade into an attack (from idle or from the previous hit)
 local MOCAP_FADE_IDLE = 0.4 -- crossfade back to idle/run after the hold
 local MOCAP_LINGER = 0.35 -- hold the end pose of a hit this long, so the next click continues from it
@@ -837,7 +841,16 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local s = state :: any
 	s.mocapClock = (s.mocapClock or 0) + dt
 	local now = s.mocapClock
-	s.mocapRunPhase = (s.mocapRunPhase or 0) + dt * math.clamp(speed / MOCAP_RUN_SPEED, 0.6, 2.4)
+	-- direction relative to the facing (shift lock): legs turn toward it, backwards plays the run in reverse
+	local rootPart = state.model:FindFirstChild("HumanoidRootPart")
+	local lv = if rootPart and rootPart:IsA("BasePart")
+		then rootPart.CFrame:VectorToObjectSpace(rootPart.AssemblyLinearVelocity) * Vector3.new(1, 0, 1)
+		else Vector3.zero
+	local heading = if moving and lv.Magnitude > 1 then math.atan2(lv.X, -lv.Z) else 0
+	local backwards = math.abs(heading) > math.rad(110)
+	local legYaw = math.clamp(if backwards then heading - math.sign(heading) * math.pi else heading, -LOCO.maxHipYaw, LOCO.maxHipYaw)
+	s.mocapLegYaw = (s.mocapLegYaw or 0) + (legYaw - (s.mocapLegYaw or 0)) * math.min(1, dt * 8)
+	s.mocapRunPhase = ((s.mocapRunPhase or 0) + dt * math.clamp(speed / MOCAP_RUN_SPEED, 0.6, 2.4) * (if backwards then -1 else 1)) % run.length
 	s.mocapMoveW = (s.mocapMoveW or 0) + ((if moving then 1 else 0) - (s.mocapMoveW or 0)) * math.min(1, dt * 8)
 
 	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
@@ -946,8 +959,24 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 			end
 		end
 		-- Walking without clips: the body keeps the idle stance and FootLock.step moves the feet (below);
-		-- only sprinting blends to the run clip.
-		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapSprintW
+		-- jogging (sword walk speed) and sprinting blend to the run clip.
+		local jogging = state.model:GetAttribute("Sprinting") ~= true and lv.Magnitude > SWORD_JOG_FROM
+		s2.mocapJogW = (s2.mocapJogW or 0) + ((if jogging then 1 else 0) - (s2.mocapJogW or 0)) * math.min(1, dt * 8)
+		s2.mocapRunW = math.max(s2.mocapSprintW, s2.mocapJogW)
+		if math.abs(s.mocapLegYaw) > 1e-3 then
+			movePose = table.clone(movePose)
+			local yaw = s.mocapLegYaw
+			if movePose.Root then
+				movePose.Root = CFrame.Angles(0, -yaw, 0) * movePose.Root
+			end
+			if movePose.Waist then
+				movePose.Waist = CFrame.Angles(0, yaw * 0.8, 0) * movePose.Waist
+			end
+			if movePose.Neck then
+				movePose.Neck = CFrame.Angles(0, yaw * 0.2, 0) * movePose.Neck
+			end
+		end
+		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapRunW
 		target = MocapPlayer.blend(
 			applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip),
 			movePose,
@@ -973,7 +1002,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
 	if key == "loco" and USE_WALK_CLIPS and grounded and (s.mocapSprintW or 0) < 0.5 then
 		pose = FootLock.apply(state.model, pose, dt)
-	elseif grounded and (key ~= "loco" or (s.mocapSprintW or 0) < 0.5) then
+	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
 		pose = FootLock.step(state.model, pose, dt)
 	else

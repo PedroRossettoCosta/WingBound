@@ -110,6 +110,12 @@ local function isAttackLocked(e: Entity): boolean
 	return now() < e.attackLockUntil
 end
 
+-- Inside someone's combo: locked, or the lock just ran out and the combo can still chain (PRESSURE_CHAIN).
+-- A dash here is an escape (on cooldown).
+local function isPressured(e: Entity): boolean
+	return isAttackLocked(e) or (e.pressuredBy ~= nil and now() < e.attackLockUntil + COMBAT.PRESSURE_CHAIN)
+end
+
 local function isBroken(e: Entity): boolean
 	return now() < e.brokenUntil
 end
@@ -548,8 +554,13 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	-- until this attack is over (+ grace for the next click).
 	local lockEnd = t + def.windup + def.recovery + COMBAT.PRESSURE_GRACE
 	for _, other in _entities do
-		if other.pressuredBy == e and t < other.attackLockUntil then
-			other.attackLockUntil = math.max(other.attackLockUntil, lockEnd)
+		if other.pressuredBy == e then
+			local stillLocked = t < other.attackLockUntil
+			-- just ran out and they did nothing with the gap: the combo continues
+			local chained = t < other.attackLockUntil + COMBAT.PRESSURE_CHAIN and other.phase == "Idle" and not other.defending
+			if stillLocked or chained then
+				other.attackLockUntil = math.max(other.attackLockUntil, lockEnd)
+			end
 		end
 	end
 	-- NPCs step into their swings (players lunge on their own client; see AnimController).
@@ -793,7 +804,7 @@ local function onAction(player: Player, action: unknown)
 			return
 		end
 		-- Under pressure: the dash is an escape out of the combo, on its own long cooldown.
-		if isAttackLocked(e) then
+		if isPressured(e) then
 			if t < e.escapeReadyAt then
 				return
 			end
@@ -803,6 +814,7 @@ local function onAction(player: Player, action: unknown)
 			e.model:SetAttribute("EscapeReadyAt", workspace:GetServerTimeNow() + MOVE.ESCAPE_COOLDOWN)
 			fx(Net.FX.Escape, e.model, nil, MOVE.ESCAPE_COOLDOWN)
 		end
+		e.pressuredBy = nil -- any dash (escape, or a normal one in a gap) ends the combo chain
 		if e.phase == "Recovery" then
 			cancelAttack(e)
 		end
@@ -895,6 +907,7 @@ local function update(dt: number)
 		setAttr(model, "Defending", e.defending)
 		setAttr(model, "Stunned", isStunned(e))
 		setAttr(model, "AttackLocked", isAttackLocked(e))
+		setAttr(model, "Pressured", isPressured(e))
 		setAttr(model, "Broken", isBroken(e))
 		setAttr(model, "Sprinting", e.sprinting)
 	end
