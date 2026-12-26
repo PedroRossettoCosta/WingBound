@@ -39,7 +39,7 @@ function Controller:Start()
 	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
 	remote.OnClientEvent:Connect(flame)
 	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
-	powerRemote.OnClientEvent:Connect(function(power: string)
+	powerRemote.OnClientEvent:Connect(function(power: string?)
 		Controller.Power = power
 	end)
 	local gui = Instance.new("ScreenGui")
@@ -49,6 +49,9 @@ function Controller:Start()
 	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
 	gui.DisplayOrder = 2
 	local held: {[string]: boolean} = {}
+	local function modal(): boolean
+		return player:GetAttribute("QuestModal") == true
+	end
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local buttons: {[string]: TextButton} = {}
 	local function bind(action: string, index: number, key: Enum.KeyCode, pad: Enum.KeyCode)
@@ -72,6 +75,7 @@ function Controller:Start()
 		local vertical = action == "Up" or action == "Down"
 		if vertical then
 			button.InputBegan:Connect(function(input)
+				if modal() then return end
 				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
 				held[action] = true
 				input:GetPropertyChangedSignal("UserInputState"):Connect(function()
@@ -81,10 +85,12 @@ function Controller:Start()
 				end)
 			end)
 		else
-			button.Activated:Connect(function() remote:FireServer(action) end)
+			button.Activated:Connect(function()
+				if not modal() then remote:FireServer(action) end
+			end)
 		end
 		CAS:BindActionAtPriority("Dragon"..action, function(_, state)
-			if not button.Visible then return Enum.ContextActionResult.Pass end
+			if modal() or not button.Visible then return Enum.ContextActionResult.Pass end
 			if vertical then
 				held[action] = state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change
 			elseif state == Enum.UserInputState.Begin then
@@ -116,6 +122,9 @@ function Controller:Start()
 	local savedMax = player.CameraMaxZoomDistance
 	local hidden: {[GuiButton]: boolean} = {}
 	local function refresh()
+		gui.Enabled = not modal()
+		if modal() then table.clear(held) end
+		if not player:GetAttribute("DragonId") then Controller.Power = nil end
 		local mounted = player:GetAttribute("Mounted") == true
 		local mode = player:GetAttribute("FlightMode")
 		if mounted and not savedMin then
@@ -164,7 +173,7 @@ function Controller:Start()
 		end
 	end
 	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
-	for _, attr in {"Mounted","FlightMode","DragonId","BreathReadyAt"} do
+	for _, attr in {"Mounted","FlightMode","DragonId","BreathReadyAt","QuestModal"} do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	UIS.LastInputTypeChanged:Connect(refresh)
@@ -190,7 +199,7 @@ function Controller:Start()
 		elapsed = 0
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
-		if savedMin and hum and player:GetAttribute("FlightMode") ~= "Ground" then
+		if not modal() and savedMin and hum and player:GetAttribute("FlightMode") ~= "Ground" then
 			local move = hum.MoveDirection
 			remote:FireServer("Steer", Vector3.new(move.X, (if held.Up then 1 else 0) - (if held.Down then 1 else 0), move.Z))
 		end

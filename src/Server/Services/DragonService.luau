@@ -317,6 +317,13 @@ function Service:Start()
 	local function join(player: Player)
 		player:SetAttribute("Mounted", false)
 		player:SetAttribute("BreathReadyAt", 0)
+		player:GetAttributeChangedSignal("DragonId"):Connect(function()
+			if not Service.getDragon(player) then
+				Service.dismount(player)
+				bondedPowers[player] = nil
+				powerRemote:FireClient(player, nil)
+			end
+		end)
 		player.CharacterRemoving:Connect(function() Service.dismount(player) end)
 	end
 	Players.PlayerAdded:Connect(join)
