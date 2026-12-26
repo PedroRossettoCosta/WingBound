@@ -206,7 +206,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: improve the wing membranes and horns
 
 ### T-023: Polish walking, punching and sword swings  [M2]
-- Status: waiting for the ChatGPT limit (07:23), stays with the Animator
+- Status: next, after T-035; offline first, Studio after QA
 - Owner: Animator, reviewed by the Lead Animator
 - Owned directory: animation modules in `src/Shared/Mocap`, `src/Shared/Modules` (Poses, AnimClips, FootLock, ArmIK, MocapPlayer) and `AnimController`
 - Spec: Pedro, 2026-12-26: "not change them but polish them to look cool and satisfying". Same moves and same combat timings: the hit moments, windups and lengths in Config stay. Improve anticipation, easing, follow-through, hip and shoulder weight, foot planting, blends between moves, and a short hold on impact.
@@ -297,7 +297,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-035: Dragon buttons freeze when touch turns on mid-game  [M3]
-- Status: ready, before T-023 (small)
+- Status: in progress since 07:35
 - Owner: Animator
 - Owned directory: `src/Client/Controllers/FlightController.luau`
 - Spec: found by QA in T-021. Play started as desktop, then became a phone. After mounting, the button still said Mount, Fly and Off never appeared, and the Fire countdown stuck at 1; no console error. Likely cause, not proven: in `refresh()` the loop with `CAS:GetButton("WB_...")` runs before the dragon buttons are updated and waits forever when the combat buttons were never created. Fix so it cannot matter: update the dragon buttons first, then hide the combat buttons in a separate thread, at most one waiting per button, and check again that the player is still mounted before hiding. On dismount every hidden button must come back. Also have the Engineer check `applyTouchLayout` in InputController, which calls GetButton too. This may also hit a PC with a touch screen.
