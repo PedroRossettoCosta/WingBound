@@ -411,7 +411,7 @@ local function dialog(gui: ScreenGui, title: string, body: string, grid: boolean
 		content.Size = UDim2.fromScale(1,0)
 		content.AutomaticSize = Enum.AutomaticSize.Y
 		local cells = Instance.new("UIGridLayout")
-		cells.CellSize = UDim2.new(.5,-CARD.Gap/2,0,CARD.ButtonHeight)
+		cells.CellSize = UDim2.new(.5,-CARD.Gap/2-1,0,CARD.ButtonHeight)
 		cells.CellPadding = UDim2.fromOffset(CARD.Gap,CARD.Gap)
 		cells.SortOrder = Enum.SortOrder.LayoutOrder
 		cells.Parent = content
@@ -445,6 +445,11 @@ local function popIn(overlay: Frame)
 	local scale = if height > 0
 		then math.clamp(height / CARD.ScaleFromHeight, math.min(1, height / CARD.FitHeight), CARD.MaxScale)
 		else 1
+	-- never wider than the screen either
+	local width = overlay.AbsoluteSize.X
+	if width > 0 then
+		scale *= math.min(1, width / ((CARD.Width + 20) * scale))
+	end
 	appear.Scale = scale * CARD.AppearFrom
 	Tween:Create(appear,TweenInfo.new(CARD.AppearTime,Enum.EasingStyle.Back),{Scale=scale}):Play()
 end

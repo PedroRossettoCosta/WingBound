@@ -62,7 +62,7 @@ All phone buttons: anchor 0,0, position from the bottom right corner.
 - **Breath cooldown:** `left = BreathReadyAt - workspace:GetServerTimeNow()`. While > 0: dark overlay child, anchor 0,1, `Position = fromScale(0,1)`, `Size = fromScale(1, left / ConfigDragon.BreathCooldown)`, transparency .35; big number `math.ceil(left)`, TextSize 24; button dimmed. At 0: scale pop 1.15 for 0.15 s. Update every frame, on foot too.
 
 ## Full screens (DisplayOrder 10)
-Scrim: `fromScale(1,1)`, black, `Active = true`. Panel: anchor .5,.5, `fromScale(.5,.5)`, `UDim2.fromScale(.8,.75)` with `UISizeConstraint.MaxSize = 460,280`. Title: `UDim2.new(0,16,0,12)`, size `UDim2.new(1,-32,0,44)`, TextSize 26, TextScaled max 26. Body: `UDim2.new(0,16,0,64)`, size `UDim2.new(1,-32,1,-132)`, TextSize 16, wraps. One button: anchor .5,1, `UDim2.new(.5,0,1,-12)`, `fromOffset(200,48)`. Two buttons: `UDim2.new(.27,0,1,-12)` and `UDim2.new(.73,0,1,-12)`, size `UDim2.new(.42,0,0,48)`. Block combat and flight input while open; gamepad selects the safe button.
+Scrim: `fromScale(1,1)`, black, `Active = true`. Card: anchor .5,.5 at `fromScale(.5,.5)`, 420 px wide, height set by its content (`AutomaticSize.Y`), padding 14, gap 10. Inside, top to bottom: title (24, gold), gold line, body (16, wraps), then a row of 50 px buttons or a two-column grid (dragon choice, naming). Scales up to 1.25 on tall screens and shrinks to fit narrow or short ones; pops in over 0.25 s. Values: `ConfigUI.Card`. Block combat and flight input while open; gamepad selects the safe button.
 
 | Screen | Trigger | Scrim | Title / body | Buttons |
 |---|---|---|---|---|
