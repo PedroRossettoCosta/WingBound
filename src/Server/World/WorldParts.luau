@@ -1,0 +1,419 @@
+--!strict
+-- Reusable anchored-part builders for procedural world greyboxing.
+-- Every helper sets all properties before setting Parent last, keeps Anchored = true,
+-- tracks total part count against ConfigWorld.MAX_PART_BUDGET, and disables CastShadow/CanQuery
+-- on decorative trim for smooth mobile performance.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
+
+local PALETTE = ConfigWorld.Palette
+
+export type PartSpec = {
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	shape: Enum.PartType?,
+	transparency: number?,
+	canCollide: boolean?,
+	canQuery: boolean?,
+	canTouch: boolean?,
+	castShadow: boolean?,
+	parent: Instance,
+}
+
+export type BuilderContext = {
+	partCount: number,
+	markers: { [string]: CFrame },
+	markersFolder: Folder,
+}
+
+local WorldParts = {}
+
+function WorldParts.newContext(markersFolder: Folder): BuilderContext
+	return {
+		partCount = 0,
+		markers = {},
+		markersFolder = markersFolder,
+	}
+end
+
+function WorldParts.folder(parent: Instance, name: string): Folder
+	local f = Instance.new("Folder")
+	f.Name = name
+	f.Parent = parent
+	return f
+end
+
+function WorldParts.part(ctx: BuilderContext, spec: PartSpec): Part
+	local p = Instance.new("Part")
+	p.Name = spec.name
+	p.Size = spec.size
+	p.CFrame = spec.cframe
+	p.Color = spec.color
+	p.Material = spec.material or Enum.Material.SmoothPlastic
+	if spec.shape then
+		p.Shape = spec.shape
+	end
+	p.Transparency = spec.transparency or 0
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+
+	local collide = if spec.canCollide ~= nil then spec.canCollide else true
+	p.CanCollide = collide
+	p.CanQuery = if spec.canQuery ~= nil then spec.canQuery else collide
+	p.CanTouch = if spec.canTouch ~= nil then spec.canTouch else false
+	p.CastShadow = if spec.castShadow ~= nil then spec.castShadow else collide
+
+	p.Parent = spec.parent
+	ctx.partCount += 1
+	return p
+end
+
+function WorldParts.wedge(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material?,
+	canCollide: boolean?,
+	castShadow: boolean?
+): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Name = name
+	w.Size = size
+	w.CFrame = cframe
+	w.Color = color
+	w.Material = material or Enum.Material.Slate
+	w.Anchored = true
+	w.TopSurface = Enum.SurfaceType.Smooth
+	w.BottomSurface = Enum.SurfaceType.Smooth
+
+	local collide = if canCollide ~= nil then canCollide else true
+	w.CanCollide = collide
+	w.CanQuery = collide
+	w.CanTouch = false
+	w.CastShadow = if castShadow ~= nil then castShadow else collide
+
+	w.Parent = parent
+	ctx.partCount += 1
+	return w
+end
+
+-- Place a rectangular block given its TOP-CENTER position so walkable floor elevations are exact.
+function WorldParts.topBlock(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	topCenter: Vector3,
+	size: Vector3,
+	color: Color3,
+	material: Enum.Material?,
+	canCollide: boolean?,
+	castShadow: boolean?
+): Part
+	local center = Vector3.new(topCenter.X, topCenter.Y - size.Y * 0.5, topCenter.Z)
+	return WorldParts.part(ctx, {
+		name = name,
+		size = size,
+		cframe = CFrame.new(center),
+		color = color,
+		material = material or Enum.Material.Cobblestone,
+		canCollide = canCollide,
+		castShadow = castShadow,
+		parent = parent,
+	})
+end
+
+-- Vertical cylinder resting on basePos (bottom center at basePos.Y).
+function WorldParts.cylinder(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	basePos: Vector3,
+	radius: number,
+	height: number,
+	color: Color3,
+	material: Enum.Material?,
+	canCollide: boolean?,
+	castShadow: boolean?
+): Part
+	-- Roblox Cylinder axis is local X; rotate Z by 90 deg so the cylinder stands vertically along Y.
+	local center = Vector3.new(basePos.X, basePos.Y + height * 0.5, basePos.Z)
+	return WorldParts.part(ctx, {
+		name = name,
+		size = Vector3.new(height, radius * 2, radius * 2),
+		cframe = CFrame.new(center) * CFrame.Angles(0, 0, math.rad(90)),
+		color = color,
+		material = material or Enum.Material.Slate,
+		shape = Enum.PartType.Cylinder,
+		canCollide = canCollide,
+		castShadow = castShadow,
+		parent = parent,
+	})
+end
+
+-- Record a named marker at exact ground surface CFrame and spawn an invisible anchored reference pad in Markers/.
+function WorldParts.registerMarker(ctx: BuilderContext, name: string, groundPos: Vector3, lookAtPos: Vector3): CFrame
+	local flatLook = Vector3.new(lookAtPos.X, groundPos.Y, lookAtPos.Z)
+	local cf = if (flatLook - groundPos).Magnitude > 0.05
+		then CFrame.lookAt(groundPos, flatLook)
+		else CFrame.new(groundPos)
+
+	ctx.markers[name] = cf
+
+	WorldParts.part(ctx, {
+		name = name,
+		size = Vector3.new(2, 0.2, 2),
+		cframe = cf * CFrame.new(0, 0.1, 0),
+		color = PALETTE.BeaconCyan,
+		material = Enum.Material.Neon,
+		transparency = 1,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = ctx.markersFolder,
+	})
+
+	return cf
+end
+
+-- Warm glowing iron-and-stone brazier stand (3 parts + PointLight). Base sits on groundPos.
+function WorldParts.brazier(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	flameColor: Color3?,
+	scale: number?,
+	lightRange: number?
+)
+	local s = scale or 1
+	local glow = flameColor or PALETTE.FlameAmber
+	WorldParts.part(ctx, {
+		name = name .. "_Pedestal",
+		size = Vector3.new(2.4 * s, 3.2 * s, 2.4 * s),
+		cframe = CFrame.new(groundPos + Vector3.new(0, 1.6 * s, 0)),
+		color = PALETTE.StoneDark,
+		material = Enum.Material.Cobblestone,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Bowl",
+		size = Vector3.new(3.2 * s, 1.1 * s, 3.2 * s),
+		cframe = CFrame.new(groundPos + Vector3.new(0, 3.65 * s, 0)),
+		color = PALETTE.IronDark,
+		material = Enum.Material.Metal,
+		castShadow = false,
+		parent = parent,
+	})
+	local flame = WorldParts.part(ctx, {
+		name = name .. "_Flame",
+		size = Vector3.new(1.8 * s, 1.6 * s, 1.8 * s),
+		cframe = CFrame.new(groundPos + Vector3.new(0, 4.7 * s, 0)) * CFrame.Angles(0, math.rad(45), 0),
+		color = glow,
+		material = Enum.Material.Neon,
+		canCollide = false,
+		canQuery = false,
+		castShadow = false,
+		parent = parent,
+	})
+	local light = Instance.new("PointLight")
+	light.Color = glow
+	light.Brightness = 1.8
+	light.Range = lightRange or (26 * s)
+	light.Shadows = false
+	light.Parent = flame
+end
+
+-- Vertical banner pole with cloth pennant (3 parts, non-collidable cloth). Base sits on groundPos.
+function WorldParts.bannerPole(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	yawDeg: number,
+	clothColor: Color3?,
+	height: number?
+)
+	local h = height or 13
+	local cf = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	WorldParts.part(ctx, {
+		name = name .. "_Pole",
+		size = Vector3.new(0.6, h, 0.6),
+		cframe = cf * CFrame.new(0, h * 0.5, 0),
+		color = PALETTE.IronDark,
+		material = Enum.Material.Metal,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Bar",
+		size = Vector3.new(3.6, 0.45, 0.45),
+		cframe = cf * CFrame.new(1.6, h - 0.8, 0),
+		color = PALETTE.BannerGold,
+		material = Enum.Material.Metal,
+		canCollide = false,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Cloth",
+		size = Vector3.new(2.8, 6.2, 0.2),
+		cframe = cf * CFrame.new(1.7, h - 4.1, 0),
+		color = clothColor or PALETTE.BannerCrimson,
+		material = Enum.Material.Fabric,
+		canCollide = false,
+		canQuery = false,
+		castShadow = false,
+		parent = parent,
+	})
+end
+
+-- Stone archway spanning local X (width), base centered at groundPos, facing local -Z (yawDeg around Y).
+function WorldParts.stoneArch(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	yawDeg: number,
+	spanWidth: number,
+	archHeight: number,
+	pillarThick: number,
+	stoneColor: Color3?,
+	trimColor: Color3?
+)
+	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local mainCol = stoneColor or PALETTE.StoneDark
+	local trimCol = trimColor or PALETTE.LimestoneCap
+	local halfSpan = spanWidth * 0.5 + pillarThick * 0.5
+
+	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "_L" else "_R"
+		WorldParts.part(ctx, {
+			name = name .. "_Pillar" .. suffix,
+			size = Vector3.new(pillarThick, archHeight, pillarThick * 1.15),
+			cframe = base * CFrame.new(side * halfSpan, archHeight * 0.5, 0),
+			color = mainCol,
+			material = Enum.Material.Cobblestone,
+			parent = parent,
+		})
+		WorldParts.part(ctx, {
+			name = name .. "_Cap" .. suffix,
+			size = Vector3.new(pillarThick + 1.2, 1.8, pillarThick * 1.15 + 1.2),
+			cframe = base * CFrame.new(side * halfSpan, archHeight + 0.9, 0),
+			color = trimCol,
+			material = Enum.Material.Slate,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+
+	-- Lintel + angled keystone brow
+	local totalW = spanWidth + pillarThick * 2 + 1.6
+	WorldParts.part(ctx, {
+		name = name .. "_Lintel",
+		size = Vector3.new(totalW, 3.2, pillarThick * 1.2),
+		cframe = base * CFrame.new(0, archHeight + 2.6, 0),
+		color = mainCol,
+		material = Enum.Material.Cobblestone,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Keystone",
+		size = Vector3.new(4.2, 4.4, pillarThick * 1.35),
+		cframe = base * CFrame.new(0, archHeight + 3.2, 0),
+		color = trimCol,
+		material = Enum.Material.Slate,
+		castShadow = false,
+		parent = parent,
+	})
+end
+
+-- Stylized low-part pine tree (4 parts: trunk + 3 tiered canopies). Base sits on groundPos.
+function WorldParts.pineTree(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	scale: number,
+	yawDeg: number,
+	foliageColor: Color3
+)
+	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local trunkH = 9 * scale
+	WorldParts.part(ctx, {
+		name = name .. "_Trunk",
+		size = Vector3.new(2.0 * scale, trunkH, 2.0 * scale),
+		cframe = base * CFrame.new(0, trunkH * 0.5, 0),
+		color = PALETTE.BarkBrown,
+		material = Enum.Material.Wood,
+		canCollide = true,
+		castShadow = true,
+		parent = parent,
+	})
+
+	local tiers = {
+		{ y = trunkH * 0.72, w = 10.5 * scale, h = 5.4 * scale, rot = 0 },
+		{ y = trunkH * 1.15, w = 8.0 * scale, h = 5.0 * scale, rot = 30 },
+		{ y = trunkH * 1.54, w = 5.0 * scale, h = 4.6 * scale, rot = 60 },
+	}
+	for i, tier in tiers do
+		WorldParts.part(ctx, {
+			name = `{name}_Canopy{i}`,
+			size = Vector3.new(tier.w, tier.h, tier.w),
+			cframe = base * CFrame.new(0, tier.y, 0) * CFrame.Angles(0, math.rad(tier.rot), 0),
+			color = foliageColor,
+			material = Enum.Material.Grass,
+			canCollide = false,
+			canQuery = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+end
+
+-- Stylized craggy boulder cluster (2-3 rotated slate blocks). Base sits on groundPos.
+function WorldParts.rockCluster(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	scale: number,
+	yawDeg: number,
+	color: Color3?,
+	canCollide: boolean?
+)
+	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	local col = color or PALETTE.BasaltCliff
+	WorldParts.part(ctx, {
+		name = name .. "_A",
+		size = Vector3.new(5.5 * scale, 4.2 * scale, 4.8 * scale),
+		cframe = base * CFrame.new(0, 1.7 * scale, 0) * CFrame.Angles(math.rad(6), math.rad(14), math.rad(-8)),
+		color = col,
+		material = Enum.Material.Slate,
+		canCollide = canCollide,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_B",
+		size = Vector3.new(3.6 * scale, 2.8 * scale, 3.8 * scale),
+		cframe = base * CFrame.new(2.8 * scale, 1.1 * scale, 1.4 * scale) * CFrame.Angles(math.rad(-10), math.rad(38), math.rad(12)),
+		color = col,
+		material = Enum.Material.Rock,
+		canCollide = canCollide,
+		castShadow = false,
+		parent = parent,
+	})
+end
+
+return WorldParts
