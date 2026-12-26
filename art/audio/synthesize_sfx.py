@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """
-WingBound — Procedural SFX Draft Synthesizer (T-014)
+WingBound — Procedural SFX & Ambience Draft Synthesizer (T-014, T-033)
 
-Generates 10 original, license-clean WAV sound effect drafts using pure Python
-standard-library DSP synthesis (no external samples, no downloads, no third-party
-dependencies). Deterministic seeds ensure bit-for-bit reproducible output.
+Generates original, license-clean WAV drafts using pure Python standard-library
+DSP synthesis (no external samples, no downloads, no third-party dependencies).
+Deterministic seeds ensure bit-for-bit reproducible output.
 
 Usage:
     python art/audio/synthesize_sfx.py
 
 Output:
-    10 mono 44.1 kHz 16-bit PCM WAV files in the same directory as this script,
-    peak-normalized to -1.5 dBFS (zero clipping, < 3.0 s each).
+    - 12 short SFX drafts: mono 44.1 kHz 16-bit PCM WAV, peak -1.5 dBFS (< 3.0 s)
+    - 3 seamless quiet ambience loops: mono 22.05 kHz 16-bit PCM WAV, 22.0 s,
+      peak -12.0 dBFS, under 1 MB (970,244 B), equal-power overlap-add wrapped
 """
 
 from __future__ import annotations
@@ -24,9 +25,15 @@ import wave
 from typing import Callable, List, Tuple
 
 SAMPLE_RATE = 44100
+AMBIENCE_SAMPLE_RATE = 22050
+AMBIENCE_DURATION_S = 22.0
+AMBIENCE_XFADE_S = 2.5
 TARGET_PEAK_DBFS = -1.5
 TARGET_PEAK_LINEAR = 10.0 ** (TARGET_PEAK_DBFS / 20.0)
+AMBIENCE_PEAK_DBFS = -12.0
+AMBIENCE_PEAK_LINEAR = 10.0 ** (AMBIENCE_PEAK_DBFS / 20.0)
 MAX_DURATION_S = 3.0
+MAX_LOOP_BYTES = 1_000_000
 TWO_PI = 2.0 * math.pi
 
 
@@ -58,9 +65,9 @@ def ad_env(t: float, attack: float, decay: float) -> float:
     return math.exp(-(t - attack) / max(decay, 1e-6))
 
 
-def dc_block(samples: List[float], cutoff_hz: float = 20.0) -> List[float]:
+def dc_block(samples: List[float], cutoff_hz: float = 20.0, sr: int = SAMPLE_RATE) -> List[float]:
     """First-order high-pass filter to remove DC offset."""
-    r = math.exp(-TWO_PI * cutoff_hz / SAMPLE_RATE)
+    r = math.exp(-TWO_PI * cutoff_hz / sr)
     out = [0.0] * len(samples)
     prev_x = 0.0
     prev_y = 0.0
@@ -93,6 +100,7 @@ def biquad_filter(
     mode: str,
     freq_fn: Callable[[float], float],
     q: float = 0.707,
+    sr: int = SAMPLE_RATE,
 ) -> List[float]:
     """Time-varying biquad filter ('lp', 'hp', 'bp'). Updates coefficients every 16 samples."""
     n = len(samples)
@@ -102,9 +110,9 @@ def biquad_filter(
 
     for i, x0 in enumerate(samples):
         if i % 16 == 0:
-            t = i / SAMPLE_RATE
-            f = clamp(freq_fn(t), 25.0, SAMPLE_RATE * 0.45)
-            w0 = TWO_PI * f / SAMPLE_RATE
+            t = i / sr
+            f = clamp(freq_fn(t), 25.0, sr * 0.45)
+            w0 = TWO_PI * f / sr
             cw = math.cos(w0)
             sw = math.sin(w0)
             alpha = sw / (2.0 * max(q, 0.1))
@@ -569,11 +577,337 @@ def synth_quest_step() -> List[float]:
 
 
 # ---------------------------------------------------------------------------
+# T-033: Two Additional Parry Variants + Three Seamless Quiet Ambience Loops
+# ---------------------------------------------------------------------------
+
+def wrap_seamless_loop(
+    samples: List[float],
+    loop_s: float = AMBIENCE_DURATION_S,
+    xfade_s: float = AMBIENCE_XFADE_S,
+    sr: int = AMBIENCE_SAMPLE_RATE,
+    target_linear: float = AMBIENCE_PEAK_LINEAR,
+) -> List[float]:
+    """Wrap a (loop_s + xfade_s) signal into a seamless loop_s clip via equal-power overlap-add."""
+    n_loop = int(round(loop_s * sr))
+    n_xfade = int(round(xfade_s * sr))
+    assert len(samples) >= n_loop + n_xfade, "Input too short for overlap-add loop wrap"
+
+    s = dc_block(samples, cutoff_hz=18.0, sr=sr)
+    out = list(s[:n_loop])
+    half_pi = math.pi * 0.5
+    for i in range(n_xfade):
+        u = i / n_xfade
+        g_head = math.sin(half_pi * u)
+        g_tail = math.cos(half_pi * u)
+        out[i] = out[i] * g_head + s[n_loop + i] * g_tail
+
+    # Remove any residual DC and normalize to quiet ambience target
+    mean = sum(out) / len(out)
+    out = [x - mean for x in out]
+    out = normalize_peak(out, target_linear)
+    return out
+
+
+def synth_parry_2() -> List[float]:
+    """Parry variant 2: crisp high-register glancing deflect (E6/B6/E7/G#7, ~0.54 s)."""
+    dur = 0.54
+    n = int(SAMPLE_RATE * dur)
+    noise = biquad_filter(white_noise(n, 1101), "hp", lambda t: 3200.0, q=0.95)
+
+    chime_partials = [
+        (1318.51, 0.52, 0.21),  # E6
+        (1975.53, 0.46, 0.17),  # B6
+        (2637.02, 0.36, 0.14),  # E7
+        (3322.44, 0.22, 0.10),  # G#7
+        (1318.51 * 1.0035, 0.20, 0.19),
+        (1975.53 * 0.9965, 0.18, 0.15),
+    ]
+    metal_partials = [
+        (960.0, 0.28, 0.045),
+        (1890.0, 0.34, 0.036),
+        (3540.0, 0.30, 0.025),
+        (5420.0, 0.24, 0.016),
+    ]
+
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        fm_mod = 2.6 * exp_decay(t, 0.014) * math.sin(TWO_PI * 2210.0 * t)
+        clash = 0.52 * exp_decay(t, 0.020) * math.sin(TWO_PI * 1120.0 * t + fm_mod)
+        transient = noise[i] * 1.05 * exp_decay(t, 0.011)
+
+        chime = 0.0
+        for freq, amp, tau in chime_partials:
+            chime += amp * exp_decay(t, tau) * math.sin(TWO_PI * freq * t)
+
+        metal = 0.0
+        for freq, amp, tau in metal_partials:
+            metal += amp * exp_decay(t, tau) * math.sin(TWO_PI * freq * t)
+
+        body = 0.20 * exp_decay(t, 0.028) * math.sin(TWO_PI * (390.0 - 130.0 * min(t / 0.035, 1.0)) * t)
+        out[i] = soft_clip(transient + clash + metal * 0.62 + chime * 0.74 + body, drive=1.25)
+
+    return finalize(out, fade_in_ms=0.7, fade_out_ms=22.0)
+
+
+def synth_parry_3() -> List[float]:
+    """Parry variant 3: rich full-blade resonant bell clash (C#6/G#6/C#7/F7, ~0.62 s)."""
+    dur = 0.62
+    n = int(SAMPLE_RATE * dur)
+    noise = biquad_filter(white_noise(n, 1202), "hp", lambda t: 2400.0, q=0.85)
+
+    chime_partials = [
+        (1108.73, 0.58, 0.27),  # C#6
+        (1661.22, 0.46, 0.22),  # G#6
+        (2217.46, 0.36, 0.18),  # C#7
+        (2793.83, 0.24, 0.13),  # F7
+        (1108.73 * 0.996, 0.24, 0.25),
+        (1661.22 * 1.004, 0.18, 0.20),
+    ]
+    metal_partials = [
+        (740.0, 0.34, 0.065),
+        (1485.0, 0.32, 0.050),
+        (2940.0, 0.26, 0.036),
+        (4410.0, 0.20, 0.022),
+    ]
+
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        fm_mod = 2.2 * exp_decay(t, 0.022) * math.sin(TWO_PI * 1720.0 * t)
+        clash = 0.60 * exp_decay(t, 0.030) * math.sin(TWO_PI * 860.0 * t + fm_mod)
+        # Subtle 14 ms secondary blade-scrape zing
+        scrape = 0.0
+        if t >= 0.014:
+            dt = t - 0.014
+            scrape = 0.24 * exp_decay(dt, 0.018) * math.sin(TWO_PI * (2600.0 + 900.0 * dt / 0.02) * dt)
+        transient = noise[i] * 0.90 * exp_decay(t, 0.016)
+
+        chime = 0.0
+        for freq, amp, tau in chime_partials:
+            chime += amp * exp_decay(t, tau) * math.sin(TWO_PI * freq * t)
+
+        metal = 0.0
+        for freq, amp, tau in metal_partials:
+            metal += amp * exp_decay(t, tau) * math.sin(TWO_PI * freq * t)
+
+        body = 0.28 * exp_decay(t, 0.042) * math.sin(TWO_PI * (290.0 - 110.0 * min(t / 0.045, 1.0)) * t)
+        out[i] = soft_clip(transient + clash + scrape + metal * 0.65 + chime * 0.72 + body, drive=1.3)
+
+    return finalize(out, fade_in_ms=0.8, fade_out_ms=28.0)
+
+
+def synth_ambience_bridge() -> List[float]:
+    """Quiet seamless loop: canyon wind across the stone bridge (22.0 s @ 22.05 kHz)."""
+    sr = AMBIENCE_SAMPLE_RATE
+    total_s = AMBIENCE_DURATION_S + AMBIENCE_XFADE_S
+    n = int(round(total_s * sr))
+
+    # Periodic gust envelope frequencies aligned to AMBIENCE_DURATION_S for smooth energy
+    w1 = TWO_PI / AMBIENCE_DURATION_S
+    w2 = TWO_PI * 2.0 / AMBIENCE_DURATION_S
+    w3 = TWO_PI * 3.0 / AMBIENCE_DURATION_S
+
+    def gust_fn(t: float) -> float:
+        return 0.55 + 0.24 * math.sin(w1 * t + 0.4) + 0.14 * math.sin(w2 * t + 1.9) + 0.07 * math.sin(w3 * t + 0.8)
+
+    chasm_bed = biquad_filter(
+        pink_noise(n, 2101),
+        "lp",
+        lambda t: 130.0 + 130.0 * gust_fn(t),
+        q=0.85,
+        sr=sr,
+    )
+    whistle = biquad_filter(
+        pink_noise(n, 2102),
+        "bp",
+        lambda t: 360.0 + 220.0 * gust_fn(t),
+        q=5.5,
+        sr=sr,
+    )
+    upper_air = biquad_filter(
+        white_noise(n, 2103),
+        "bp",
+        lambda t: 850.0 + 520.0 * gust_fn(t),
+        q=1.2,
+        sr=sr,
+    )
+
+    out = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        g = gust_fn(t)
+        sig = (
+            chasm_bed[i] * (1.25 + 0.55 * g)
+            + whistle[i] * (0.55 * g * g)
+            + upper_air[i] * (0.14 * g)
+        )
+        out[i] = soft_clip(sig, drive=1.05)
+
+    return wrap_seamless_loop(out, sr=sr)
+
+
+def _add_bird_chirp(
+    buf: List[float],
+    sr: int,
+    t0: float,
+    f_start: float,
+    f_end: float,
+    dur: float,
+    amp: float,
+    vib_hz: float = 0.0,
+    vib_depth: float = 0.0,
+) -> None:
+    """Mix a soft, smooth woodland bird note into buf."""
+    start_i = int(t0 * sr)
+    count = int(dur * sr)
+    n = len(buf)
+    phase = 0.0
+    for k in range(count):
+        idx = start_i + k
+        if idx >= n:
+            break
+        u = k / max(count - 1, 1)
+        # Smooth sine-arch envelope (zero click)
+        env = math.sin(math.pi * u) ** 1.4
+        f = f_start + (f_end - f_start) * u
+        if vib_hz > 0.0:
+            f += vib_depth * math.sin(TWO_PI * vib_hz * (k / sr))
+        phase += TWO_PI * f / sr
+        buf[idx] += amp * env * (0.85 * math.sin(phase) + 0.15 * math.sin(2.0 * phase))
+
+
+def synth_ambience_woods() -> List[float]:
+    """Quiet seamless loop: forest birds and rustling leaves (22.0 s @ 22.05 kHz)."""
+    sr = AMBIENCE_SAMPLE_RATE
+    total_s = AMBIENCE_DURATION_S + AMBIENCE_XFADE_S
+    n = int(round(total_s * sr))
+
+    w1 = TWO_PI / AMBIENCE_DURATION_S
+    w2 = TWO_PI * 2.0 / AMBIENCE_DURATION_S
+    w3 = TWO_PI * 5.0 / AMBIENCE_DURATION_S
+
+    def breeze_fn(t: float) -> float:
+        return 0.50 + 0.25 * math.sin(w1 * t + 1.1) + 0.15 * math.sin(w2 * t + 0.3) + 0.10 * math.sin(w3 * t + 2.4)
+
+    forest_air = biquad_filter(
+        pink_noise(n, 2201),
+        "bp",
+        lambda t: 240.0 + 110.0 * breeze_fn(t),
+        q=0.75,
+        sr=sr,
+    )
+    leaves = biquad_filter(
+        white_noise(n, 2202),
+        "bp",
+        lambda t: 1850.0 + 950.0 * breeze_fn(t),
+        q=0.85,
+        sr=sr,
+    )
+
+    out = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        b = breeze_fn(t)
+        out[i] = forest_air[i] * (0.85 + 0.30 * b) + leaves[i] * (0.18 + 0.28 * b * b)
+
+    # Woodland birds placed well inside the loop (away from the 0..2.5 s wrap seam)
+    birds = [0.0] * n
+    # Two-note sweet woodland whistles
+    for t0, scale, vol in ((3.1, 1.00, 0.12), (9.6, 0.94, 0.10), (16.4, 1.06, 0.11)):
+        _add_bird_chirp(birds, sr, t0, 2750.0 * scale, 3520.0 * scale, 0.16, vol)
+        _add_bird_chirp(birds, sr, t0 + 0.21, 3380.0 * scale, 2860.0 * scale, 0.18, vol * 0.85)
+        # Soft distant forest echo
+        _add_bird_chirp(birds, sr, t0 + 0.34, 2750.0 * scale, 3520.0 * scale, 0.16, vol * 0.28)
+
+    # Quick light 3-note warble trills
+    for t0, base_f, vol in ((6.2, 3950.0, 0.085), (13.8, 4200.0, 0.075), (19.0, 3800.0, 0.080)):
+        for k in range(3):
+            _add_bird_chirp(
+                birds, sr, t0 + k * 0.11, base_f, base_f * 1.12, 0.085, vol, vib_hz=32.0, vib_depth=140.0
+            )
+
+    # Distant mellow dove / wood-flute coos
+    for t0, vol in ((4.9, 0.09), (12.1, 0.08), (18.1, 0.085)):
+        _add_bird_chirp(birds, sr, t0, 960.0, 820.0, 0.34, vol)
+        _add_bird_chirp(birds, sr, t0 + 0.42, 860.0, 790.0, 0.26, vol * 0.75)
+
+    # Gently soften bird layer so it blends into the canopy
+    birds = biquad_filter(birds, "lp", lambda t: 5600.0, q=0.7, sr=sr)
+    for i in range(n):
+        out[i] = soft_clip(out[i] + birds[i], drive=1.05)
+
+    return wrap_seamless_loop(out, sr=sr)
+
+
+def synth_ambience_outpost() -> List[float]:
+    """Quiet seamless loop: low brooding wind and distant fire (22.0 s @ 22.05 kHz)."""
+    sr = AMBIENCE_SAMPLE_RATE
+    total_s = AMBIENCE_DURATION_S + AMBIENCE_XFADE_S
+    n = int(round(total_s * sr))
+    rng = random.Random(2309)
+
+    w1 = TWO_PI / AMBIENCE_DURATION_S
+    w2 = TWO_PI * 2.0 / AMBIENCE_DURATION_S
+
+    def wind_fn(t: float) -> float:
+        return 0.52 + 0.28 * math.sin(w1 * t + 0.7) + 0.16 * math.sin(w2 * t + 2.2)
+
+    low_wind = biquad_filter(
+        pink_noise(n, 2301),
+        "bp",
+        lambda t: 115.0 + 75.0 * wind_fn(t),
+        q=0.9,
+        sr=sr,
+    )
+    dark_whistle = biquad_filter(
+        pink_noise(n, 2302),
+        "bp",
+        lambda t: 225.0 + 65.0 * wind_fn(t),
+        q=4.0,
+        sr=sr,
+    )
+    fire_rumble = biquad_filter(
+        pink_noise(n, 2303),
+        "bp",
+        lambda t: 240.0 + 90.0 * math.sin(TWO_PI * 2.3 * t),
+        q=0.95,
+        sr=sr,
+    )
+
+    # Distant soft fire crackles/pops (sparse micro-bursts, muffled for distance)
+    crackles = [0.0] * n
+    for i in range(int(0.2 * sr), n - 60):
+        if rng.random() < 0.00042:
+            amp = rng.uniform(0.18, 0.55)
+            for k in range(min(28, n - i)):
+                crackles[i + k] += amp * math.exp(-k / 5.5) * rng.uniform(-1.0, 1.0)
+    crackles = biquad_filter(crackles, "bp", lambda t: 2400.0, q=0.9, sr=sr)
+
+    out = [0.0] * n
+    for i in range(n):
+        t = i / sr
+        w = wind_fn(t)
+        flicker = 0.72 + 0.18 * math.sin(TWO_PI * 4.1 * t) + 0.10 * math.sin(TWO_PI * 7.3 * t + 1.2)
+        sig = (
+            low_wind[i] * (1.15 + 0.45 * w)
+            + dark_whistle[i] * (0.35 * w)
+            + fire_rumble[i] * (0.72 * flicker)
+            + crackles[i] * 0.48
+        )
+        out[i] = soft_clip(sig, drive=1.1)
+
+    return wrap_seamless_loop(out, sr=sr)
+
+
+# ---------------------------------------------------------------------------
 # WAV I/O & Automated Verification
 # ---------------------------------------------------------------------------
 
 SFX_GENERATORS: List[Tuple[str, Callable[[], List[float]]]] = [
     ("parry.wav", synth_parry),
+    ("parry_2.wav", synth_parry_2),
+    ("parry_3.wav", synth_parry_3),
     ("block.wav", synth_block),
     ("hit.wav", synth_hit),
     ("heavy_hit.wav", synth_heavy_hit),
@@ -585,17 +919,23 @@ SFX_GENERATORS: List[Tuple[str, Callable[[], List[float]]]] = [
     ("quest_step.wav", synth_quest_step),
 ]
 
+AMBIENCE_GENERATORS: List[Tuple[str, Callable[[], List[float]]]] = [
+    ("ambience_bridge.wav", synth_ambience_bridge),
+    ("ambience_woods.wav", synth_ambience_woods),
+    ("ambience_outpost.wav", synth_ambience_outpost),
+]
 
-def write_wav(path: str, samples: List[float]) -> None:
+
+def write_wav(path: str, samples: List[float], sr: int = SAMPLE_RATE) -> None:
     pcm = [int(round(clamp(s, -1.0, 1.0) * 32767.0)) for s in samples]
     with wave.open(path, "wb") as wf:
         wf.setnchannels(1)
         wf.setsampwidth(2)
-        wf.setframerate(SAMPLE_RATE)
+        wf.setframerate(sr)
         wf.writeframes(struct.pack(f"<{len(pcm)}h", *pcm))
 
 
-def verify_wav(path: str) -> dict:
+def verify_wav(path: str, expected_sr: int = SAMPLE_RATE, is_loop: bool = False) -> dict:
     with wave.open(path, "rb") as wf:
         channels = wf.getnchannels()
         sampwidth = wf.getsampwidth()
@@ -605,7 +945,7 @@ def verify_wav(path: str) -> dict:
 
     assert channels == 1, f"{path}: expected mono, got {channels}"
     assert sampwidth == 2, f"{path}: expected 16-bit PCM, got {sampwidth * 8}-bit"
-    assert framerate == SAMPLE_RATE, f"{path}: expected {SAMPLE_RATE} Hz, got {framerate}"
+    assert framerate == expected_sr, f"{path}: expected {expected_sr} Hz, got {framerate}"
 
     pcm = struct.unpack(f"<{nframes}h", raw)
     dur_s = nframes / framerate
@@ -616,12 +956,35 @@ def verify_wav(path: str) -> dict:
     rms_dbfs = 20.0 * math.log10(max(rms, 1e-12))
     dc_offset = sum(floats) / max(nframes, 1)
     clipped = sum(1 for x in pcm if x >= 32767 or x <= -32767)
+    size_bytes = os.path.getsize(path)
 
-    assert 0.05 < dur_s < MAX_DURATION_S, f"{path}: duration {dur_s:.3f}s out of bounds"
     assert clipped == 0, f"{path}: {clipped} clipped samples detected"
     assert peak_dbfs <= -1.0, f"{path}: peak {peak_dbfs:.2f} dBFS exceeds -1.0 dBFS headroom"
-    assert rms_dbfs > -40.0, f"{path}: signal too quiet / silent ({rms_dbfs:.2f} dBFS)"
     assert abs(dc_offset) < 0.01, f"{path}: DC offset too high ({dc_offset:.5f})"
+
+    seam_jump = None
+    seam_rms_diff_db = None
+    if is_loop:
+        assert 20.0 <= dur_s <= 30.0, f"{path}: loop duration {dur_s:.3f}s not in [20, 30] s"
+        assert size_bytes < MAX_LOOP_BYTES, f"{path}: size {size_bytes} B >= {MAX_LOOP_BYTES} B"
+        assert rms_dbfs > -42.0, f"{path}: loop too quiet / silent ({rms_dbfs:.2f} dBFS)"
+        seam_jump = abs(floats[0] - floats[-1])
+        # Compare boundary step against typical adjacent-sample step in the signal
+        step_sum = 0.0
+        for k in range(1, nframes):
+            step_sum += abs(floats[k] - floats[k - 1])
+        avg_step = step_sum / max(nframes - 1, 1)
+        assert seam_jump <= max(0.02, 5.0 * avg_step), (
+            f"{path}: loop wrap click detected (delta={seam_jump:.5f}, avg_step={avg_step:.5f})"
+        )
+        win = int(0.5 * framerate)
+        head_rms = math.sqrt(sum(x * x for x in floats[:win]) / win)
+        tail_rms = math.sqrt(sum(x * x for x in floats[-win:]) / win)
+        seam_rms_diff_db = abs(20.0 * math.log10(max(head_rms, 1e-12) / max(tail_rms, 1e-12)))
+        assert seam_rms_diff_db < 3.0, f"{path}: seam loudness mismatch ({seam_rms_diff_db:.2f} dB)"
+    else:
+        assert 0.05 < dur_s < MAX_DURATION_S, f"{path}: duration {dur_s:.3f}s out of bounds"
+        assert rms_dbfs > -40.0, f"{path}: signal too quiet / silent ({rms_dbfs:.2f} dBFS)"
 
     return {
         "file": os.path.basename(path),
@@ -630,31 +993,55 @@ def verify_wav(path: str) -> dict:
         "rms_dbfs": round(rms_dbfs, 2),
         "dc_offset": round(dc_offset, 5),
         "clipped": clipped,
-        "bytes": os.path.getsize(path),
+        "bytes": size_bytes,
+        "seam_jump": round(seam_jump, 5) if seam_jump is not None else None,
+        "seam_rms_diff_db": round(seam_rms_diff_db, 2) if seam_rms_diff_db is not None else None,
     }
 
 
 def main() -> None:
     out_dir = os.path.dirname(os.path.abspath(__file__))
-    print(f"Synthesizing {len(SFX_GENERATORS)} WingBound SFX drafts into {out_dir} ...")
-    results = []
+    print(f"Synthesizing {len(SFX_GENERATORS)} SFX + {len(AMBIENCE_GENERATORS)} ambience loops into {out_dir} ...")
+
+    sfx_results = []
     for filename, gen in SFX_GENERATORS:
         path = os.path.join(out_dir, filename)
         samples = gen()
-        write_wav(path, samples)
-        stats = verify_wav(path)
-        results.append(stats)
+        write_wav(path, samples, sr=SAMPLE_RATE)
+        stats = verify_wav(path, expected_sr=SAMPLE_RATE, is_loop=False)
+        sfx_results.append(stats)
         print(
-            f"  [OK] {stats['file']:20s}  "
-            f"dur={stats['duration_s']:5.3f}s  "
+            f"  [OK] {stats['file']:22s}  "
+            f"dur={stats['duration_s']:6.3f}s  "
             f"peak={stats['peak_dbfs']:6.2f} dBFS  "
             f"rms={stats['rms_dbfs']:6.2f} dBFS  "
             f"clipped={stats['clipped']}  "
             f"size={stats['bytes']:7d} B"
         )
 
-    assert len(results) == 10, f"Expected 10 files, got {len(results)}"
-    print(f"\nAll {len(results)} WAV drafts generated and verified (0 clipped, all < {MAX_DURATION_S:.1f}s).")
+    loop_results = []
+    for filename, gen in AMBIENCE_GENERATORS:
+        path = os.path.join(out_dir, filename)
+        samples = gen()
+        write_wav(path, samples, sr=AMBIENCE_SAMPLE_RATE)
+        stats = verify_wav(path, expected_sr=AMBIENCE_SAMPLE_RATE, is_loop=True)
+        loop_results.append(stats)
+        print(
+            f"  [OK] {stats['file']:22s}  "
+            f"dur={stats['duration_s']:6.3f}s  "
+            f"peak={stats['peak_dbfs']:6.2f} dBFS  "
+            f"rms={stats['rms_dbfs']:6.2f} dBFS  "
+            f"seam_jump={stats['seam_jump']:.5f}  "
+            f"seam_dB={stats['seam_rms_diff_db']:4.2f}  "
+            f"size={stats['bytes']:7d} B"
+        )
+
+    assert len(sfx_results) == 12, f"Expected 12 SFX files, got {len(sfx_results)}"
+    assert len(loop_results) == 3, f"Expected 3 ambience files, got {len(loop_results)}"
+    print(
+        f"\nAll {len(sfx_results)} SFX (< {MAX_DURATION_S:.1f}s) and "
+        f"{len(loop_results)} seamless loops (20-30s, < 1 MB) generated and verified (0 clipped)."
+    )
 
 
 if __name__ == "__main__":
