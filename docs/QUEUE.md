@@ -247,7 +247,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-028: Small security fixes  [M5]
-- Status: merged, Engineer and Security PASS (after a second round, docs/T-028-fixes.md); waiting for QA in Studio
+- Status: merged, Engineer and Security PASS, in WingBound_dev.rbxl; Producer saw the normal bridge and yard work; waiting for QA (flight 20 s, hits through walls, attack speed, two players)
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
@@ -289,7 +289,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-034: Kinder fights, sword kept, clearer yard  [M5]
-- Status: merged, Engineer and Security PASS; not in Studio yet; waiting for QA
+- Status: merged, in WingBound_dev.rbxl; Producer played it 08:00 on PC: yard asks for the sword first, a held Block counts once, three fresh presses finish; trial presses at the displayed zero 3/3, 0.10 and 0.15 s later 2/2; sword back after 4 of 4 deaths; year restart takes the sword. QA still: lag, 10+ zero presses, phone, raiders and Captain with the new numbers
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/T-032-decisions.md`, in its order: numbers (a), sword back after a death (b), take the sword first (c), three fresh presses in the yard (d). Not (e): Pedro decides. All switches and numbers in Config. No saving. Reviewed by the Engineer, then QA with the list under "Build and check".
