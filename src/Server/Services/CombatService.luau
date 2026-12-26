@@ -70,6 +70,7 @@ export type Entity = {
 	escapeReadyAt: number, -- when a dash can break out of pressure again (Movement.ESCAPE_COOLDOWN)
 	inCombatUntil: number, -- in combat until then (Movement.COMBAT_TIMEOUT); leaving combat resets the escape
 	npcParryToken: number, -- NPCs: guards raised by the parry roll (so an old release doesn't drop a new guard)
+	pressureRange: number,
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
@@ -113,7 +114,10 @@ end
 -- Inside someone's combo: locked, or the lock just ran out and the combo can still chain (PRESSURE_CHAIN).
 -- A dash here is an escape (on cooldown).
 local function isPressured(e: Entity): boolean
-	return isAttackLocked(e) or (e.pressuredBy ~= nil and now() < e.attackLockUntil + COMBAT.PRESSURE_CHAIN)
+	local source = e.pressuredBy
+	return isAttackLocked(e) or (source ~= nil and _entities[source.model] == source and isAlive(source)
+		and now() < e.attackLockUntil + COMBAT.PRESSURE_CHAIN
+		and (source.root.Position - e.root.Position).Magnitude <= e.pressureRange + COMBAT.PRESSURE_MARGIN)
 end
 
 local function isBroken(e: Entity): boolean
@@ -150,9 +154,10 @@ end
 
 -- Pressure: target can't attack (but can defend) for `duration`; attacker holds the initiative,
 -- so each of the attacker's next attacks keeps the lock going (see startAttack).
-local function lockAttacks(target: Entity, attacker: Entity, duration: number)
+local function lockAttacks(target: Entity, attacker: Entity, duration: number, reach: number)
 	target.attackLockUntil = math.max(target.attackLockUntil, now() + duration)
 	target.pressuredBy = attacker
+	target.pressureRange = reach
 	target.bufferedAttack = nil
 	if target.phase ~= "Idle" then
 		cancelAttack(target)
@@ -209,7 +214,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
 			-- The parried attacker can't attack for a short window (can still parry/block): the parrier's
 			-- chance to strike. Attacking inside it keeps the pressure going.
-			lockAttacks(attacker, target, COMBAT.PARRY_STUN)
+			lockAttacks(attacker, target, COMBAT.PARRY_STUN, def.range)
 			fx(Net.FX.Parry, target.model, attacker.model)
 			return
 		end
@@ -217,7 +222,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		target.humanoid:TakeDamage(def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
 		-- Blocking doesn't take the initiative: the blocker stays unable to attack while the chain goes on.
-		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE))
+		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE), def.range)
 		damagePosture(target, def.posture * COMBAT.BLOCK_POSTURE_MULTIPLIER)
 		return
 	end
@@ -234,7 +239,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
-	lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE))
+	lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE), def.range)
 	if counterHit and not isBroken(target) then
 		stun(target, COMBAT.WINDUP_STAGGER)
 		fx(Net.FX.Stagger, target.model, attacker.model, COMBAT.WINDUP_STAGGER)
@@ -550,17 +555,18 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	markCombat(e)
 	e.phase = "Windup"
 	e.sprinting = false
-	-- Keep the pressure: everyone this fighter holds the initiative over stays unable to attack
-	-- until this attack is over (+ grace for the next click).
-	local lockEnd = t + def.windup + def.recovery + COMBAT.PRESSURE_GRACE
+	e.pressuredBy = nil
+	-- Bridge only the windup. Contact earns recovery and grace in applyHit.
+	local pending: {Entity} = {}
 	for _, other in _entities do
-		if other.pressuredBy == e then
-			local stillLocked = t < other.attackLockUntil
-			-- just ran out and they did nothing with the gap: the combo continues
-			local chained = t < other.attackLockUntil + COMBAT.PRESSURE_CHAIN and other.phase == "Idle" and not other.defending
-			if stillLocked or chained then
-				other.attackLockUntil = math.max(other.attackLockUntil, lockEnd)
-			end
+		if other.pressuredBy ~= e then continue end
+		local close = (other.root.Position - e.root.Position).Magnitude <= def.range + COMBAT.PRESSURE_MARGIN
+		if def.unparryable or not close or not isPressured(other) then
+			other.pressuredBy = nil
+			other.attackLockUntil = 0
+		elseif isAttackLocked(other) or (other.phase == "Idle" and not other.defending) then
+			other.attackLockUntil = math.max(other.attackLockUntil, t + def.windup)
+			table.insert(pending, other)
 		end
 	end
 	-- NPCs step into their swings (players lunge on their own client; see AnimController).
@@ -587,6 +593,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 						end
 						npc.npcParryToken += 1
 						local guard = npc.npcParryToken
+						if not isAttackLocked(npc) then npc.pressuredBy = nil end
 						npc.defending = true
 						npc.parried = false
 						npc.defendPressAt = now()
@@ -603,6 +610,12 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	end
 
 	task.delay(def.windup, function()
+		for _, other in pending do
+			if other.pressuredBy == e and other.attackLockUntil <= t + def.windup then
+				other.pressuredBy = nil
+				other.attackLockUntil = 0
+			end
+		end
 		if e.attackToken ~= token or not isAlive(e) then
 			return
 		end
@@ -686,6 +699,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		bufferedAt = 0,
 		stunnedUntil = 0,
 		attackLockUntil = 0,
+		pressureRange = 0,
 		pressuredBy = nil,
 		escapeReadyAt = 0,
 		inCombatUntil = 0,
@@ -778,6 +792,7 @@ local function onAction(player: Player, action: unknown)
 		if e.phase == "Recovery" then
 			cancelAttack(e)
 		end
+		if not isAttackLocked(e) then e.pressuredBy = nil end
 		e.defending = true
 		e.parried = false
 		e.sprinting = false
