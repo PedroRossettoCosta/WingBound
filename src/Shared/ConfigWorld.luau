@@ -175,7 +175,7 @@ ConfigWorld.College = table.freeze({
 
 -- Stormspan Bridge: beginner obby running South (+Z) -> North (-Z) into Highspire Citadel.
 -- Jump metrics: JumpHeight = 7.2, WalkSpeed = 16 -> max flat reach ~8.67 studs (plus foot forgiveness).
--- Design limits: edge-to-edge gap <= 4.6 studs, step-up <= 2.0 studs, total walkable path ~1015 studs (63-88 s).
+-- Design limits: edge-to-edge gap <= 4.5 studs, step-up <= 1.5 studs, path ~905-920 studs center-to-center (~58-85 s).
 local function plat(def: BridgePlatformDef): BridgePlatformDef
 	return table.freeze(def)
 end

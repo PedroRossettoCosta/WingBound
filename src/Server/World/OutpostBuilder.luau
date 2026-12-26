@@ -63,13 +63,15 @@ local function buildMesaCliffs(ctx: WorldParts.BuilderContext, parent: Instance)
 	local cliffH = 128
 
 	-- Massive basalt mesa core plunging straight down to Y = -13 so it reads as an unscalable cliff island.
+	-- Keep canQuery = true on solid cliffs so dragon flight raycasts collide with rock.
 	WorldParts.part(ctx, {
 		name = "OutpostMesaBase",
 		size = Vector3.new(146, cliffH, 232),
 		cframe = CFrame.new(0, topY - 12 - cliffH * 0.5, -1290),
 		color = PALETTE.BasaltCliff,
 		material = Enum.Material.Slate,
-		canQuery = false,
+		canCollide = true,
+		canQuery = true,
 		castShadow = false,
 		parent = parent,
 	})
@@ -90,7 +92,8 @@ local function buildMesaCliffs(ctx: WorldParts.BuilderContext, parent: Instance)
 			cframe = CFrame.new(b.pos) * CFrame.Angles(0, math.rad(b.yaw), 0),
 			color = PALETTE.StoneDark,
 			material = Enum.Material.Rock,
-			canQuery = false,
+			canCollide = true,
+			canQuery = true,
 			castShadow = false,
 			parent = parent,
 		})

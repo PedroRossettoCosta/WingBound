@@ -8,7 +8,8 @@
 --       WorldService.whenReady(): ()
 --       WorldService.getAllMarkers(): { [string]: CFrame }
 --       WorldService.getPartCount(): number
---       WorldService.resetBridgeProgress(player: Player): ()
+--       WorldService.resetBridge(player: Player): ()
+--       WorldService.resetBridgeProgress(player: Player): () (alias for resetBridge)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -145,17 +146,17 @@ local function stepBridgeCheckpoints()
 
 		local pos = root.Position
 
-		-- Advance checkpoint when player reaches a higher checkpoint pier on the bridge.
+		-- Advance bridge checkpoints strictly one at a time (no skipping).
 		local currentIdx = _bridgeCheckpoint[player] or 0
-		for cpIdx = currentIdx + 1, 3 do
-			local cpMarker = _markers[CHECKPOINT_MARKERS[cpIdx]]
+		local nextIdx = currentIdx + 1
+		if nextIdx <= 3 then
+			local cpMarker = _markers[CHECKPOINT_MARKERS[nextIdx]]
 			if cpMarker then
 				local flatDist = Vector3.new(pos.X - cpMarker.Position.X, 0, pos.Z - cpMarker.Position.Z).Magnitude
 				local dy = math.abs(pos.Y - cpMarker.Position.Y)
 				if flatDist <= cpRadius and dy <= 8 then
-					_bridgeCheckpoint[player] = cpIdx
-					player:SetAttribute("BridgeCheckpoint", cpIdx)
-					currentIdx = cpIdx
+					_bridgeCheckpoint[player] = nextIdx
+					player:SetAttribute("BridgeCheckpoint", nextIdx)
 				end
 			end
 		end
@@ -206,11 +207,17 @@ function WorldService.getPartCount(): number
 	return _partCount
 end
 
-function WorldService.resetBridgeProgress(player: Player): ()
-	if _bridgeCheckpoint[player] ~= nil then
+function WorldService.resetBridge(player: Player): ()
+	if player.Parent then
 		_bridgeCheckpoint[player] = 0
+		_lastRespawnAt[player] = 0
 		player:SetAttribute("BridgeCheckpoint", 0)
 	end
+end
+
+-- Alias kept so callers wired to resetBridgeProgress (e.g., QuestService) keep working.
+function WorldService.resetBridgeProgress(player: Player): ()
+	WorldService.resetBridge(player)
 end
 
 function WorldService:Init()
