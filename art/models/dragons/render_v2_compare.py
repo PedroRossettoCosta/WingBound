@@ -130,21 +130,21 @@ def setup_studio_lights_and_floor(center: Vector, radius: float, concept_style=T
     d = max(10.0, radius * 2.1)
     es = (d / 20.0) ** 2
 
-    # Soft studio lighting matching dragon_03_red_epic.png (overhead-front-left key + soft right fill + crisp rim!)
-    add_light("Studio_Key", center + Vector((-d * 0.85, -d * 0.95, d * 1.15)), center, 16500.0 * es, (1.0, 0.97, 0.93), d * 0.85)
-    add_light("Studio_Fill", center + Vector((d * 1.05, -d * 0.65, d * 0.55)), center, 7800.0 * es, (0.90, 0.94, 1.0), d * 0.95)
-    add_light("Studio_Rim", center + Vector((d * 0.45, d * 1.10, d * 0.95)), center, 14500.0 * es, (1.0, 0.96, 0.90), d * 0.65)
-    add_light("Studio_Bounce", center + Vector((0.0, -d * 0.35, -d * 0.80)), center, 2600.0 * es, (0.95, 0.92, 0.90), d * 1.0)
+    # Soft neutral light-grey studio lighting matching dragon_03_red_epic.png (warm-neutral key from front-right/top!)
+    add_light("Studio_Key", center + Vector((d * 0.75, -d * 0.95, d * 1.15)), center, 17500.0 * es, (1.0, 0.97, 0.93), d * 0.90)
+    add_light("Studio_Fill", center + Vector((-d * 1.05, -d * 0.65, d * 0.55)), center, 8200.0 * es, (0.90, 0.94, 1.0), d * 1.00)
+    add_light("Studio_Rim", center + Vector((-d * 0.45, d * 1.15, d * 0.95)), center, 15500.0 * es, (1.0, 0.96, 0.90), d * 0.65)
+    add_light("Studio_Bounce", center + Vector((0.0, -d * 0.35, -d * 0.80)), center, 2400.0 * es, (0.95, 0.92, 0.90), d * 1.0)
 
-    # Seamless neutral light-grey floor disc with soft contact shadow
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 3.0, depth=0.4, location=(center.x, center.y, -0.20))
+    # Large seamless studio grey floor matching background so no harsh horizon band cuts across the body!
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 5.0, depth=0.4, location=(center.x, center.y, -0.20))
     fl = bpy.context.active_object
     fl.name = "Studio_Floor"
     fmat = bpy.data.materials.new("Studio_FloorMat")
     bsdf = fmat.node_tree.nodes["Principled BSDF"]
-    col = (0.56, 0.56, 0.56, 1.0) if concept_style else (0.48, 0.49, 0.51, 1.0)
+    col = (0.43, 0.43, 0.43, 1.0) if concept_style else (0.42, 0.43, 0.45, 1.0)
     bsdf.inputs["Base Color"].default_value = col
-    bsdf.inputs["Roughness"].default_value = 0.88
+    bsdf.inputs["Roughness"].default_value = 0.92
     fl.data.materials.append(fmat)
     return fl
 
@@ -300,8 +300,8 @@ def main():
     fl = setup_studio_lights_and_floor(center, (max_v - min_v).length * 0.5, concept_style=True)
     fl.hide_render = False
     setup_world("concept")
-    # Front-left 3/4 view (~44 deg left of front, low heroic +6 deg elevation matching reference!)
-    frame_camera(cam_obj, pts, azim_deg=-44.0, elev_deg=6.0, margin=1.14)
+    # Front-right 3/4 view (+44 deg -> dragon faces LEFT just like art/concepts/dragon_03_red_epic.png!)
+    frame_camera(cam_obj, pts, azim_deg=44.0, elev_deg=5.0, margin=1.12)
     hero_png = os.path.join(renders_dir, f"WB_DragonV2_Red_round{opts['round']}_hero.png")
     bpy.context.scene.render.filepath = hero_png
     bpy.ops.render.render(write_still=True)
@@ -316,8 +316,8 @@ def main():
         setup_eevee(1024, 768, samples=32)
         for vname, frame, az, el, is_fly in [
             ("front", 1, 0.0, 8.0, False),
-            ("side", 1, -90.0, 5.0, False),
-            ("flying", 20, -38.0, 14.0, True),
+            ("side", 1, 90.0, 5.0, False),
+            ("flying", 20, 38.0, 14.0, True),
         ]:
             bpy.context.scene.frame_set(frame)
             bpy.context.view_layer.update()
