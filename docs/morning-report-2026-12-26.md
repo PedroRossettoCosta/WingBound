@@ -7,6 +7,7 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 - **World (T-011)**, 3D Artist: bridge with 3 checkpoints, woods, cliff-top outpost. Reviewed. Rough shapes, not final art.
 - **Dragon flight (T-010)**, Animator: 6 variants, up and down buttons, automatic climb, fire breath mounted and on foot. Reviewed. Animator's test: yard to outpost in 33 s holding forward.
 - **Quests, bonding trial, raiders, Captain, replay (T-013)**, Developer: reviewed, tested offline only. The last trial timing change was read by the Producer, not by the Engineer.
+- **Dragon models (T-012)**, 3D Artist: 6 variants in 3 sizes, about 7,000 triangles each, in `art/models/dragons` (start with `renders/WB_Dragons_SizeLineup.png`). Not in Roblox yet: the game still flies the simple built-in dragon.
 - **Sync tool (T-009)**: loads a branch into `WingBound_dev.rbxl`.
 - **Drafts to judge:** `art/audio` (10 sounds, nobody has listened to them), `art/concepts` (9 images), `docs/style-guide.md`, `docs/ui/slice-hud.md`.
 - **Full playthrough (T-020)**, QA: the whole loop works from the bridge to replay, with helpers (teleports, enemies set to 25 HP). Combat fixes retested: pass. A run without helpers is still open. Report: `docs/qa/2026-12-26.md`.
@@ -25,6 +26,7 @@ Pedro's rule: agents near their limit report, and their tasks wait for the reset
 - Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
 
 ## Blockers parked
+- ForgeGUI: added to Codex (signed in) and Antigravity. Antigravity still needs Pedro to run the command with the key. Terminals see it after a restart. Generating costs ForgeGUI credits, so agents don't use it until Pedro says so.
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
 - Saving (DataStore) not started: needs Pedro.
 - Sounds need Pedro to listen, then upload them to Roblox.
