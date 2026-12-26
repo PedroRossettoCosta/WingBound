@@ -1,5 +1,53 @@
 # Dragon Models Report (3D Artist)
 
+## T-030 brown: READY FOR REVIEW
+
+- **Status:** `READY FOR REVIEW` (Step 1: shared script `art/models/dragons/build_dragon_v2.py` updated with all 5 items from `docs/T-030-review-1.md`; Step 2: Brown built from `art/concepts/dragon_02_brown_epic.png`; Step 3: Red and Green rebuilt with the shared script and verified against their approved look; Step 4: compare & side renders for all three, same-scale 3-silhouette sheet, and Brown breast close-up + front breast view; stopped here awaiting Art Director review before building Navy, White, and Black)
+- **Branch:** `agent/artist-3d`
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero Studio, zero downloads, zero paid tools, no `maestri ask`; all v1 `WB_Dragon_*` files untouched).
+
+### Shared Script Changes (`docs/T-030-review-1.md` Items 1–5)
+1. **Melted scales on breast and shoulder (`compute_whole_body_scale_maps`) — `fixed` (with minor honest close-up note):**
+   - Replaced raw texel radial distance `r` with nominal radii interpolated along each independent polyline: breast/chest `2.2` plateau (extended smoothly forward to `y = -5.4` so front breast never clamps), shoulder/thigh `1.3 -> 0.65` lower leg, neck `0.9 -> 0.7`, wing arm `0.5`.
+   - Zero `u`/`v` averaging between projections; each projection (`TORSO`, `NECK`, `LEGS`, `DORSAL`, `WING ARMS`) layers cleanly via whole-scale cell masks (`cell_mask_fn`) so transitions land on rounded-V scale edges.
+   - **Honest close-up observation (`WB_DragonV2_Medium_Brown_t030b_r3_closeup_breast.png` & `_front_breast.png`):** Breast, chest, shoulder, flank, neck, and hind-thigh scales are crisp closed rounded Vs with no melted drips and no groove longer than ~1.5 scales. Up close, one slightly broader/irregular transitional scale is visible right where the front breast grid meets the large `0.80×1.00` shoulder plates, and a subtle vertical column-boundary seam (`|uc| = 2.85`) is faintly visible on the lower inner-front foreleg.
+2. **Chest column (`build_sunk_chest_v_column`) — `fixed`:**
+   - Wrapped width widened to **`1.0`** at jaw -> **`2.9`** at breast -> **`1.6`** between forelegs (scaled smoothly by `0.5 + 0.5 * slim_body`, `n_cols = 10`, smooth-shaded fronts with outer bevels tucked `-0.045` inside body to eliminate sawtooth edges).
+   - Edge groove line thinned from `0.10` to **`0.06` stud** strictly on the **middle 80%** of each plate (`au <= 0.80`).
+   - Verified in `WB_DragonV2_Medium_Brown_t030b_r3_front_breast.png`: covers ~`50%` of front breast width (inside `45%–55%`) with clean grooves and no black dashes.
+3. **Saddle (`build_sculpted_smooth_saddle`) — `fixed`:**
+   - Replaced fixed `z_seat = 6.72` with per-station downward BVH raycasts onto the final decimated body: seat = `hit + 0.30`, front & rear lips = `hit + 0.90`, lateral skirts snapped `0.08` stud proud of the flank.
+   - Exact colors applied: leather `#643E2D` / lip `#7B4F3B` on Green & Brown; red `#5A1A1A` / lip `#7E2826` on Red.
+   - Verified in side and hero views across all three dragons: seat and both lips show clearly. (Honest note: the front pommel peak still reads slightly more pointed in strict side view than the rounder pommel in `dragon_02_brown_epic.png`.)
+4. **Per-variant outlines (`DragonAnatomyV2`, horns, wings, tail) — `fixed`:**
+   - **Red (`1.00 / 1.00 / 1.00 / 0.18`):** Preserved approved soaring wings, 3-pair flame horns, and barbed spearhead.
+   - **Green (`0.95 / 1.00 / 0.90 / 0.25`, `f1_tip +1.2` swallow point):** Deeply scalloped aerodynamic wings with pronounced swallow-tip finger 1, swept ridged tan-ivory horns, diamond-spade tail fin; kept its approved emerald/cream look.
+   - **Brown (`0.90 / 0.82 / 1.20 / 0.10`, `slim_body = 1.12`, `slim_limbs = 1.08`, neck & head `0.9` lower):** Broad blunt compact wings, bulky earth-tank torso, thick coiled **ram horns** (base diameter `1.1`, curving back, down behind the cheek, and forward beside the jaw), and chunky faceted **rock-club tail tip** (`1.8` across, dipped cleanly into open air inside the tail curl).
+   - Verified in same-scale 3-silhouette sheet (`WB_DragonV2_t030_silhouettes_3.png`): Red, Green, and Brown read clearly apart in scale, wing arch/scallop, neck posture, and horn silhouette even without the tail tips.
+5. **Hip crease (`build_continuous_organic_body`) — `fixed`:**
+   - Removed the extra T-022 Review 3 Item 5 filler ellipsoids (kept Review 3 Item 1 thigh filler) and applied a localized `SMOOTH` modifier (`factor = 0.8`, `20` passes) strictly to vertices within `1.0` stud of `h_hp + (sgn*0.15, 0.45, 0.40)` after voxel remesh.
+   - Verified in side renders of Red, Green, and Brown: the hip crease is smooth across all three dragons (including Red).
+
+### Asset & Render Summary (`t030b_r3`)
+| Asset | Working Name | Triangles (`<=20,000`) | Bones | Standing Bounds (studs) | `minZ` | Body UV Density | Baked Maps (`1024×1024`) | glTF |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
+| `WB_DragonV2_Medium_Red` | Ember Crest v2 | **19,446** | 17 | `31.4W × 18.8L × 17.6H` | `0.00` | **33.5 px/stud** (`54.3%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Small_Green` | Verdant Glider v2 | **19,444** | 17 | `26.0W × 15.2L × 14.2H` | `0.00` | **34.4 px/stud** (`53.8%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Medium_Brown` | Canyon Ridgeback v2 | **19,446** | 17 | `27.1W × 18.2L × 14.9H` | `0.00` | **31.4 px/stud** (`51.2%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+
+- **Renders for review (`art/models/dragons/renders/`):**
+  - **Red:** `WB_DragonV2_Medium_Red_t030b_r3_compare.png` (`_hero.png`), `WB_DragonV2_Medium_Red_side.png`
+  - **Green:** `WB_DragonV2_Small_Green_t030b_r3_compare.png` (`_hero.png`), `WB_DragonV2_Small_Green_side.png`
+  - **Brown:** `WB_DragonV2_Medium_Brown_t030b_r3_compare.png` (`_hero.png`), `WB_DragonV2_Medium_Brown_side.png`, `WB_DragonV2_Medium_Brown_t030b_r3_closeup_breast.png`, `WB_DragonV2_Medium_Brown_t030b_r3_front_breast.png`
+  - **Same-scale 3-silhouette sheet (`Red | Green | Brown`, shared orthographic scale & floor baseline):** `WB_DragonV2_t030_silhouettes_3.png` (individual `WB_DragonV2_*_silhouette.png` also refreshed)
+
+### Honest Remaining Differences & Items Not Finished
+1. **Brown Body UV density (`31.4 px/stud`):** Slightly (`0.6 px/stud`) below the `32 px/stud` target because Brown's wider `slim_body = 1.12` torso, `2.9` chest column, and `1.8` rock club increase total body area (`546.3` vs Red's `506.0` sq studs). Scales still read sharply in the 768px breast close-up; noted honestly.
+2. **Brown vs `art/concepts/dragon_02_brown_epic.png`:** Followed Review 1 Item 4's explicit silhouette override (lower `-0.9` neck/head, compact blunt `0.90/0.82/1.20/0.10` wings, and full downward/forward `1.1`-base ram curls beside the jaw) so Brown separates unmistakably from Red and Green at 100 px, whereas the 1st-pass concept art had Red-like upward horns and taller wings (per `art/concepts/INDEX.md`).
+3. **Not finished (intentionally stopped for review):** **Dark Navy Blue, White, and Black** have NOT been built yet; waiting for Art Director review on Brown and the shared script before starting the final three. Not imported into Roblox Studio or animated in-game.
+
+---
+
 ## T-030 green: READY FOR REVIEW
 
 - **Status:** `READY FOR REVIEW` (Step 1 shared build script with Review 3 items 3, 4, and 5 + Red rebuild; Step 2 Green built from `art/concepts/dragon_01_green_epic.png`; stopped after Red + Green awaiting Art Director review before building Brown, Dark Navy Blue, White, or Black; committed & pushed to `origin/agent/artist-3d`, never `main`)
