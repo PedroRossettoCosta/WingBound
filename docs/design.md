@@ -56,7 +56,7 @@ Option (a): ground combat; dragon = mount + one support move (fire breath, ~20 s
   original name before any public build). She grows over time and becomes very powerful. A player may bond her,
   and then may try to bond a second dragon or leave with just her.
 - **Bonding Trial:** many dragons roam the woods. The player chooses which one to try for; some are harder than others.
-  The player completes tasks to win the bond. **Failing wipes the character.**
+  The player completes tasks to win the bond. **Failing starts the player's first year again from the start** (confirmed 2026-12-26).
 - **Powers (decided 2026-11-28):** each dragon in the Bonding Trial carries one pre-defined ability, **hidden from the
   player** until they bond it. Bonding that dragon links the player to that ability (saved with the bond) and reveals it.
   After bonding, players must train themselves before they can channel it. Players pick a dragon by its looks

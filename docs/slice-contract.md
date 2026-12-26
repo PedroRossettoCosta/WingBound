@@ -31,5 +31,5 @@ Cross the bridge -> train in the yard -> bonding trial -> fly to the outpost -> 
 - `QuestService.getStep(player)`, `QuestService.advance(player, fromStep)` (ignored if the player is not on `fromStep`).
 - Objective text, a compass at the top of the screen and a world marker for the current step.
 - Trial default (Pedro has not decided the tasks): pick a dragon, reach its clearing, stand your ground (parry or dodge its telegraphed swipes: 2, 3 or 4 by difficulty), then hold to bond.
-- Failing the trial: design.md says it wipes the character, and also lists that as undecided for young players. Reversible default: back to `WoodsEntrance` with the trial reset. Keep it behind `ConfigQuest.TRIAL_FAIL_RESETS_ALL = false`.
+- Failing the trial (decided by Pedro, 2026-12-26): the player starts their first year again from the start, so back to `BridgeStart` with `QuestStep = Bridge` and all slice progress reset. Tell the player clearly before the trial starts, and show a "your first year begins again" screen after a fail.
 - Add public functions to CombatService only through the Developer.
