@@ -64,6 +64,39 @@ local MOCAP_WALK_HEADINGS = { fwd = math.rad(34), left = math.rad(-54) }
 -- light combo hit -> strike of the combo clip. The clip has 4 strikes and the combo 5 hits: the 5th used to
 -- wrap to strike 1, so it and the next combo's 1st hit were the same swing twice in a row.
 local MOCAP_COMBO_STRIKES = { 1, 2, 3, 4, 2 }
+-- Presentation only. Phase fractions map to source seconds, with the blade or limb
+-- crossing the target at the existing server hit, rather than at peak tip speed.
+type Curve = { { number } }
+type Timing = { wind: Curve, rec: Curve }
+local SWORD_TIMING: { Timing } = {
+	{ wind = { {0, 0.47}, {0.70, 0.64}, {1, 0.77} }, rec = { {0, 0.77}, {0.15, 0.80}, {0.5, 1.07}, {1, 1.25} } },
+	{ wind = { {0, 1.25}, {0.60, 1.40}, {1, 1.58} }, rec = { {0, 1.58}, {0.15, 1.61}, {0.5, 1.97}, {1, 2.15} } },
+	{ wind = { {0, 2.15}, {0.60, 2.33}, {1, 2.52} }, rec = { {0, 2.52}, {0.15, 2.55}, {0.5, 2.90}, {1, 3.30} } },
+	{ wind = { {0, 3.45}, {0.60, 3.82}, {1, 4.03} }, rec = { {0, 4.03}, {0.15, 4.06}, {0.5, 4.35}, {1, 4.90} } },
+}
+local FIST_TIMING: { [string]: Timing } = {
+	UnarmedJabR = { wind = { {0, 0}, {0.55, 0.22}, {0.70, 0.27}, {1, 0.40} }, rec = { {0, 0.40}, {0.15, 0.43}, {0.5, 0.54}, {1, 0.84} } },
+	UnarmedCrossL = { wind = { {0, 0}, {0.50, 0.20}, {0.66, 0.27}, {1, 0.47} }, rec = { {0, 0.47}, {0.5, 0.535}, {1, 0.84} } },
+	UnarmedKickR = { wind = { {0, 0}, {0.55, 0.20}, {1, 0.37} }, rec = { {0, 0.37}, {0.25, 0.47}, {0.5, 0.73}, {1, 0.89} } },
+	UnarmedCharged = { wind = { {0, 0}, {0.22, 0.30}, {0.72, 0.85}, {0.88, 1.00}, {1, 1.13} }, rec = { {0, 1.13}, {0.2, 1.20}, {1, 1.83} } },
+}
+
+local function curveAt(curve: Curve, u: number, start: number?): number
+	for i = 2, #curve do
+		local a, b = curve[i - 1], curve[i]
+		if u <= b[1] then
+			local t = if i == 2 and start then start else a[2]
+			return t + (b[2] - t) * math.clamp((u - a[1]) / (b[1] - a[1]), 0, 1)
+		end
+	end
+	return curve[#curve][2]
+end
+
+local function attackTime(timing: Timing, elapsed: number, w: number, r: number, start: number?): number
+	return if elapsed < w then curveAt(timing.wind, elapsed / w, start)
+		else curveAt(timing.rec, (elapsed - w) / r, nil)
+end
+
 -- Fists (no sword in hand): two clip sets, picked by Config.Combat.FIST_SET.
 --   Template: Unreal Third Person template unarmed mocap (MM_Attack_01/02/03, MM_ChargedAttack), the first
 --             version; strikes at the speed peak (`retarget.py --unarmed --in-place --strike-at-peak`).
@@ -830,6 +863,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		local s = state :: any
 		s.mocapKey = nil -- coming back will crossfade from whatever the other layers showed
 		s.mocapPrevAction = nil
+		s.mocapLingerUntil, s.lastStrike = nil, nil
 		return false
 	end
 	local idle = MocapPlayer.get(MOCAP_SET.idle)
@@ -864,10 +898,12 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 			s.mocapLingerUntil = now + MOCAP_LINGER
 		end
 	end
+	local previous = s.mocapPrevAction
 	s.mocapPrevAction = action
 
 	local key: any, target: { [string]: CFrame }, fade: number
 	if action and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
+		s.lastStrike = nil
 		-- combo finisher: a straight thrust (the mocap combo has no thrust), built on the idle stance
 		local w, r = action.windup or 0.3, action.recovery or 0.3
 		local stance = applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip)
@@ -899,14 +935,21 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	elseif action then
 		-- (NPC light counters keep counting up, so wrap them onto the table too)
 		local hit = MOCAP_COMBO_STRIKES[((action.combo or 1) - 1) % #MOCAP_COMBO_STRIKES + 1]
-		local a, strike, b = MocapPlayer.segment(combo, hit)
 		local w, r = action.windup or 0.3, action.recovery or 0.3
-		local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
-		s.mocapPrevFinish = b
-		key, target, fade = action, MocapPlayer.sample(combo, t), MOCAP_FADE_ATTACK
+		if action ~= previous then
+			local chained = (hit == 2 or hit == 3) and action.combo == hit
+				and s.lastStrike == hit - 1 and (previous or (s.mocapLingerUntil and now < s.mocapLingerUntil))
+			action.swingStart = if chained then s.mocapPrevFinish else nil
+			s.mocapLingerUntil = nil
+		end
+		local t = attackTime(SWORD_TIMING[hit], elapsed, w, r, action.swingStart)
+		s.lastStrike, s.mocapPrevFinish = hit, t
+		key, target = action, MocapPlayer.sample(combo, t)
+		fade = if action.swingStart then 0.05 else MOCAP_FADE_ATTACK
 	elseif s.mocapLingerUntil and now < s.mocapLingerUntil then
 		-- keep the swing drifting on (half speed) instead of freezing while it waits for the next click
 		local lt = s.mocapLingerT + (now - (s.mocapLingerStart or now)) * 0.5
+		s.mocapPrevFinish = lt
 		key, target, fade = "linger", MocapPlayer.sample(combo, lt), MOCAP_FADE_ATTACK
 	else
 		key = "loco"
@@ -1120,16 +1163,20 @@ local function stepFists(state: State, dt: number, elapsed: number)
 	local s = state :: any
 	local action = state.action :: any
 	local key: any, target: { [string]: CFrame }? = nil, nil
+	local punch: string? = nil
 	if isFistAttack(action) then
 		local light = FIST_CLIPS.light
 		local name = if action.attackName == "FistHeavy" then FIST_CLIPS.heavy else light[((action.combo or 1) - 1) % #light + 1]
 		local clip = MocapPlayer.get(name)
 		if clip then
+			punch = name
+			local timing = FIST_TIMING[name]
 			local strike = clip.strikes[1] or clip.length * 0.4
 			local w, r = action.windup or 0.2, action.recovery or 0.2
 			local a = math.max(0, strike - w * FIST_PLAY_RATE)
 			local b = math.min(clip.length, strike + r * FIST_PLAY_RATE)
-			local t = if elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+			local t = if timing then attackTime(timing, elapsed, w, r, nil)
+				elseif elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
 			key, target = action, MocapPlayer.sample(clip, t)
 		end
 	elseif action and action.kind == "Transient" and FIST_REACTIONS[action.clipKey or ""] then
@@ -1157,11 +1204,13 @@ local function stepFists(state: State, dt: number, elapsed: number)
 	if target then
 		if key ~= s.fistKey then
 			-- crossfade from what is on screen (previous punch's end pose, or the walk) into the new one
+			s.fistFadeDuration = if punch == "UnarmedJabR" and s.lastPunch == "UnarmedKickR" then 0.14 else FIST_FADE_IN
+			s.lastPunch = punch
 			s.fistKey = key
 			s.fistFrom = if (s.fistW or 0) > 0.05 then table.clone(state.lastWritten) else nil
 			s.fistFadeStart = os.clock()
 		end
-		local k = math.clamp((os.clock() - (s.fistFadeStart or 0)) / FIST_FADE_IN, 0, 1)
+		local k = math.clamp((os.clock() - (s.fistFadeStart or 0)) / (s.fistFadeDuration or FIST_FADE_IN), 0, 1)
 		k = k * k * (3 - 2 * k)
 		if s.fistFrom and k < 1 then
 			target = MocapPlayer.blend(s.fistFrom, target, k)
@@ -1174,6 +1223,7 @@ local function stepFists(state: State, dt: number, elapsed: number)
 	local w = s.fistW
 	if not pose or w <= 0 then
 		s.fistLast = nil
+		s.lastPunch = nil
 		FootLock.reset(state.model)
 		return
 	end
