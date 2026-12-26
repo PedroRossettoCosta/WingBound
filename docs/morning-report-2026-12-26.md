@@ -9,7 +9,8 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 - **Quests, bonding trial, raiders, Captain, replay (T-013)**, Developer: reviewed, tested offline only. The last trial timing change was read by the Producer, not by the Engineer.
 - **Sync tool (T-009)**: loads a branch into `WingBound_dev.rbxl`.
 - **Drafts to judge:** `art/audio` (10 sounds, nobody has listened to them), `art/concepts` (9 images), `docs/style-guide.md`, `docs/ui/slice-hud.md`.
-- **Full playthrough (T-020)**, QA: in progress.
+- **Full playthrough (T-020)**, QA: the whole loop works from the bridge to replay, with helpers (teleports, enemies set to 25 HP). Combat fixes retested: pass. A run without helpers is still open. Report: `docs/qa/2026-12-26.md`.
+- **Phone bug found and fixed, not retested:** Block was off the screen on both phone sizes. Fix d8cf075, tested offline only.
 
 ## Decided without Pedro
 - Captain keeps his lost health when you die. To undo: reset his health in QuestService.
@@ -21,7 +22,7 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 
 ## Agent limits
 Pedro's rule: agents near their limit report, and their tasks wait for the reset.
-- Developer, Animator and QA share the ChatGPT limit: 19% of the 5 h window left at 03:33.
+- Developer, Animator and QA share the ChatGPT limit. It ran out before 04:42 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
 
 ## Blockers parked
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
