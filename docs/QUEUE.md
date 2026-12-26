@@ -171,7 +171,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: check the other branches offline
 
 ### T-021: Retest phone buttons and trial timing  [M5]
-- Status: waiting for the ChatGPT limit (07:23), stays with QA
+- Status: in progress since 07:30, QA has the Studio turn
 - Owner: QA
 - Owned directory: `docs/qa/`
 - Spec: sync the latest night branch into the dev place, then:
