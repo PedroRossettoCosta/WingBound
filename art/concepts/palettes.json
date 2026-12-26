@@ -1,0 +1,181 @@
+{
+  "version": "1.0",
+  "task": "T-015",
+  "notes": "Reversible concept palettes for WingBound vertical slice (6 playable dragon variants, no Gray, plus 3 slice environments). All RGB values are 0-255 for Roblox Color3.fromRGB.",
+  "dragons": [
+    {
+      "id": "green",
+      "configColor": "Green",
+      "workingName": "Verdant Glider",
+      "conceptImage": "art/concepts/dragon_01_green.jpg",
+      "bodyType": "Small",
+      "suggestedDifficulty": 1,
+      "scaleMultiplier": 0.85,
+      "silhouette": {
+        "horns": "swept-back ridged tan-ivory horns",
+        "wings": "broad swallow-tipped nimble wings",
+        "tail": "whip tail with diamond spade fin"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#4E9A4E", "rgb": [78, 154, 78] },
+        "secondaryScale": { "hex": "#2D6636", "rgb": [45, 102, 54] },
+        "underbelly": { "hex": "#DDD19E", "rgb": [221, 209, 158] },
+        "wingMembrane": { "hex": "#8CC482", "rgb": [140, 196, 130] },
+        "hornsAndClaws": { "hex": "#CBB68A", "rgb": [203, 182, 138] },
+        "eyeGlow": { "hex": "#F5B731", "rgb": [245, 183, 49] }
+      }
+    },
+    {
+      "id": "brown",
+      "configColor": "Brown",
+      "workingName": "Canyon Ridgeback",
+      "conceptImage": "art/concepts/dragon_02_brown.jpg",
+      "bodyType": "Medium",
+      "suggestedDifficulty": 1,
+      "scaleMultiplier": 1.0,
+      "silhouette": {
+        "horns": "heavy backward-curving ram horns",
+        "wings": "wide sturdy soaring wings",
+        "tail": "armored tail with blunt rock-club tip"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#9A603B", "rgb": [154, 96, 59] },
+        "secondaryScale": { "hex": "#633C24", "rgb": [99, 60, 36] },
+        "underbelly": { "hex": "#E0BE86", "rgb": [224, 190, 134] },
+        "wingMembrane": { "hex": "#C48F5E", "rgb": [196, 143, 94] },
+        "hornsAndClaws": { "hex": "#4D382B", "rgb": [77, 56, 43] },
+        "eyeGlow": { "hex": "#E8922D", "rgb": [232, 146, 45] }
+      }
+    },
+    {
+      "id": "red",
+      "configColor": "Red",
+      "workingName": "Ember Crest",
+      "conceptImage": "art/concepts/dragon_03_red.jpg",
+      "bodyType": "Medium",
+      "suggestedDifficulty": 2,
+      "scaleMultiplier": 1.05,
+      "silhouette": {
+        "horns": "bold flame-curved upward horns + jagged neck crest",
+        "wings": "angular bat-like wings with thumb spurs",
+        "tail": "sweeping tail with sharp barbed arrow tip"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#C93628", "rgb": [201, 54, 40] },
+        "secondaryScale": { "hex": "#8A1E1B", "rgb": [138, 30, 27] },
+        "underbelly": { "hex": "#EAB159", "rgb": [234, 177, 89] },
+        "wingMembrane": { "hex": "#E37C3A", "rgb": [227, 124, 58] },
+        "hornsAndClaws": { "hex": "#3F3433", "rgb": [63, 52, 51] },
+        "eyeGlow": { "hex": "#FFD23F", "rgb": [255, 210, 63] }
+      }
+    },
+    {
+      "id": "dark_navy_blue",
+      "configColor": "DarkNavyBlue",
+      "workingName": "Stormwing",
+      "conceptImage": "art/concepts/dragon_04_dark_navy_blue.jpg",
+      "bodyType": "Small",
+      "suggestedDifficulty": 2,
+      "scaleMultiplier": 0.9,
+      "silhouette": {
+        "horns": "swept-back twin needle horns + cheek fins",
+        "wings": "long narrow falcon-raked speed wings",
+        "tail": "slender tail with dual vertical rudder fins"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#293C5C", "rgb": [41, 60, 92] },
+        "secondaryScale": { "hex": "#18243A", "rgb": [24, 36, 58] },
+        "underbelly": { "hex": "#C8D6E5", "rgb": [200, 214, 229] },
+        "wingMembrane": { "hex": "#556F94", "rgb": [85, 111, 148] },
+        "hornsAndClaws": { "hex": "#AEB8C4", "rgb": [174, 184, 196] },
+        "eyeGlow": { "hex": "#38E4FF", "rgb": [56, 228, 255] }
+      }
+    },
+    {
+      "id": "white_blue_eyes",
+      "configColor": "WhiteBlueEyes",
+      "workingName": "Frostspire",
+      "conceptImage": "art/concepts/dragon_05_white_blue_eyes.jpg",
+      "bodyType": "Large",
+      "suggestedDifficulty": 3,
+      "scaleMultiplier": 1.3,
+      "silhouette": {
+        "horns": "sweeping crystalline antler-like crown horns",
+        "wings": "massive majestic scalloped wings",
+        "tail": "long tapered tail with crystal dorsal spines"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#EEF4F9", "rgb": [238, 244, 249] },
+        "secondaryScale": { "hex": "#B8CBD9", "rgb": [184, 203, 217] },
+        "underbelly": { "hex": "#D7ECF7", "rgb": [215, 236, 247] },
+        "wingMembrane": { "hex": "#C2E2F2", "rgb": [194, 226, 242] },
+        "hornsAndClaws": { "hex": "#DCE2E8", "rgb": [220, 226, 232] },
+        "eyeGlow": { "hex": "#1D7BFF", "rgb": [29, 123, 255] }
+      }
+    },
+    {
+      "id": "black",
+      "configColor": "Black",
+      "workingName": "Nightwarden",
+      "conceptImage": "art/concepts/dragon_06_black.jpg",
+      "bodyType": "Large",
+      "suggestedDifficulty": 3,
+      "scaleMultiplier": 1.35,
+      "silhouette": {
+        "horns": "twin heavy curved obsidian bull-horns + brow spikes",
+        "wings": "colossal angular scalloped war-wings",
+        "tail": "muscular tail with twin-flanged battle-axe tip"
+      },
+      "palette": {
+        "primaryScale": { "hex": "#32353D", "rgb": [50, 53, 61] },
+        "secondaryScale": { "hex": "#1D1F26", "rgb": [29, 31, 38] },
+        "underbelly": { "hex": "#564D59", "rgb": [86, 77, 89] },
+        "wingMembrane": { "hex": "#6B4A41", "rgb": [107, 74, 65] },
+        "hornsAndClaws": { "hex": "#646873", "rgb": [100, 104, 115] },
+        "eyeGlow": { "hex": "#FFAE24", "rgb": [255, 174, 36] }
+      }
+    }
+  ],
+  "places": [
+    {
+      "id": "outpost",
+      "name": "Highland Border Outpost",
+      "conceptImage": "art/concepts/place_01_outpost.jpg",
+      "markers": ["OutpostLanding", "RaiderSpawn1", "RaiderSpawn2", "RaiderSpawn3", "RaiderSpawn4", "CaptainSpawn"],
+      "palette": {
+        "sandstoneWall": { "hex": "#C9AD83", "rgb": [201, 173, 131] },
+        "slateTrim": { "hex": "#5E6570", "rgb": [94, 101, 112] },
+        "courtyardStone": { "hex": "#B7B1A3", "rgb": [183, 177, 163] },
+        "raiderBannerRed": { "hex": "#B52E2A", "rgb": [181, 46, 42] },
+        "bannerGold": { "hex": "#E3B64B", "rgb": [227, 182, 75] },
+        "brazierFire": { "hex": "#FF9924", "rgb": [255, 153, 36] }
+      }
+    },
+    {
+      "id": "bonding_woods",
+      "name": "Bonding Woods Clearing",
+      "conceptImage": "art/concepts/place_02_bonding_woods.jpg",
+      "markers": ["WoodsEntrance", "DragonSpot1", "DragonSpot2", "DragonSpot3", "DragonSpot4", "DragonSpot5", "DragonSpot6"],
+      "palette": {
+        "pineFoliage": { "hex": "#2E5936", "rgb": [46, 89, 54] },
+        "clearingGrass": { "hex": "#6C9942", "rgb": [108, 153, 66] },
+        "mossyBoulder": { "hex": "#7D857B", "rgb": [125, 133, 123] },
+        "runeGlowCyan": { "hex": "#66DCE8", "rgb": [102, 220, 232] },
+        "sunlightShaft": { "hex": "#FFE29E", "rgb": [255, 226, 158] }
+      }
+    },
+    {
+      "id": "bridge_and_yard",
+      "name": "War College Bridge & Training Yard",
+      "conceptImage": "art/concepts/place_03_bridge_and_yard.jpg",
+      "markers": ["BridgeStart", "BridgeCheckpoint1", "BridgeCheckpoint2", "BridgeCheckpoint3", "BridgeEnd", "YardCenter"],
+      "palette": {
+        "collegeStone": { "hex": "#B8B0A0", "rgb": [184, 176, 160] },
+        "bridgeTimber": { "hex": "#7D5435", "rgb": [125, 84, 53] },
+        "collegeBannerBlue": { "hex": "#295C9E", "rgb": [41, 92, 158] },
+        "bannerGold": { "hex": "#E3B64B", "rgb": [227, 182, 75] },
+        "checkpointLantern": { "hex": "#FFB83D", "rgb": [255, 184, 61] }
+      }
+    }
+  ]
+}
