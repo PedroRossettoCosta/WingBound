@@ -294,3 +294,11 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/T-032-decisions.md`, in its order: numbers (a), sword back after a death (b), take the sword first (c), three fresh presses in the yard (d). Not (e): Pedro decides. All switches and numbers in Config. No saving. Reviewed by the Engineer, then QA with the list under "Build and check".
 - Fallback task: none
+
+### T-035: Dragon buttons freeze when touch turns on mid-game  [M3]
+- Status: ready, before T-023 (small)
+- Owner: Animator
+- Owned directory: `src/Client/Controllers/FlightController.luau`
+- Spec: found by QA in T-021. Play started as desktop, then became a phone. After mounting, the button still said Mount, Fly and Off never appeared, and the Fire countdown stuck at 1; no console error. Likely cause, not proven: in `refresh()` the loop with `CAS:GetButton("WB_...")` runs before the dragon buttons are updated and waits forever when the combat buttons were never created. Fix so it cannot matter: update the dragon buttons first, then hide the combat buttons in a separate thread, at most one waiting per button, and check again that the player is still mounted before hiding. On dismount every hidden button must come back. Also have the Engineer check `applyTouchLayout` in InputController, which calls GetButton too. This may also hit a PC with a touch screen.
+- Not a bug, for T-034: seven rapid taps starting early failed the trial and restarted the year. The wider window (1.0 s, longer than the 0.5 s parry cooldown) should help; QA tests it again after T-034.
+- Fallback task: T-023
