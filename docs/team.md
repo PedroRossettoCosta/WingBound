@@ -39,6 +39,15 @@ Quality rule: best model for creative/quality-critical work; light tiers only fo
 - **Balance Designer: Sonnet 5.6.** Economy/progression maths; light models generate variant tables for it to judge.
 - **Community / Live Ops Manager: Sonnet 5.6** writes patch notes/posts; Capi fact-checks; Flow + Astra make trailer/update assets.
 
+## Reference-game research (all agents, before designing or building a system)
+Before designing or building combat, movement, animation, UI, progression or game feel, research how these Roblox games do it:
+**Dueling Grounds, Demon Hunter, The Strongest Battlegrounds, Deepwoken, VV: Ultimatum.**
+- Sources: YouTube (gameplay, guides, devlogs), fan wikis, Reddit, Discord/forum posts, patch notes, anything that gives real info about the game.
+- For video, study frames (the contact-sheet method in progress.md works) to get timings, poses, windows and feel.
+- Write findings to `docs/RESEARCH.md`: game, source link, what they do, numbers if known, what we take for WingBound.
+- Base ourselves on them, never copy: no names, assets, art, animations or UI lifted from them. Original names only.
+- Capi can be asked for deeper research via the bridge repo (numbered questions).
+
 ## Reporting lines
 - Everyone reports to the Producer (Sonnet). Producer escalates creative/architecture calls to Opus.
 - Astra and Neon never coordinate sideways: specs go down from Sonnet, diffs come back up for review.
