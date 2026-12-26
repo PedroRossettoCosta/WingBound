@@ -129,6 +129,19 @@ function Controller:Start()
 	local savedMin: number? = nil
 	local savedMax = player.CameraMaxZoomDistance
 	local hidden: {[GuiButton]: boolean} = {}
+	-- GetButton may wait indefinitely after a desktop-to-touch switch.
+	-- Keep one outstanding lookup per action across all refreshes and remounts.
+	local pending: {[string]: boolean} = {}
+	local function hideCombatButton(name: string)
+		local ok, button = pcall(function() return CAS:GetButton("WB_"..name) end)
+		pending[name] = nil
+		if not ok or not player:GetAttribute("Mounted") or not UIS.TouchEnabled then return end
+		if button and button:IsA("GuiButton") and button.Visible then
+			hidden[button] = true
+			button.Visible = false
+		end
+	end
+
 	local function refresh()
 		gui.Enabled = not modal()
 		if modal() then table.clear(held) end
@@ -146,16 +159,6 @@ function Controller:Start()
 			savedMin = nil
 			for button, visible in hidden do button.Visible = visible end
 			table.clear(hidden)
-		end
-		-- Every time, not only on mounting: CAS recreates its buttons when the input type changes.
-		if mounted and UIS.TouchEnabled then
-			for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
-				local button = CAS:GetButton("WB_"..name)
-				if button and button:IsA("GuiButton") and button.Visible then
-					hidden[button] = true
-					button.Visible = false
-				end
-			end
 		end
 		local pad = UIS:GetLastInputType().Name:match("Gamepad") ~= nil
 		local function label(title: string, key: string, gamepad: string): string
@@ -179,6 +182,14 @@ function Controller:Start()
 			touch("Up", "Up")
 			touch("Down", "Down")
 			touch("Fly", "Fly")
+			if mounted then
+				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
+					if not pending[name] then
+						pending[name] = true
+						task.defer(hideCombatButton, name)
+					end
+				end
+			end
 		end
 	end
 	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
@@ -186,6 +197,7 @@ function Controller:Start()
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	UIS.LastInputTypeChanged:Connect(refresh)
+	UIS:GetPropertyChangedSignal("TouchEnabled"):Connect(refresh)
 	-- Rotation or resize moves Jump; follow it once Roblox has placed it again.
 	local queued = false
 	local function refreshSoon()
