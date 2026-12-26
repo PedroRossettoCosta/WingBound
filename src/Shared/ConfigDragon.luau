@@ -25,6 +25,7 @@ return {
 	SteerInterval = 0.08,
 	InputTimeout = 0.45,
 	ActionInterval = 0.25,
+	RemountDelay = 1,
 	Saddle = 5,
 	Zoom = 20,
 	BreathCooldown = 20,
