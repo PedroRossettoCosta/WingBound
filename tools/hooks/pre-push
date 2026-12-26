@@ -1,0 +1,12 @@
+#!/bin/sh
+# WingBound: refuse any push that updates or deletes main. Only Pedro merges, through a pull request on GitHub.
+# Installed into the shared .git/hooks by tools/hooks/install.sh, so it covers every worktree and every agent CLI.
+while read -r local_ref local_sha remote_ref remote_sha; do
+	case "$remote_ref" in
+		refs/heads/main | refs/heads/master)
+			echo "WingBound guardrail: push to '${remote_ref#refs/heads/}' refused. Push your own branch; Pedro merges the pull request." >&2
+			exit 1
+			;;
+	esac
+done
+exit 0

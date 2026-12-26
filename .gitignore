@@ -9,3 +9,6 @@ art/mocap/
 src/Shared/Mocap/TCSword*.luau
 __pycache__/
 *.blend1
+
+# Maestri floors and role folders
+.maestri/

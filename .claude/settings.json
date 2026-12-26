@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|mcp__Roblox_Studio__(open_place|open_cloud_invoke|multi_edit|execute_luau)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$(git rev-parse --show-toplevel)/tools/hooks/claude_guard.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
