@@ -22,7 +22,7 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 
 ## Agent limits
 Pedro's rule: agents near their limit report, and their tasks wait for the reset.
-- Developer, Animator and QA share the ChatGPT limit. It ran out before 04:42 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
+- Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
 
 ## Blockers parked
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
