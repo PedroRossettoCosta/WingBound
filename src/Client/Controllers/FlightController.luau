@@ -206,7 +206,7 @@ function Controller:Start()
 	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
 	watchCamera()
 	-- Jump or the combat buttons appeared late or were recreated.
-	player.PlayerGui.DescendantAdded:Connect(function(child)
+	player:WaitForChild("PlayerGui").DescendantAdded:Connect(function(child)
 		if child:IsA("GuiButton") then refreshSoon() end
 	end)
 	refresh()
