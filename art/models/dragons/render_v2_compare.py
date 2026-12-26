@@ -38,7 +38,7 @@ def setup_eevee(res_x=1024, res_y=576, samples=32):
         scene.view_settings.look = "AgX - Medium Contrast"
     except Exception:
         pass
-    scene.view_settings.exposure = 0.25
+    scene.view_settings.exposure = 0.05
 
 
 def setup_world(mode: str):
@@ -121,22 +121,22 @@ def setup_studio_lights_and_floor(center: Vector, radius: float):
     d = max(10.0, radius * 2.1)
     es = (d / 20.0) ** 2
 
-    # Balanced softbox studio lighting matching concept brightness & warm red readability (no grey-white glare!)
-    add_light("Studio_Key", center + Vector((d * 0.68, -d * 0.95, d * 1.10)), center, 21000.0 * es, (1.0, 0.96, 0.92), d * 1.05)
-    add_light("Studio_Fill", center + Vector((-d * 1.05, -d * 0.65, d * 0.50)), center, 11500.0 * es, (0.94, 0.96, 1.0), d * 1.20)
-    add_light("Studio_Rim", center + Vector((-d * 0.25, d * 1.10, d * 0.85)), center, 13000.0 * es, (1.0, 0.95, 0.88), d * 0.85)
-    add_light("Studio_UnderBounce", center + Vector((d * 0.25, -d * 0.70, -d * 0.25)), center, 4200.0 * es, (1.0, 0.94, 0.90), d * 1.10)
+    # Rich dramatic studio lighting matching concept crimson depth & crisp plate shadow separation!
+    add_light("Studio_Key", center + Vector((d * 0.65, -d * 0.92, d * 1.12)), center, 22500.0 * es, (1.0, 0.96, 0.92), d * 0.85)
+    add_light("Studio_Fill", center + Vector((-d * 1.05, -d * 0.65, d * 0.45)), center, 7200.0 * es, (0.92, 0.95, 1.0), d * 1.15)
+    add_light("Studio_Rim", center + Vector((-d * 0.25, d * 1.10, d * 0.88)), center, 12500.0 * es, (1.0, 0.95, 0.88), d * 0.78)
+    add_light("Studio_UnderBounce", center + Vector((d * 0.25, -d * 0.70, -d * 0.25)), center, 1800.0 * es, (1.0, 0.94, 0.90), d * 1.10)
 
-    # Wide seamless shadow-catcher / matched neutral matte floor (no harsh horizon strip!)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 12.0, depth=0.4, location=(center.x, center.y, -0.20))
+    # Wide seamless shadow floor matched closely to studio sweep world!
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=radius * 18.0, depth=0.4, location=(center.x, center.y, -0.20))
     fl = bpy.context.active_object
     fl.name = "Studio_Floor"
     fmat = bpy.data.materials.new("Studio_FloorMat")
     bsdf = fmat.node_tree.nodes["Principled BSDF"]
-    bsdf.inputs["Base Color"].default_value = (0.58, 0.58, 0.57, 1.0)
+    bsdf.inputs["Base Color"].default_value = (0.55, 0.55, 0.54, 1.0)
     bsdf.inputs["Roughness"].default_value = 0.98
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.05
+        bsdf.inputs["Specular IOR Level"].default_value = 0.02
     fl.data.materials.append(fmat)
     return fl
 
