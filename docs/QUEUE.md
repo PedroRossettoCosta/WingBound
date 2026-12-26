@@ -318,3 +318,10 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `CombatService.luau`, `TrialService.luau`, `QuestService.luau`
 - Spec: section T-037 of `docs/T-032-decisions.md`: a Block press counts in the trial and yard lesson even during the cooldown, fights unchanged. Background: taps every 0.55 s or faster pass 0% of swipes, because each release restarts the 0.5 s parry cooldown. Also the Engineer's note 2: move the YardReleaseHint line above the early return in DefendUp.
 - Fallback task: none
+
+### T-038: Nicer story cards  [M5]
+- Status: UI Designer, started 08:45
+- Owner: UI Designer; code review by the Engineer
+- Owned directory: card code in `src/Client/Controllers/QuestController.luau`, card values in `src/Shared/ConfigUI.luau`
+- Spec: the cards "Your first year begins again", "Name your dragon", the trial warning and choice, and "To be continued" look plain: text floating in a big empty box. Same style as the HUD, clear for children, thumb-size buttons on a 667x375 phone, short appear animation. No new pictures, no ForgeGUI. Names, texts and what the buttons send stay the same. Do not touch the swipe countdown (T-037).
+- Fallback task: none
