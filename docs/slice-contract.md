@@ -33,3 +33,16 @@ Cross the bridge -> train in the yard -> bonding trial -> fly to the outpost -> 
 - Trial default (Pedro has not decided the tasks): pick a dragon, reach its clearing, stand your ground (parry or dodge its telegraphed swipes: 2, 3 or 4 by difficulty), then hold to bond.
 - Failing the trial (decided by Pedro, 2026-12-26): the player starts their first year again from the start, so back to `BridgeStart` with `QuestStep = Bridge` and all slice progress reset. Tell the player clearly before the trial starts, and show a "your first year begins again" screen after a fail.
 - Add public functions to CombatService only through the Developer.
+
+## Details from the MVP doc (linked from Trello "Documentation", read 2026-12-26)
+Look in the Trello Documentation list before choosing a default. These come from there:
+- Flight: speed-limited, cannot leave the zone. On phones the thumbstick steers and **two buttons handle up and down**, plus mount/dismount and breath.
+- Fire breath **staggers every enemy in a cone**, about 20 s cooldown, usable **during a ground fight**, not only while mounted.
+- Quest help: arrow, task list, compass at the top, and a **mini map**.
+- Sparring partner: one slow attack, then a 3-hit combo. It **never kills the player**.
+- Raiders attack in **groups of 2 to 3**. Captain: combo, heavy, one unparryable sweep, **posture 200**. End screen: "to be continued".
+- Bridge: narrow, with checkpoints. Bonding clearing: in the forest behind a ridge, open only during the trial.
+- Bonding: the player picks which dragon to try, and harder dragons have harder tasks. Gray belongs to corrupted players only. Small chance of a rare baby dragon (not tonight: needs its growth design).
+- Powers are fixed per dragon, and need training after the bond. Mana base and ceiling depend on size and color (numbers undecided, so not tonight).
+- The player names their dragon. Saving waits for Pedro.
+- Targets: whole slice under 25 minutes, boss beaten within 3 tries, 30+ FPS on a mid-range phone, map about 1 km across.
