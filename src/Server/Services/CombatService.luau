@@ -12,8 +12,8 @@
 --   Posture, MaxPosture, Stamina, MaxStamina, Defending, Stunned, AttackLocked, Broken
 --
 -- Pressure (2026-12-02): a clean hit, a blocked hit or a parry puts the other fighter under pressure:
--- they can't ATTACK (parry, block and dash still work) for as long as the presser keeps attacking
--- (each new attack extends the lock to its end + PRESSURE_GRACE). Only a parry takes the initiative back.
+-- they can't ATTACK (parry, block and dash still work) during earned locks and chained windups
+-- (a miss ends chaining). Only a parry takes the initiative back.
 -- Stunned (full lock, nothing works) is now only the posture break.
 
 local Players = game:GetService("Players")
@@ -214,7 +214,8 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
 			-- The parried attacker can't attack for a short window (can still parry/block): the parrier's
 			-- chance to strike. Attacking inside it keeps the pressure going.
-			lockAttacks(attacker, target, COMBAT.PARRY_STUN, def.range)
+			lockAttacks(attacker, target, COMBAT.PARRY_STUN, if target.isNpc then ATTACKS.NpcLight.range
+				elseif target.model:GetAttribute("HasSword") then ATTACKS.PlayerLight.range else ATTACKS.FistLight.range)
 			fx(Net.FX.Parry, target.model, attacker.model)
 			return
 		end
@@ -557,7 +558,8 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	e.sprinting = false
 	e.pressuredBy = nil
 	-- Bridge only the windup. Contact earns recovery and grace in applyHit.
-	local pending: {Entity} = {}
+	local pending: {[Entity]: number} = {}
+	local bridgeEnd = t + def.windup + COMBAT.PRESSURE_RESOLVE_PAD
 	for _, other in _entities do
 		if other.pressuredBy ~= e then continue end
 		local close = (other.root.Position - e.root.Position).Magnitude <= def.range + COMBAT.PRESSURE_MARGIN
@@ -565,8 +567,8 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			other.pressuredBy = nil
 			other.attackLockUntil = 0
 		elseif isAttackLocked(other) or (other.phase == "Idle" and not other.defending) then
-			other.attackLockUntil = math.max(other.attackLockUntil, t + def.windup)
-			table.insert(pending, other)
+			pending[other] = other.attackLockUntil
+			other.attackLockUntil = math.max(other.attackLockUntil, bridgeEnd)
 		end
 	end
 	-- NPCs step into their swings (players lunge on their own client; see AnimController).
@@ -610,17 +612,19 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	end
 
 	task.delay(def.windup, function()
-		for _, other in pending do
-			if other.pressuredBy == e and other.attackLockUntil <= t + def.windup then
+		local valid = e.attackToken == token and isAlive(e)
+		local targets = if valid then findTargets(e, def) else {}
+		-- Unwind before applying contact in this same non-yielding callback.
+		-- A hit or block earns fresh pressure. Misses, dodges and cancellations do not.
+		for other, earned in pending do
+			if other.pressuredBy == e and other.attackLockUntil == math.max(earned, bridgeEnd) then
 				other.pressuredBy = nil
-				other.attackLockUntil = 0
+				other.attackLockUntil = earned
 			end
 		end
-		if e.attackToken ~= token or not isAlive(e) then
-			return
-		end
+		if not valid then return end
 		fx(Net.FX.Swing, e.model, nil, attackName)
-		for _, target in findTargets(e, def) do
+		for _, target in targets do
 			applyHit(e, target, def, finisher)
 		end
 		if e.attackToken ~= token then

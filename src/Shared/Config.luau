@@ -30,8 +30,9 @@ Config.Combat = table.freeze({
 	POSTURE_REGEN_DELAY = 1.5, -- seconds after last posture damage
 
 	HIT_STUN = 0.25, -- minimum time a hit (or blocked hit) stops you attacking; parry/block/dash still work
-	-- Pressure: after hitting / being blocked / parrying, each new attack keeps the other fighter unable to attack
-	-- until it ends + this grace. Stop attacking for longer and they're free. Only a parry takes the initiative back.
+	-- Hits and blocks earn recovery plus grace. Only nearby parryable swings
+	-- bridge to the next contact. A miss leaves just the previously earned time.
+	PRESSURE_RESOLVE_PAD = 0.1, -- cover scheduler delay until hit resolution
 	PRESSURE_GRACE = 0.2,
 	-- If the presser starts their next attack within this long after the lock ran out (and you haven't started an
 	-- attack or a block in that gap), the lock picks up again: a combo with small pauses (NPCs) still counts as one
