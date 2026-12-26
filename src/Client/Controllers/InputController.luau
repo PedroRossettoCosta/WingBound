@@ -158,13 +158,91 @@ local function onSheath(_: string, state: Enum.UserInputState)
 	return Enum.ContextActionResult.Sink
 end
 
-local function styleTouchButton(name: string, title: string, position: UDim2, size: number)
-	ContextActionService:SetTitle(name, title)
-	ContextActionService:SetPosition(name, position)
-	local button = ContextActionService:GetButton(name)
-	if button then
-		button.Size = UDim2.fromOffset(size, size)
+local TOUCH_LAYOUT = {
+	{name = "WB_Defend", title = "Block", right = 130, bottom = 150, size = 95},
+	{name = "WB_Light", title = "Attack", right = 230, bottom = 110, size = 75},
+	{name = "WB_Heavy", title = "Heavy", right = 230, bottom = 195, size = 60},
+	{name = "WB_Dash", title = "Dash", right = 120, bottom = 235, size = 60},
+	{name = "WB_Sprint", title = "Run", right = 310, bottom = 150, size = 60},
+	{name = "WB_Sheath", title = "Sword", right = 310, bottom = 235, size = 55},
+}
+
+local function applyTouchLayout(lift: number)
+	for _, spec in TOUCH_LAYOUT do
+		local name = spec.name
+		local position = UDim2.new(1, -spec.right, 1, -spec.bottom - lift)
+		local size = spec.size
+		ContextActionService:SetTitle(name, spec.title)
+		ContextActionService:SetPosition(name, position)
+		local button = ContextActionService:GetButton(name)
+		if button then
+			-- CAS can retain the requested position while replacing the actual button.
+			button.Position = position
+			button.Size = UDim2.fromOffset(size, size)
+		end
 	end
+end
+
+local function watchTouchLayout()
+	local gui = _player:WaitForChild("PlayerGui")
+	local lift = 0
+	local revision = 0
+	local viewportConnection: RBXScriptConnection? = nil
+
+	-- Allow CAS to finish parenting and sizing. Invalidate old callbacks on
+	-- input switches or rotation. Our own writes never schedule a new pass.
+	local function refresh()
+		revision += 1
+		local token = revision
+		if not UserInputService.TouchEnabled then return end
+		RunService.RenderStepped:Once(function()
+			if token ~= revision then return end
+			applyTouchLayout(lift)
+			RunService.RenderStepped:Once(function()
+				if token ~= revision then return end
+				local block = ContextActionService:GetButton("WB_Defend")
+				local camera = Workspace.CurrentCamera
+				if not block or not camera then return end
+				local a, u = block.AbsolutePosition, block.AbsoluteSize
+				local viewport = camera.ViewportSize
+				if a.X < 0 or a.Y < 0 or a.X + u.X > viewport.X or a.Y + u.Y > viewport.Y then
+					warn("[WingBound] Block outside viewport, restoring touch layout once", a, u, viewport)
+					applyTouchLayout(lift)
+					return
+				end
+				local touch = gui:FindFirstChild("TouchGui")
+				local jump = touch and touch:FindFirstChild("JumpButton", true)
+				if not jump or not jump:IsA("GuiObject") then return end
+				local b, v = jump.AbsolutePosition, jump.AbsoluteSize
+				-- Test the unlifted rectangle so repeated refreshes cannot toggle the lift.
+				local top = a.Y + lift
+				local overlap = a.X < b.X + v.X and b.X < a.X + u.X and top < b.Y + v.Y and b.Y < top + u.Y
+				local wanted = if overlap then 35 else 0
+				if wanted ~= lift then
+					lift = wanted
+					applyTouchLayout(lift)
+				end
+			end)
+		end)
+	end
+
+	local function watchCamera()
+		if viewportConnection then viewportConnection:Disconnect() end
+		local camera = Workspace.CurrentCamera
+		if camera then
+			viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refresh)
+		end
+		refresh()
+	end
+
+	gui.DescendantAdded:Connect(function(child)
+		-- CAS gives its buttons generic names, so don't match action names here.
+		if child:IsA("GuiButton") then refresh() end
+	end)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refresh)
+	UserInputService:GetPropertyChangedSignal("TouchEnabled"):Connect(refresh)
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+	watchCamera()
 end
 
 function InputController:Init()
@@ -180,47 +258,7 @@ function InputController:Start()
 	-- Light attack: gamepad + touch here; mouse is handled below so clicks on UI don't attack.
 	ContextActionService:BindAction("WB_Light", onLight, true, Enum.KeyCode.ButtonR2)
 
-	-- Touch layout (right thumb area). Defend is the biggest button.
-	styleTouchButton("WB_Defend", "Block", UDim2.new(1, -130, 1, -150), 95)
-	styleTouchButton("WB_Light", "Attack", UDim2.new(1, -230, 1, -110), 75)
-	styleTouchButton("WB_Heavy", "Heavy", UDim2.new(1, -230, 1, -195), 60)
-	styleTouchButton("WB_Dash", "Dash", UDim2.new(1, -120, 1, -235), 60)
-	styleTouchButton("WB_Sprint", "Run", UDim2.new(1, -310, 1, -150), 60)
-	styleTouchButton("WB_Sheath", "Sword", UDim2.new(1, -310, 1, -235), 55)
-
-	-- CAS uses its own container. Measure rendered bounds, including rotation
-	-- and device insets, and apply the phone fallback only on actual overlap.
-	if UserInputService.TouchEnabled then
-		task.spawn(function()
-			local gui = _player:WaitForChild("PlayerGui")
-			local touch = gui:WaitForChild("TouchGui", 15)
-			local frame = touch and touch:WaitForChild("TouchControlFrame", 15)
-			local jump = frame and frame:WaitForChild("JumpButton", 15)
-			local block = ContextActionService:GetButton("WB_Defend")
-			if not jump or not jump:IsA("GuiObject") or not block then return end
-			local lift = 0
-			local function measure()
-				local a = block.AbsolutePosition + Vector2.new(0, lift)
-				local b = jump.AbsolutePosition
-				local u, v = block.AbsoluteSize, jump.AbsoluteSize
-				local overlap = a.X < b.X + v.X and b.X < a.X + u.X and a.Y < b.Y + v.Y and b.Y < a.Y + u.Y
-				local nextLift = if overlap then 35 else 0
-				if nextLift == lift then return end
-				local delta = UDim2.fromOffset(0, lift - nextLift)
-				lift = nextLift
-				for _, name in {"WB_Defend","WB_Light","WB_Heavy","WB_Dash","WB_Sprint","WB_Sheath"} do
-					local button = ContextActionService:GetButton(name)
-					if button then ContextActionService:SetPosition(name, button.Position + delta) end
-				end
-			end
-			for _, element in {jump, block} do
-				for _, prop in {"AbsoluteSize", "AbsolutePosition"} do
-					element:GetPropertyChangedSignal(prop):Connect(function() task.defer(measure) end)
-				end
-			end
-			measure()
-		end)
-	end
+	watchTouchLayout()
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then
