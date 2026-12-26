@@ -2,7 +2,7 @@
 -- Simple NPC fighters. Any Model in Workspace tagged "CombatNPC" (with a Humanoid + HumanoidRootPart)
 -- becomes a fighter. Its "Behavior" attribute picks the attack pattern:
 --   Dummy    - never attacks (training)
---   Sparring - slow light attacks and an occasional heavy; teaches parry
+--   Sparring - nonlethal heavy and three lights; teaches parry
 --   Raider   - lights + heavies, chases further
 --   Captain  - adds the unparryable sweep (must be dodged)
 -- On death the NPC respawns from a copy kept in ServerStorage.
@@ -50,10 +50,11 @@ local function pickAttack(pattern: Pattern): string?
 	return pattern[#pattern].name
 end
 
-local function nearestTarget(from: Vector3, range: number): BasePart?
+local function nearestTarget(from: Vector3, range: number, owner: number?): BasePart?
 	local best: BasePart? = nil
 	local bestDist = range
 	for _, player in Players:GetPlayers() do
+		if owner and player.UserId ~= owner then continue end
 		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -90,11 +91,15 @@ local function runBrain(model: Model)
 	local behavior = (model:GetAttribute("Behavior") :: string?) or "Dummy"
 	local pattern = PATTERNS[behavior] or PATTERNS.Dummy
 	local aggroRange = (NPC.AGGRO_RANGE :: any)[behavior] or 0
+	local sequence = if behavior == "Sparring" then {"NpcHeavy", "NpcLight", "NpcLight", "NpcLight"}
+		elseif behavior == "Captain" then {"NpcLight", "NpcLight", "NpcLight", "NpcHeavy", "NpcSweep"} else nil
+	local index = 1
 	local lastAttack = os.clock()
 	local engaged: BasePart? = nil
 
 	while model.Parent and humanoid.Health > 0 do
 		task.wait(NPC.THINK_INTERVAL)
+		if not model.Parent or humanoid.Health <= 0 then break end
 		if #pattern == 0 then
 			continue -- dummy: just stand
 		end
@@ -107,7 +112,7 @@ local function runBrain(model: Model)
 			engaged = nil
 		end
 		if not engaged then
-			engaged = nearestTarget(root.Position, aggroRange)
+			engaged = nearestTarget(root.Position, aggroRange, model:GetAttribute("QuestOwner"))
 		end
 		local target = engaged
 		if not target then
@@ -128,9 +133,15 @@ local function runBrain(model: Model)
 		humanoid:MoveTo(root.Position)
 		faceTowards(root, target.Position)
 		if os.clock() - lastAttack >= NPC.MIN_ATTACK_GAP then
-			local attackName = pickAttack(pattern)
+			local attackName = if sequence then sequence[index] else pickAttack(pattern)
 			if attackName and CombatService.startAttack(entity, attackName) then
 				lastAttack = os.clock()
+				if sequence then
+					if behavior == "Sparring" and (index == 1 or index == #sequence) then
+						lastAttack += NPC.SPARRING_PAUSE
+					end
+					index = index % #sequence + 1
+				end
 			end
 		end
 	end
@@ -147,6 +158,10 @@ local function onTagged(instance: Instance)
 		return
 	end
 
+	if model:GetAttribute("QuestOwner") then
+		task.spawn(runBrain, model)
+		return -- QuestService owns the wave and its cleanup.
+	end
 	-- Keep a clean copy for respawning.
 	local template = model:Clone()
 	local parent = model.Parent

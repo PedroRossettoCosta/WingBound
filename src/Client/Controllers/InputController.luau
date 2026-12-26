@@ -33,6 +33,7 @@ local _sprintToggled = false
 local _dashReadyAt = 0
 
 local function send(action: string)
+	if action ~= A.DefendUp and action ~= A.SprintOff and (_player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted")) then return end
 	_remote:FireServer(action)
 end
 
@@ -47,6 +48,7 @@ local function getCharacterParts(): (Model?, Humanoid?, BasePart?)
 end
 
 local function doDash()
+	if _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted") then return end
 	local character, humanoid, root = getCharacterParts()
 	if not character or not humanoid or not root then
 		return
@@ -185,6 +187,40 @@ function InputController:Start()
 	styleTouchButton("WB_Dash", "Dash", UDim2.new(1, -120, 1, -235), 60)
 	styleTouchButton("WB_Sprint", "Run", UDim2.new(1, -310, 1, -150), 60)
 	styleTouchButton("WB_Sheath", "Sword", UDim2.new(1, -310, 1, -235), 55)
+
+	-- CAS uses its own container. Measure rendered bounds, including rotation
+	-- and device insets, and apply the phone fallback only on actual overlap.
+	if UserInputService.TouchEnabled then
+		task.spawn(function()
+			local gui = _player:WaitForChild("PlayerGui")
+			local touch = gui:WaitForChild("TouchGui", 15)
+			local frame = touch and touch:WaitForChild("TouchControlFrame", 15)
+			local jump = frame and frame:WaitForChild("JumpButton", 15)
+			local block = ContextActionService:GetButton("WB_Defend")
+			if not jump or not jump:IsA("GuiObject") or not block then return end
+			local lift = 0
+			local function measure()
+				local a = block.AbsolutePosition + Vector2.new(0, lift)
+				local b = jump.AbsolutePosition
+				local u, v = block.AbsoluteSize, jump.AbsoluteSize
+				local overlap = a.X < b.X + v.X and b.X < a.X + u.X and a.Y < b.Y + v.Y and b.Y < a.Y + u.Y
+				local nextLift = if overlap then 35 else 0
+				if nextLift == lift then return end
+				local delta = UDim2.fromOffset(0, lift - nextLift)
+				lift = nextLift
+				for _, name in {"WB_Defend","WB_Light","WB_Heavy","WB_Dash","WB_Sprint","WB_Sheath"} do
+					local button = ContextActionService:GetButton(name)
+					if button then ContextActionService:SetPosition(name, button.Position + delta) end
+				end
+			end
+			for _, element in {jump, block} do
+				for _, prop in {"AbsoluteSize", "AbsolutePosition"} do
+					element:GetPropertyChangedSignal(prop):Connect(function() task.defer(measure) end)
+				end
+			end
+			measure()
+		end)
+	end
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then

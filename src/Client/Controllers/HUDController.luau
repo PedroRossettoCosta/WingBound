@@ -10,7 +10,8 @@ local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
 
-local BAR_WIDTH = 300
+local touch = game:GetService("UserInputService").TouchEnabled
+local BAR_WIDTH = if touch then 180 else 300
 local BAR_HEIGHT = 12
 local COLORS = {
 	Health = Color3.fromRGB(220, 60, 60),
@@ -59,6 +60,7 @@ local function makeBar(parent: Instance, name: string, order: number)
 	label.TextStrokeTransparency = 0.5
 	label.Font = Enum.Font.GothamBold
 	label.TextSize = 12
+	label.Visible = not touch
 	label.Parent = back
 
 	_fills[name] = fill
@@ -69,12 +71,14 @@ local function buildGui()
 	gui.Name = "WB_HUD"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 1
 	gui.Parent = _player:WaitForChild("PlayerGui")
 
 	local bars = Instance.new("Frame")
 	bars.Name = "Bars"
-	bars.AnchorPoint = Vector2.new(0.5, 1)
-	bars.Position = UDim2.new(0.5, 30, 1, -24)
+	bars.AnchorPoint = if touch then Vector2.zero else Vector2.new(0.5, 1)
+	bars.Position = if touch then UDim2.fromOffset(12, 62) else UDim2.new(0.5, 30, 1, -24)
 	bars.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT * 3 + 12)
 	bars.BackgroundTransparency = 1
 	bars.Parent = gui
@@ -91,11 +95,11 @@ local function buildGui()
 	_inCombat = Instance.new("TextLabel")
 	_inCombat.Name = "InCombat"
 	_inCombat.AnchorPoint = Vector2.new(0.5, 0)
-	_inCombat.Position = UDim2.new(0.5, 0, 0, 58)
-	_inCombat.Size = UDim2.fromOffset(260, 34)
+	_inCombat.Position = UDim2.new(0.5, 0, 0, 40)
+	_inCombat.Size = UDim2.fromOffset(200, 22)
 	_inCombat.BackgroundTransparency = 1
 	_inCombat.Font = Enum.Font.GothamBlack
-	_inCombat.TextSize = 26
+	_inCombat.TextSize = 18
 	_inCombat.TextColor3 = Color3.fromRGB(255, 90, 70)
 	_inCombat.TextStrokeTransparency = 0.3
 	_inCombat.Text = "IN COMBAT"
@@ -105,11 +109,11 @@ local function buildGui()
 	_pressured = Instance.new("TextLabel")
 	_pressured.Name = "Pressured"
 	_pressured.AnchorPoint = Vector2.new(0.5, 0)
-	_pressured.Position = UDim2.new(0.5, 0, 0, 94)
-	_pressured.Size = UDim2.fromOffset(340, 28)
+	_pressured.Position = UDim2.new(0.5, 0, 0, 64)
+	_pressured.Size = UDim2.fromOffset(240, 20)
 	_pressured.BackgroundTransparency = 1
 	_pressured.Font = Enum.Font.GothamBlack
-	_pressured.TextSize = 20
+	_pressured.TextSize = 14
 	_pressured.TextColor3 = Color3.fromRGB(255, 150, 70)
 	_pressured.TextStrokeTransparency = 0.2
 	_pressured.Text = "PRESSURED — DASH TO ESCAPE"
@@ -118,9 +122,9 @@ local function buildGui()
 
 	_escape = Instance.new("TextLabel")
 	_escape.Name = "Escape"
-	_escape.AnchorPoint = Vector2.new(0, 1)
-	_escape.Position = UDim2.new(0.5, 30 - BAR_WIDTH / 2, 1, -24 - (BAR_HEIGHT * 3 + 12) - 4)
-	_escape.Size = UDim2.fromOffset(BAR_WIDTH, 18)
+	_escape.AnchorPoint = if touch then Vector2.zero else Vector2.new(0, 1)
+	_escape.Position = if touch then UDim2.fromOffset(12, 112) else UDim2.new(0.5, 30 - BAR_WIDTH / 2, 1, -24 - (BAR_HEIGHT * 3 + 12) - 4)
+	_escape.Size = UDim2.fromOffset(BAR_WIDTH, if touch then 16 else 18)
 	_escape.BackgroundTransparency = 1
 	_escape.Font = Enum.Font.GothamBold
 	_escape.TextSize = 14

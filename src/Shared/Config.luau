@@ -22,6 +22,7 @@ Config.Combat = table.freeze({
 	BLOCK_POSTURE_MULTIPLIER = 3,
 
 	MAX_POSTURE = 100,
+	CAPTAIN_POSTURE = 200,
 	PARRY_POSTURE_DAMAGE = 25, -- dealt to the attacker
 	PARRY_STUN = 0.6, -- seconds the parried attacker can't attack (can still parry/block): the parrier's window to strike
 	POSTURE_BREAK_WINDOW = 1.5, -- seconds of critical window (stunned, takes extra damage)
@@ -128,6 +129,7 @@ Config.NPC = table.freeze({
 	ATTACK_RANGE = 6,
 	THINK_INTERVAL = 0.1,
 	RESPAWN_TIME = 5,
+	SPARRING_PAUSE = 2,
 	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
 	-- Chance that an NPC parries a player's attack (rolled per attack). It raises its guard PARRY_LEAD seconds
 	-- before the hit lands and holds it PARRY_HOLD seconds. Can't parry while winding up its own attack or stunned.
