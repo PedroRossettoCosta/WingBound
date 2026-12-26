@@ -32,7 +32,6 @@ local ATTACKS = Config.Attacks
 local NPC = Config.NPC
 
 local MAX_ACTIONS_PER_SECOND = 25
-local HITBOX_HEIGHT = 6
 
 export type Phase = "Idle" | "Windup" | "Recovery"
 
@@ -276,8 +275,22 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 end
 
 local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
-	local cf = attacker.root.CFrame * CFrame.new(0, 0, -def.range / 2)
-	local size = Vector3.new(def.width, HITBOX_HEIGHT, def.range)
+	local origin = attacker.root.CFrame
+	local walls: RaycastParams? = nil
+	if attacker.player then
+		local look = origin.LookVector * Vector3.new(1, 0, 1)
+		if not (look.Magnitude >= COMBAT.MIN_HORIZONTAL_LOOK) then return {} end
+		origin = CFrame.lookAt(origin.Position, origin.Position + look.Unit)
+		local ignore: {Instance} = {}
+		for model in _entities do table.insert(ignore, model) end
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = ignore
+		params.RespectCanCollide = true
+		params.IgnoreWater = true
+		walls = params
+	end
+	local cf = origin * CFrame.new(0, 0, -def.range / 2)
+	local size = Vector3.new(def.width, COMBAT.HITBOX_HEIGHT, def.range)
 	_overlapParams.FilterDescendantsInstances = { attacker.model }
 
 	local found: { [Model]: boolean } = {}
@@ -296,6 +309,7 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
 			if foe and (not target.player or target.player.UserId ~= foe) then continue end
 			if isAlive(target) then
+				if walls and workspace:Raycast(origin.Position, target.root.Position - origin.Position, walls) then continue end
 				table.insert(targets, target)
 			end
 		end

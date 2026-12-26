@@ -11,6 +11,8 @@ local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
 Config.Combat = table.freeze({
+	MIN_HORIZONTAL_LOOK = 0.01,
+	HITBOX_HEIGHT = 6,
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
 	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
