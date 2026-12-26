@@ -42,6 +42,11 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- **Overnight run started** (Pedro: work autonomously, have a lot to test in the morning). Reviewed work lands on `night/2026-12-26`, never `main`. Contract: `docs/slice-contract.md`. Queue: T-009 to T-020.
+- **T-001 failed, T-003 fixed it:** guard release, whiffs and the sweep no longer hold the pressure lock; `NpcLight` windup is 0.50 s; HUD shows Pressured. Developer tested in the dev place, Engineer passed CombatService. QA retest still open.
+- **T-009 done:** `tools/dev_sync` loads a checkout into `WingBound_dev.rbxl`, 36/36 scripts verified. Creating missing modules not tested yet.
+- **T-010 (dragon flight) coded** on `agent/animator`, review asked for changes, not on the night branch yet, not playtested yet.
+- **Pedro decided:** failing the bonding trial starts the player's first year again from the start. For design questions, read the Trello Documentation list first; send research to Capi (Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo, because the guard blocks pushes to any `main`).
 - **One terminal per role** (Pedro): 20 terminals plus the Producer, with interns on lighter models, each on its own branch. Roster in `docs/team.md` and `tools/team_roster.py`. Blender add-on already current (2.11). Pedro: ask only about big or project-changing decisions.
 - **Pedro approved:** NPC light windup 0.5 s, and Astra fixing the pressure/escape flaws after the T-001 playtest (T-003). Antigravity CLI installed; Neon recruited. All agent terminals moved onto one canvas. Sol's profile fixed (a disabled MCP still needs its command, or Codex cannot save folder trust).
 - **Team recruited** (after PRs #2 and #3 merged): Opus, Astra, Sol have their own floors. Opus passed its hello check. Astra and Sol wait for Pedro to answer Codex's "Trust this folder?". Neon waits for `agy` (not installed). Producer is now Sonnet 5.6.
