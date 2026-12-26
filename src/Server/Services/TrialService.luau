@@ -93,19 +93,19 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		a.glow = glow
 		a.phase = "Rest"
 		a.deadline = now + C.Rest
-		p:SetAttribute("QuestText", "Stay close. Parry or dash when the countdown hits zero!")
+		p:SetAttribute("QuestText", "Parry or dash when you see the signal!")
 	elseif distance > C.Leash then
 		return "Fail"
 	elseif a.phase == "Rest" and now >= a.deadline then
 		a.phase = "Windup"
-		a.deadline = now + C.Windup
-		Combat.armTrialSwipe(character, a.deadline)
+		a.deadline = now + C.Windup + C.SwipeDelay
+		Combat.armTrialSwipe(character, a.deadline, C.DefenseWindow)
 		p:SetAttribute("SwipeAt", workspace:GetServerTimeNow() + C.Windup)
-		if a.glow then a.glow.Enabled = true end
 	elseif a.phase == "Windup" then
-		local left = a.deadline - now
-		p:SetAttribute("QuestText", string.format("%d left   Parry or dash in %.1f", a.remaining, math.max(0, left)))
-		if left > 0 then return nil end
+		local left = a.deadline - C.SwipeDelay - now
+		if a.glow then a.glow.Enabled = left <= C.DefenseCue end
+		p:SetAttribute("QuestText", string.format("%d left   Swipe in %.1f", a.remaining, math.max(0, left)))
+		if now < a.deadline then return nil end
 		p:SetAttribute("SwipeAt", nil)
 		if not Combat.avoidTrialSwipe(character, a.deadline) then return "Fail" end
 		if a.glow then a.glow.Enabled = false end
