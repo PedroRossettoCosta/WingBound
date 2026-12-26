@@ -132,6 +132,7 @@ Config.NPC = table.freeze({
 	THINK_INTERVAL = 0.1,
 	RESPAWN_TIME = 5,
 	SPARRING_PAUSE = 2,
+	SPARRING_MIN_HEALTH = 1,
 	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
 	-- Chance that an NPC parries a player's attack (rolled per attack). It raises its guard PARRY_LEAD seconds
 	-- before the hit lands and holds it PARRY_HOLD seconds. Can't parry while winding up its own attack or stunned.

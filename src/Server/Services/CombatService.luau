@@ -206,9 +206,24 @@ end
 
 -- ===== hit resolution =====
 
+-- A solo student can practice taking the initiative. Other players cannot
+-- interrupt a lesson, including when two students share the same partner.
+local function canInterrupt(source: Entity, victim: Entity): boolean
+	if victim.model:GetAttribute("Behavior") ~= "Sparring" then return true end
+	if not source.player or source.player:GetAttribute("QuestStep") ~= "Yard" then return false end
+	for _, other in _entities do
+		if other ~= source and other.player and other.player:GetAttribute("QuestStep") == "Yard"
+			and isAlive(other) and (other.root.Position - victim.root.Position).Magnitude <= NPC.AGGRO_RANGE.Sparring then
+			return false
+		end
+	end
+	return true
+end
+
 local function dealDamage(attacker: Entity, target: Entity, amount: number)
-	if attacker.model:GetAttribute("Behavior") == "Sparring" and target.player then
-		amount = math.clamp(amount, 0, math.max(0, target.humanoid.Health - 1))
+	if target.model:GetAttribute("Behavior") == "Sparring"
+		or (attacker.model:GetAttribute("Behavior") == "Sparring" and target.player) then
+		amount = math.clamp(amount, 0, math.max(0, target.humanoid.Health - NPC.SPARRING_MIN_HEALTH))
 	end
 	target.humanoid:TakeDamage(amount)
 end
@@ -232,6 +247,10 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		if pressAt and not target.parried and t - pressAt <= window then
 			-- Parry
 			target.parried = true
+			if not canInterrupt(target, attacker) then
+				fx(Net.FX.Parry, target.model, attacker.model)
+				return
+			end
 			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
 			-- The parried attacker can't attack for a short window (can still parry/block): the parrier's
 			-- chance to strike. Attacking inside it keeps the pressure going.
@@ -243,6 +262,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		-- Block
 		dealDamage(attacker, target, def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
+		if not canInterrupt(attacker, target) then return end
 		-- Blocking doesn't take the initiative: the blocker stays unable to attack while the chain goes on.
 		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE), def.range)
 		damagePosture(target, def.posture * COMBAT.BLOCK_POSTURE_MULTIPLIER)
@@ -258,6 +278,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	dealDamage(attacker, target, damage)
 	fx(Net.FX.Hit, target.model, attacker.model, finisher)
 
+	if not canInterrupt(attacker, target) then return end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
@@ -639,7 +660,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	for _, other in _entities do
 		if other.pressuredBy ~= e then continue end
 		local close = (other.root.Position - e.root.Position).Magnitude <= def.range + COMBAT.PRESSURE_MARGIN
-		if def.unparryable or not close or not isPressured(other) then
+		if def.unparryable or not close or not canInterrupt(e, other) or not isPressured(other) then
 			other.pressuredBy = nil
 			other.attackLockUntil = 0
 		elseif isAttackLocked(other) or (other.phase == "Idle" and not other.defending) then
@@ -661,7 +682,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			if npc.isNpc and npc ~= e then
 				local chance = (NPC.PARRY_CHANCE :: any)[npc.model:GetAttribute("Behavior")] or 0
 				local offset = npc.root.Position - e.root.Position
-				if chance > 0 and offset.Magnitude <= def.range + 3 and math.random() < chance then
+				if chance > 0 and offset.Magnitude <= def.range + 3 and canInterrupt(e, npc) and math.random() < chance then
 					task.delay(math.max(0, def.windup - NPC.PARRY_LEAD), function()
 						if e.attackToken ~= token or not isAlive(npc) or isStunned(npc) or npc.phase == "Windup" or npc.defending then
 							return

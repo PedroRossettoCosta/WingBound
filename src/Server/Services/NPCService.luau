@@ -69,6 +69,25 @@ local function nearestTarget(from: Vector3, range: number, owner: number?): Base
 	return best
 end
 
+-- Prefer a nearby student over a bystander. Rotate between sequences
+-- so a player who stays closest cannot monopolize the lesson.
+local function nextStudent(from: Vector3, after: number): BasePart?
+	local first: BasePart? = nil
+	local nextRoot: BasePart? = nil
+	local firstId, nextId = math.huge, math.huge
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("QuestStep") ~= "Yard" then continue end
+		local char = p.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local h = char and char:FindFirstChildOfClass("Humanoid")
+		if not h or h.Health <= 0 or not root or not root:IsA("BasePart")
+			or (root.Position - from).Magnitude > NPC.AGGRO_RANGE.Sparring then continue end
+		if p.UserId < firstId then first, firstId = root, p.UserId end
+		if p.UserId > after and p.UserId < nextId then nextRoot, nextId = root, p.UserId end
+	end
+	return nextRoot or first
+end
+
 local function faceTowards(root: BasePart, position: Vector3)
 	local flat = Vector3.new(position.X, root.Position.Y, position.Z)
 	if (flat - root.Position).Magnitude > 0.1 then
@@ -94,6 +113,7 @@ local function runBrain(model: Model)
 	local sequence = if behavior == "Sparring" then {"NpcHeavy", "NpcLight", "NpcLight", "NpcLight"}
 		elseif behavior == "Captain" then {"NpcLight", "NpcLight", "NpcLight", "NpcHeavy", "NpcSweep"} else nil
 	local index = 1
+	local lastStudent = -math.huge
 	local lastAttack = os.clock()
 	local engaged: BasePart? = nil
 
@@ -111,11 +131,17 @@ local function runBrain(model: Model)
 		then
 			engaged = nil
 		end
+		if behavior == "Sparring" and not CombatService.isBusy(entity) then
+			engaged = nextStudent(root.Position, lastStudent) or engaged
+		end
 		if not engaged then
 			engaged = nearestTarget(root.Position, aggroRange, model:GetAttribute("QuestOwner"))
 		end
 		local target = engaged
 		if not target then
+			if behavior == "Sparring" and entity.phase == "Idle" and humanoid.Health < humanoid.MaxHealth then
+				humanoid.Health = humanoid.MaxHealth
+			end
 			if (root.Position - home).Magnitude > 3 then
 				humanoid:MoveTo(home)
 			end
@@ -139,6 +165,10 @@ local function runBrain(model: Model)
 				if sequence then
 					if behavior == "Sparring" and (index == 1 or index == #sequence) then
 						lastAttack += NPC.SPARRING_PAUSE
+					end
+					if behavior == "Sparring" and index == #sequence and target.Parent and target.Parent:IsA("Model") then
+						local student = Players:GetPlayerFromCharacter(target.Parent)
+						if student then lastStudent = student.UserId end
 					end
 					index = index % #sequence + 1
 				end

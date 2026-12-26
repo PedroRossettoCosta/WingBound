@@ -205,6 +205,7 @@ local function breathe(player: Player, r: Ride?)
 	params.RespectCanCollide = true
 	for _, npc in enemies do
 		if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) or Players:GetPlayerFromCharacter(npc) then continue end
+		if npc:GetAttribute("Behavior") == "Sparring" then continue end
 		local owner = npc:GetAttribute("QuestOwner")
 		if owner ~= nil and owner ~= player.UserId then continue end
 		local target = npc:FindFirstChild("HumanoidRootPart")
