@@ -884,12 +884,12 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	return out, drop
 end
 
--- Smooth changes of local velocity, independent of gait phase. Keep the lean
--- bounded on abrupt turns and after teleports.
-local function accelerationLean(layer: any, velocity: Vector3, dt: number): CFrame
-	local change = velocity - (layer.velocity or velocity)
-	layer.velocity = velocity
-	local accel = change / math.max(dt, 1 / 240)
+-- Difference in world space so turning in shift lock cannot invent acceleration.
+local function accelerationLean(layer: any, root: BasePart, dt: number): CFrame
+	local velocity = root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)
+	local change = velocity - (layer.worldVelocity or velocity)
+	layer.worldVelocity = velocity
+	local accel = root.CFrame:VectorToObjectSpace(change) / math.max(dt, 1 / 240)
 	if accel.Magnitude > 60 then accel = accel.Unit * 60 end
 	layer.accel = (layer.accel or Vector3.zero):Lerp(accel, math.min(1, dt * 8))
 	local tilt = layer.accel * (math.rad(5) / 60)
@@ -925,7 +925,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local legYaw = math.clamp(if backwards then heading - math.sign(heading) * math.pi else heading, -LOCO.maxHipYaw, LOCO.maxHipYaw)
 	s.mocapLegYaw = (s.mocapLegYaw or 0) + (legYaw - (s.mocapLegYaw or 0)) * math.min(1, dt * 8)
 	s.swordMotion = s.swordMotion or {}
-	local lean = accelerationLean(s.swordMotion, lv, dt)
+	local lean = if rootPart and rootPart:IsA("BasePart") then accelerationLean(s.swordMotion, rootPart, dt) else CFrame.identity
 	local sprint = if state.model:GetAttribute("Sprinting") == true then 1 else 0
 	s.mocapSprintW = (s.mocapSprintW or 0) + (sprint - (s.mocapSprintW or 0)) * math.min(1, dt * 6)
 	local stride = 1 + 0.2 * s.mocapSprintW
@@ -1188,7 +1188,7 @@ local function stepUnarmedLoco(state: State, dt: number)
 	local runYaw = jogYaw + (sprintYaw - jogYaw) * s.locoSprintW
 	local swing = runYaw + (walkYaw - runYaw) * s.locoWalkW * (1 - s.locoSprintW)
 	s.unarmedMotion = s.unarmedMotion or {}
-	local lean = accelerationLean(s.unarmedMotion, lv, dt)
+	local lean = accelerationLean(s.unarmedMotion, root, dt)
 	if move.Root and move.Waist then
 		move.Root = lean * CFrame.Angles(0, swing, 0) * move.Root
 		move.Waist = CFrame.Angles(0, -swing, 0) * move.Waist
