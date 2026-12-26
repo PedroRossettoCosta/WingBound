@@ -51,8 +51,25 @@ local function onTriggered(display: Model, prompt: ProximityPrompt, player: Play
 	end
 end
 
+-- Only advertise prompts that actually have a server pickup handler.
+local connected: {[Instance]: {prompt: ProximityPrompt, connection: RBXScriptConnection}} = {}
+
+function WeaponService.nearestSwordRack(from: Vector3): Vector3?
+	local nearest: Vector3? = nil
+	local best = math.huge
+	for display, entry in connected do
+		if not display:IsA("Model") or display:GetAttribute("Weapon") ~= "Sword" then continue end
+		if not entry.connection.Connected or entry.prompt.MaxActivationDistance <= 0 then continue end
+		local pos = promptPosition(display, entry.prompt)
+		if pos and (from - pos).Magnitude < best then
+			nearest, best = pos, (from - pos).Magnitude
+		end
+	end
+	return nearest
+end
+
 local function setupDisplay(display: Instance)
-	if not display:IsA("Model") then
+	if connected[display] or not display:IsA("Model") then
 		return
 	end
 	local prompt = display:FindFirstChildWhichIsA("ProximityPrompt", true)
@@ -60,9 +77,10 @@ local function setupDisplay(display: Instance)
 		warn("[WeaponService] " .. display:GetFullName() .. " has no ProximityPrompt")
 		return
 	end
-	prompt.Triggered:Connect(function(player: Player)
+	local connection = prompt.Triggered:Connect(function(player: Player)
 		onTriggered(display, prompt, player)
 	end)
+	connected[display] = {prompt = prompt, connection = connection}
 end
 
 function WeaponService:Init() end
@@ -72,6 +90,11 @@ function WeaponService:Start()
 		setupDisplay(display)
 	end
 	CollectionService:GetInstanceAddedSignal(TAG):Connect(setupDisplay)
+	CollectionService:GetInstanceRemovedSignal(TAG):Connect(function(display)
+		local entry = connected[display]
+		if entry then entry.connection:Disconnect() end
+		connected[display] = nil
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		_lastUse[player] = nil
 	end)

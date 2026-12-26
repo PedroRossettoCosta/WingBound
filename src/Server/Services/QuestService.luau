@@ -6,6 +6,7 @@ local C = require(RS.Shared.ConfigQuest)
 local World = require(script.Parent.WorldService)
 local Dragon = require(script.Parent.DragonService)
 local Trial = require(script.Parent.TrialService)
+local Weapons = require(script.Parent.WeaponService)
 
 local Quest = {}
 type Session = {
@@ -44,6 +45,7 @@ local function enter(p: Player, s: Session, step: string)
 	s.blocked = false
 	s.step = step
 	p:SetAttribute("QuestStep", step)
+	p:SetAttribute("YardRackUnavailable", nil)
 	if step == "Done" then
 		Dragon.dismount(p)
 		objective(p, "The outpost is safe. To be continued", nil)
@@ -201,6 +203,14 @@ local function update(p: Player, s: Session)
 		objective(p, "Cross the bridge  " .. cp .. "/3", goal.Position)
 		if cp == 3 and (pos - goal.Position).Magnitude <= C.BridgeRadius and World.canFinishBridge(p) then Quest.advance(p, step) end
 	elseif step == "Yard" then
+		if C.YardNeedsSword and not p:GetAttribute("YearSword") then
+			local rack = Weapons.nearestSwordRack(pos)
+			p:SetAttribute("YardRackUnavailable", rack == nil)
+			if rack then
+				objective(p, "Take the sword from the rack", rack)
+				return
+			end
+		end
 		objective(p, "Block or parry a sparring partner's attack", nearestSparring(pos))
 		if p:GetAttribute("YardTrained") then Quest.advance(p, step) end
 	elseif step == "Trial" then

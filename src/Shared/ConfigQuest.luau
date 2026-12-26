@@ -2,6 +2,7 @@
 return table.freeze({
 	Tick = 0.08,
 	KeepSwordOnDeath = true,
+	YardNeedsSword = true,
 	InputGap = 0.12,
 	SpawnLift = 4,
 	WaveSpacing = 5, -- studs between neighboring player spawns

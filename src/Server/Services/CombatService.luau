@@ -240,7 +240,9 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	if target.defending and not def.unparryable then
-		if target.player and target.player:GetAttribute("QuestStep") == "Yard" and attacker.model:GetAttribute("Behavior") == "Sparring" then
+		if target.player and target.player:GetAttribute("QuestStep") == "Yard"
+			and attacker.model:GetAttribute("Behavior") == "Sparring"
+			and (not QuestConfig.YardNeedsSword or target.player:GetAttribute("YearSword") or target.player:GetAttribute("YardRackUnavailable")) then
 			target.player:SetAttribute("YardTrained", true)
 		end
 		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
