@@ -282,7 +282,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-033: Area ambience and parry variants  [M4]
-- Status: in progress
+- Status: drafts done, waiting for Pedro to listen (files in `art/audio/`)
 - Owner: Sound
 - Owned directory: `audio/`
 - Spec: same local method as T-014, no downloads, no paid tools. Two more parry variants, plus loopable quiet ambience: canyon wind (bridge), birds and leaves (woods), low wind and distant fire (outpost). Each loop 20 to 30 s, no audible seam, under 1 MB. Drafts only, no uploads.
