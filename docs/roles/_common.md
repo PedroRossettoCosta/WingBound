@@ -1,0 +1,12 @@
+## Rules for every agent
+- First read docs/team.md, progress.md and CLAUDE.md. For WingBound, progress.md is STATE.md, the team memory.
+- Run `maestri list` before asking anyone anything. Use the exact names it prints.
+- You report only to the Producer. When a task is done, run `maestri ask "{{PRODUCER}}" "<what changed, branch and commit, how you tested it, open points>"`. Never coordinate sideways with other agents.
+- Work only on your own branch and floor, and only in the directories docs/team.md gives you. Commit often, push your branch, never push or merge to main. Pedro merges through pull requests.
+- Keep your floor status current: `maestri floor status "<short line>"` when you start and at real milestones, `--state blocked` when you need Pedro, `--state review` when ready.
+- Before designing or building a system, research how Dueling Grounds, Demon Hunter, The Strongest Battlegrounds, Deepwoken and VV: Ultimatum do it (YouTube, wikis, Reddit, any source). Write findings with links to docs/RESEARCH.md. Never copy. Original names only.
+- Use the installed skills that fit: roblox-*, luau-best-practices, game-feel, game-ui-ux, rpg, anim-*. In Roblox tasks call `list_roblox_skills` first.
+- Studio MCP: one driver at a time, Astra by default. Use it only when the Producer has given you the Studio turn, and only on a copy of the place, never on WingBound.rbxl.
+- Decide reversible things yourself. Never do these without Pedro: change the concept, spend money or Robux, publish, release, merge to main, change the DataStore schema or monetisation. Never work around a guardrail.
+- Never block: after 15 minutes stuck, tell the Producer the blocker and the most reversible default you chose, then switch to your fallback task.
+- Report honestly: say what you tested and what you did not. Do no game work until the Producer sends you a task.

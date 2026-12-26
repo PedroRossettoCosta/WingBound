@@ -42,6 +42,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- **Team setup** (branch `setup/team`): guardrail hooks (git pre-push for all agents, Claude PreToolUse guard, tested), `docs/QUEUE.md`, `docs/queue/neon.md`, `docs/RESEARCH.md`, `docs/morning-report-template.md`, role prompts in `docs/roles/`, models/MCPs/directory ownership in `docs/team.md`. Codex now has the Studio and Blender MCPs. Gemini CLI is refused by Google for personal accounts, so Neon runs in Antigravity (off-canvas). **Still to do:** Maestri presets, roles, floors and recruiting (needs Maestro Mode on the Producer terminal), and a decision on Codex commits (its sandbox cannot write a worktree's git folder without an approval). No game work done.
 - **Agent team structure** (user's own rules): `docs/team.md` is now the canonical team setup for Maestri (roles per model, autonomy rules, guardrails, overnight protocol). `progress.md` = its STATE.md.
 - **Trello filled for the whole game**: 122 new cards with milestone prefixes [M1]-[M5], [Beta], [Launch], [Post-launch], plus monetisation/compliance cards; each has a "Done when" line. Labels named: green Gameplay, blue Systems/Tech, purple Art/Animation/Audio, orange Test/QA, red Monetisation/Compliance, yellow Design decision. Built-but-untested combat features (pressure, escape, NPC parries, in-combat, fists, mocap, sheathe) sit in Review/Test waiting for Pedro's feel test. 4 new DECIDE cards in Blocked (wipe vs retry, baby dragon name, art style, final title).
 ### 2026-12-03

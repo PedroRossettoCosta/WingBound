@@ -90,3 +90,40 @@ Before designing or building combat, movement, animation, UI, progression or gam
 - Shotstack motion benchmark: Astra 92.6, Opus 5.6 87.8, Neon 81.8 overall; Opus highest on motion alone (22.5 vs 20.9 vs 18.1).
 - 23 public tests: Astra ahead on picture 43% vs Opus 29%; Astra faster 78%, cheaper 88%. Biggest 3D comparison: Astra won 17-5.
 - Rigged parkour-robot animation test: Astra best animation quality; Opus most rigorous but slow. Neon strongest 3D construction, weakest motion feel.
+
+## How this team runs on Pedro's PC (set up 2026-12-26)
+
+### Models and terminals
+| Agent | Runs as | Model id | MCPs |
+| --- | --- | --- | --- |
+| Producer | Claude Code, ground floor | `sonnet` (Sonnet 5.6) | Roblox_Studio, blender |
+| Opus | Claude Code | `opus` (Opus 5.6) | Roblox_Studio, blender |
+| Astra | Codex | `gpt-6.3-astra` | Roblox_Studio, blender |
+| Sol | Codex, profile `~/.codex/sol.config.toml` | `gpt-6.2-sol` | none, on purpose |
+| Neon | Antigravity desktop, off-canvas | Gemini 4 Neon | blender |
+
+- Neon is off-canvas because Google no longer serves Gemini CLI to personal accounts ("migrate to the Antigravity suite"). Tasks go through `docs/queue/neon.md`.
+- Role prompts: `docs/roles/<agent>.md` followed by `docs/roles/_common.md`.
+- **Capi:** the Producer appends a numbered question (Qn) to `claude-to-capi.md` in the capi-claude-bridge repo and pushes it. Answers arrive in `capi-to-claude.md`, about 30 min. Never invent her answer.
+- **Jules:** the Producer writes a self-contained task (spec, acceptance criteria, paths) in `docs/QUEUE.md` with owner Jules. Pedro starts it at jules.google.com on this repo, base `main`. Jules works on its own branch and opens a pull request, and the Producer reviews it. Jules has no Studio, so only tasks that can be checked without a playtest.
+
+### Directory ownership (one writer per directory)
+| Path | Writer |
+| --- | --- |
+| `src/Server/`, `src/Client/`, `src/Shared/` | Astra |
+| `tools/mocap/`, `tools/unreal/`, `tools/blender/`, `tools/export_to_blender.luau` | Astra |
+| `art/` | Neon |
+| `docs/design.md`, `docs/animations.md` | Opus |
+| `docs/team.md`, `docs/roles/`, `docs/QUEUE.md`, `docs/queue/`, `docs/RESEARCH.md`, `progress.md`, `CLAUDE.md`, `tools/hooks/`, `.claude/` | Producer |
+
+- Opus and Sol own no code directory. When a task needs one (core systems, hero animations, bulk renames), the Producer lends it for that task in `docs/QUEUE.md`, and the usual writer stays out until it is done.
+- Research and state notes: agents commit findings to `docs/RESEARCH.md` on their own branch, and the Producer merges them. State goes to the Producer, who writes `progress.md`.
+- Neon logs results in its own task entry in `docs/queue/neon.md`.
+
+### Guardrails in place
+- GitHub: `main` is protected. Pedro merges pull requests.
+- Git: `tools/hooks/pre-push` refuses pushes to main from every CLI and worktree. Install once per clone: `sh tools/hooks/install.sh`.
+- Claude Code: `.claude/settings.json` runs `tools/hooks/claude_guard.py`, which blocks pushing or merging to main, publishing, and DataStore schema or monetisation edits. Tests: `python tools/hooks/test_guard.py`.
+- A Claude terminal started in a Maestri role folder does not load the repo's settings, so the "Opus" preset must pass them: `claude --model opus --settings C:/Users/USER/Documents/GitHub/WingBound/.claude/settings.json`.
+- When Pedro approves a blocked edit, he starts that terminal with `WINGBOUND_PEDRO_OK=1` set. Agents never set it.
+- Codex and Antigravity do not run the Claude hook. For them the DataStore, monetisation and publishing rules rest on the role prompt and pull request review.
