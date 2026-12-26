@@ -215,3 +215,31 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
   - [ ] Credits before and after, in the report
 - Needs Studio: yes, after QA finishes T-021
 - Fallback task: none
+
+### T-024: Polish brief for walk, punches and sword swings  [M2]
+- Status: in progress
+- Owner: Lead Animator
+- Owned directory: `docs/animation/`
+- Spec: read the current animation code and write the brief the Animator follows in T-023: per move, what looks weak and which exact values to change (anticipation, easing, follow-through, hips and shoulders, foot plant, blend, impact hold). Same moves, same combat timings. Read only for code. Not judged in motion, so mark what must be checked in Studio.
+- Fallback task: none
+
+### T-025: Security review of the slice  [M5]
+- Status: in progress
+- Owner: Security
+- Owned directory: `docs/security/`
+- Spec: read only. Every remote and its checks (type, range, rate, state), what a cheater could skip (bridge, trial, bond, waves, Captain), and per finding the file, line, how to abuse it and the smallest fix. No DataStore or monetisation edits.
+- Fallback task: none
+
+### T-026: Realistic references for the other five dragons  [M3]
+- Status: in progress
+- Owner: Concept Artist
+- Owned directory: `art/concepts/`
+- Spec: same style and quality as `dragon_03_red_epic.png` (Pedro: "thats how i like it"), one picture each for Green, Dark Navy Blue, Brown, White with blue eyes, Black. Each keeps its own horns, tail, size and colors. Only image generation included in the plan, never ForgeGUI.
+- Fallback task: written shape notes and palettes
+
+### T-027: World look brief  [M4]
+- Status: in progress
+- Owner: Art Director
+- Owned directory: `docs/style-guide.md`
+- Spec: Pedro wants the game to look better, realistic and epic. From the QA screenshots and `src/Server/World`, list the ten changes that improve the bridge, woods, yard and outpost most (lighting, sky, materials, colors, shapes), with exact values, by code only, phone friendly. Align the dragon section with the picture Pedro chose.
+- Fallback task: none
