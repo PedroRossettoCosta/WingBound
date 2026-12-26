@@ -93,21 +93,27 @@ Before designing or building combat, movement, animation, UI, progression or gam
 
 ## How this team runs on Pedro's PC (set up 2026-12-26)
 
-### Models and terminals
-| Agent | Runs as | Model id | MCPs |
-| --- | --- | --- | --- |
-| Producer | Claude Code, ground floor, terminal "Claude Code Manager" | `sonnet` (Sonnet 5.6, switched 2026-12-26) | Roblox_Studio, blender |
-| Opus | Claude Code, `--strict-mcp-config` with `~/.claude/wingbound-opus-mcp.json` | `opus` (Opus 5.6) | Roblox_Studio, blender, plus Claude Code's built-in claude-artifacts, claude-in-chrome, memory |
-| Astra | Codex with `--approve-for-me` | `gpt-6.3-astra` | Roblox_Studio, blender |
-| Sol | Codex with `-p sol --approve-for-me` (profile `~/.codex/sol.config.toml`) | `gpt-6.2-sol` | none, on purpose |
-| Neon | Antigravity CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`) | `gemini-4-neon-xhigh` | blender |
+### Terminals: one per role (Pedro, 2026-12-26)
+Each terminal has its own worktree (`Documents\GitHub\.maestri\floors\wingbound--<slug>`) and branch `agent/<slug>`. Full roster with models and MCPs: `tools/team_roster.py`. Role prompts: `docs/roles/<slug>.md`.
 
-- Neon runs on Antigravity's CLI because Google no longer serves Gemini CLI to personal accounts. Tasks are logged in `docs/queue/neon.md`.
-- Role prompts: `docs/roles/<agent>.md` followed by `docs/roles/_common.md`.
-- **Capi:** the Producer appends a numbered question (Qn) to `claude-to-capi.md` in the capi-claude-bridge repo and pushes it. Answers arrive in `capi-to-claude.md`, about 30 min. Never invent her answer.
-- **Jules:** the Producer writes a self-contained task (spec, acceptance criteria, paths) in `docs/QUEUE.md` with owner Jules. Pedro starts it at jules.google.com on this repo, base `main`. Jules works on its own branch and opens a pull request, and the Producer reviews it. Jules has no Studio, so only tasks that can be checked without a playtest.
+| Lead (model) | Intern (model) |
+| --- | --- |
+| Producer, "Claude Code Manager" (Sonnet 5.6) | Producer Intern, the Tools Assistant (GPT-6.2-Sol) |
+| Engineer (Opus 5.6) | Engineer Intern (Haiku) |
+| Developer (GPT-6.3-Astra) | Developer Intern (GPT-6-Luna) |
+| Animator (GPT-6.3-Astra) | Animator Intern (GPT-6-Luna) |
+| QA (GPT-6.3-Astra) | QA Intern (GPT-6-Luna) |
+| 3D Artist (Gemini Neon) | 3D Intern, the Art and Animation Assistant (Gemini Helium) |
+| Director, Lead Animator, Security (Opus 5.6) | none |
+| Art Director, UI Designer, Balance, Live Ops (Sonnet 5.6) | none |
+| Concept Artist, Sound (Gemini Neon) | none |
 
-- `--approve-for-me` (Pedro approved, 2026-12-26): Codex's automatic reviewer answers Astra's and Sol's approval requests. Without it every commit waits for a person, because the Codex sandbox cannot write a worktree's git folder. It is documented as covering only the initial conversation, so check it after a resume.
+Off-canvas: Capi, Jules and Pedro.
+- Interns take tasks only from their boss and report only to their boss. Leads report only to the Producer.
+- These roles replace the combined ones above: the Producer no longer holds Art, UI, Balance or Live Ops itself.
+- Studio still has one driver at a time. The Producer hands out the turn.
+- Idle terminals use no quota. The Claude terminals share one plan limit, so run only the few a task needs.
+- `--approve-for-me` answers Codex approval requests (Pedro approved).
 
 ### Which place file is which
 | File (in `Documents\Roblox Games\`) | Who opens it | Script Sync folder |
@@ -124,20 +130,20 @@ Before designing or building combat, movement, animation, UI, progression or gam
 ### Directory ownership (one writer per directory)
 | Path | Writer |
 | --- | --- |
-| `src/Server/`, `src/Client/`, `src/Shared/` | Astra |
-| `tools/mocap/`, `tools/unreal/`, `tools/blender/`, `tools/export_to_blender.luau` | Astra |
-| `art/` | Neon |
-| `docs/design.md`, `docs/animations.md` | Opus |
-| `docs/team.md`, `docs/roles/`, `docs/QUEUE.md`, `docs/queue/`, `docs/RESEARCH.md`, `progress.md`, `CLAUDE.md`, `tools/hooks/`, `.claude/` | Producer |
+| `src/`, `tools/` | Developer |
+| Animation code and clips, when lent by the Producer | Animator |
+| `art/` | 3D Artist |
+| `docs/design.md` | Director |
+| `docs/animations.md` | Lead Animator |
+| `docs/team.md`, `docs/roles/`, `docs/QUEUE.md`, `docs/queue/`, `docs/RESEARCH.md`, `progress.md`, `CLAUDE.md`, `.claude/` | Producer |
 
-- Opus and Sol own no code directory. When a task needs one (core systems, hero animations, bulk renames), the Producer lends it for that task in `docs/QUEUE.md`, and the usual writer stays out until it is done.
-- Research and state notes: agents commit findings to `docs/RESEARCH.md` on their own branch, and the Producer merges them. State goes to the Producer, who writes `progress.md`.
-- Neon logs results in its own task entry in `docs/queue/neon.md`.
+- An intern writes only the files its boss names, and the boss stays out of them until it is done.
+- Everyone else owns no directory; the Producer lends one per task in `docs/QUEUE.md`.
 
 ### Guardrails in place
 - GitHub: `main` is protected. Pedro merges pull requests.
 - Git: `tools/hooks/pre-push` refuses pushes to main from every CLI and worktree. Install once per clone: `sh tools/hooks/install.sh`.
 - Claude Code: `.claude/settings.json` runs `tools/hooks/claude_guard.py`, which blocks pushing or merging to main, publishing, and DataStore schema or monetisation edits. Tests: `python tools/hooks/test_guard.py`.
-- A Claude terminal started in a Maestri role folder does not load the repo's settings, so the "Opus" preset must pass them: `claude --model opus --settings C:/Users/USER/Documents/GitHub/WingBound/.claude/settings.json`.
+- A Claude terminal started in a Maestri role folder does not load the repo's settings, so each Claude terminal is started with them: `claude --model opus --settings C:/Users/USER/Documents/GitHub/WingBound/.claude/settings.json`.
 - When Pedro approves a blocked edit, he starts that terminal with `WINGBOUND_PEDRO_OK=1` set. Agents never set it.
 - Codex and Antigravity do not run the Claude hook. For them the DataStore, monetisation and publishing rules rest on the role prompt and pull request review.

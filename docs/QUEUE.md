@@ -27,8 +27,8 @@ Status: `ready` -> `doing` -> `review` -> `done`, or `parked` (needs Pedro).
 No other game work until Pedro says go. T-001 and T-002 check work that already exists (Pedro asked for this on 2026-12-26).
 
 ### T-001: Playtest the 2026-12-03 combat tuning  [M2]
-- Status: ready (waiting for Astra's Codex folder trust, and for Pedro to open WingBound_dev.rbxl)
-- Owner: Astra
+- Status: ready (waiting for Pedro to open WingBound_dev.rbxl)
+- Owner: QA
 - Owned directory: none (check only, change nothing)
 - Spec: commit 1f860ad on `feat/combat-tuning-1203`. Playtest it in `WingBound_dev.rbxl`, whose code must first match the branch.
 - Acceptance criteria:
@@ -66,9 +66,9 @@ No other game work until Pedro says go. T-001 and T-002 check work that already 
 
 ### T-003: Fix the pressure and escape flaws  [M2]
 - Status: ready, after T-001 (Pedro approved 2026-12-26)
-- Owner: Astra, diff reviewed by Opus
+- Owner: Developer, diff reviewed by Engineer
 - Owned directory: `src/Server/`, `src/Client/`, `src/Shared/`
-- Spec: T-002 findings 2 to 5. An unparryable attack does not extend the lock, and a dash during its windup is a normal dash. Renew the lock only if the target is within reach plus a margin, and not after a whiff. Clear `pressuredBy` when, after the lock ran out, the fighter attacks or raises guard. Require a living presser in reach for the tail, and show the pressured state on the HUD. Also finding 1, approved by Pedro: `NpcLight` windup 0.25 -> 0.50 in `Config`, keep recovery 0.32, and reword design.md to "NPC windup >= 0.5 s" (lend that line to Astra for this task).
+- Spec: T-002 findings 2 to 5. An unparryable attack does not extend the lock, and a dash during its windup is a normal dash. Renew the lock only if the target is within reach plus a margin, and not after a whiff. Clear `pressuredBy` when, after the lock ran out, the fighter attacks or raises guard. Require a living presser in reach for the tail, and show the pressured state on the HUD. Also finding 1, approved by Pedro: `NpcLight` windup 0.25 -> 0.50 in `Config`, keep recovery 0.32, and reword design.md to "NPC windup >= 0.5 s" (lend that line to the Developer for this task).
 - Acceptance criteria:
   - [ ] Each of findings 2 to 5 no longer reproduces in a playtest, with no console errors
 - Needs Studio: yes

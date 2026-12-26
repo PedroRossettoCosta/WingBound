@@ -42,6 +42,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- **One terminal per role** (Pedro): 20 terminals plus the Producer, with interns on lighter models, each on its own branch. Roster in `docs/team.md` and `tools/team_roster.py`. Blender add-on already current (2.11). Pedro: ask only about big or project-changing decisions.
 - **Pedro approved:** NPC light windup 0.5 s, and Astra fixing the pressure/escape flaws after the T-001 playtest (T-003). Antigravity CLI installed; Neon recruited. All agent terminals moved onto one canvas. Sol's profile fixed (a disabled MCP still needs its command, or Codex cannot save folder trust).
 - **Team recruited** (after PRs #2 and #3 merged): Opus, Astra, Sol have their own floors. Opus passed its hello check. Astra and Sol wait for Pedro to answer Codex's "Trust this folder?". Neon waits for `agy` (not installed). Producer is now Sonnet 5.6.
 - **Opus reviewed the combat tuning (T-002)**, read-only, nothing playtested: no security hole found, three HIGH gameplay flaws (NPC light windup 0.25 s, sweep vs escape cooldown, whiffs hold the pressure lock). Don't call M2 done until fixed (T-003, parked). Details in `docs/QUEUE.md`.
