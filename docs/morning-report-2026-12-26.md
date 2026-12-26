@@ -31,8 +31,8 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 ## Agent limits
 Pedro's rule: agents near their limit report, and their tasks wait for the reset.
 - Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021 (QA: buttons and trial timing, starts 07:27) and T-023 (Animator: polish of walking, punches and sword swings, starts 07:34), and T-028 (Developer: security fixes, starts 07:43).
-- Concept Artist: the picture limit ran out after the green and brown dragons, reset time not shown. Blue, white and black wait; written notes are ready.
-- 05:41 check: 3D Artist on the dragons (T-030). Nobody stuck. The limits of the Claude and Gemini agents were not shown.
+- Concept Artist: the picture limit ran out after the green and brown dragons, it should reset around 08:08. Blue, white and black wait, restart planned for 08:13; written notes are ready.
+- 06:41 check: the brown dragon task had not reached the 3D Artist, so about 50 minutes were lost; sent again at 06:42. HUD, pacing and sound tasks are done. Studio is free until QA starts at 07:27. The limits of the Claude and Gemini agents are not shown on their screens.
 
 ## Blockers parked
 - **GitHub LFS limit:** not from WingBound. None of the eight repos on this PC has any LFS file, so look at other repos on the account (GitHub, Settings, Billing). WingBound is 119 MB of normal git data.
