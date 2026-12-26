@@ -171,7 +171,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: check the other branches offline
 
 ### T-021: Retest phone buttons and trial timing  [M5]
-- Status: in progress since 07:30, QA has the Studio turn
+- Status: done, results in docs/qa/2026-12-26.md; retests of the fixes listed in T-034, T-035, T-036
 - Owner: QA
 - Owned directory: `docs/qa/`
 - Spec: sync the latest night branch into the dev place, then:
@@ -247,7 +247,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-028: Small security fixes  [M5]
-- Status: in progress since 07:44
+- Status: merged, Engineer and Security PASS (after a second round, docs/T-028-fixes.md); waiting for QA in Studio
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
@@ -289,7 +289,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-034: Kinder fights, sword kept, clearer yard  [M5]
-- Status: ready, after T-028 (needs its finding 5)
+- Status: merged, Engineer and Security PASS; not in Studio yet; waiting for QA
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/T-032-decisions.md`, in its order: numbers (a), sword back after a death (b), take the sword first (c), three fresh presses in the yard (d). Not (e): Pedro decides. All switches and numbers in Config. No saving. Reviewed by the Engineer, then QA with the list under "Build and check".
@@ -297,17 +297,24 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-035: Dragon buttons freeze when touch turns on mid-game  [M3]
-- Status: merged (e14ebba), Engineer PASS, not in Studio yet; QA repeats the PC to iPhone 7 switch: mount, Off/Fly, Fire countdown, all six combat buttons back after dismount, mounted death and respawn
+- Status: merged; Producer tried it in Studio 07:52: switch PC to iPhone 7, then Fire, Mount, Fly, Land, Off all right, countdown runs out. QA still checks the combat buttons after dismount, mounted death and respawn on a normal phone start
 - Owner: Animator
 - Owned directory: `src/Client/Controllers/FlightController.luau`
 - Spec: found by QA in T-021. Play started as desktop, then became a phone. After mounting, the button still said Mount, Fly and Off never appeared, and the Fire countdown stuck at 1; no console error. Likely cause, not proven: in `refresh()` the loop with `CAS:GetButton("WB_...")` runs before the dragon buttons are updated and waits forever when the combat buttons were never created. Fix so it cannot matter: update the dragon buttons first, then hide the combat buttons in a separate thread, at most one waiting per button, and check again that the player is still mounted before hiding. On dismount every hidden button must come back. Also have the Engineer check `applyTouchLayout` in InputController, which calls GetButton too. This may also hit a PC with a touch screen.
-- Not a bug, for T-034: seven rapid taps starting early failed the trial and restarted the year. The wider window (1.0 s, longer than the 0.5 s parry cooldown) should help; QA tests it again after T-034.
+- Not a bug, for T-034: seven rapid taps starting early failed the trial and restarted the year. The wider window does NOT fix this: every release restarts the cooldown, so steady fast tapping never counts (Engineer's simulation). Director decides, see T-037.
 - Fallback task: T-023
 
 ### T-036: Dragons stuck at the invisible woods walls  [M4]
-- Status: merged, Engineer PASS, not in Studio yet; waiting for QA
+- Status: merged; Producer tried it in Studio 07:52: longest pause on the way 0.1 s, players on foot stopped at all five walls. QA repeats the flight with real keys and times it, and lands on the ridge
 - Owner: Producer (own mistake from T-029)
 - Owned directory: `WoodsBuilder.luau`, one line in `DragonService.luau`
 - Spec: QA flies from DragonSpot1 to the outpost holding only the direction (a pause of about 1 s at the cliff is possible, 5 s is not), walks into all five walls on foot (must stop), and lands on the ridge, dismounts and mounts again.
 - Also seen by QA, low: LandingRingCrossA appears before the outpost rock under it while flying in.
+- Fallback task: none
+
+### T-037: Fast tapping in the trial and yard  [M5]
+- Status: Director decides
+- Owner: Developer, after the ChatGPT reset
+- Owned directory: `CombatService.luau`, `TrialService.luau`, `QuestService.luau`
+- Spec: taps every 0.55 s or faster pass 0% of swipes, because each release restarts the 0.5 s parry cooldown. Also the Engineer's note 2: move the YardReleaseHint line above the early return in DefendUp.
 - Fallback task: none
