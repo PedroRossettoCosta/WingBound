@@ -65,10 +65,10 @@ No other game work until Pedro says go. T-001 and T-002 check work that already 
   7. LOW: stale comments and design.md text (0.6 s chain missing, fists are slower than the sword).
 
 ### T-003: Fix the pressure and escape flaws  [M2]
-- Status: parked (no new game work until Pedro says go)
+- Status: ready, after T-001 (Pedro approved 2026-12-26)
 - Owner: Astra, diff reviewed by Opus
 - Owned directory: `src/Server/`, `src/Client/`, `src/Shared/`
-- Spec: T-002 findings 2 to 5. An unparryable attack does not extend the lock, and a dash during its windup is a normal dash. Renew the lock only if the target is within reach plus a margin, and not after a whiff. Clear `pressuredBy` when, after the lock ran out, the fighter attacks or raises guard. Require a living presser in reach for the tail, and show the pressured state on the HUD. If Pedro approves finding 1, include it (number in `Config`).
+- Spec: T-002 findings 2 to 5. An unparryable attack does not extend the lock, and a dash during its windup is a normal dash. Renew the lock only if the target is within reach plus a margin, and not after a whiff. Clear `pressuredBy` when, after the lock ran out, the fighter attacks or raises guard. Require a living presser in reach for the tail, and show the pressured state on the HUD. Also finding 1, approved by Pedro: `NpcLight` windup 0.25 -> 0.50 in `Config`, keep recovery 0.32, and reword design.md to "NPC windup >= 0.5 s" (lend that line to Astra for this task).
 - Acceptance criteria:
   - [ ] Each of findings 2 to 5 no longer reproduces in a playtest, with no console errors
 - Needs Studio: yes

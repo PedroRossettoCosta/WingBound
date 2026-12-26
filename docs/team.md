@@ -100,9 +100,9 @@ Before designing or building combat, movement, animation, UI, progression or gam
 | Opus | Claude Code, `--strict-mcp-config` with `~/.claude/wingbound-opus-mcp.json` | `opus` (Opus 5.6) | Roblox_Studio, blender, plus Claude Code's built-in claude-artifacts, claude-in-chrome, memory |
 | Astra | Codex with `--approve-for-me` | `gpt-6.3-astra` | Roblox_Studio, blender |
 | Sol | Codex with `-p sol --approve-for-me` (profile `~/.codex/sol.config.toml`) | `gpt-6.2-sol` | none, on purpose |
-| Neon | Antigravity desktop, off-canvas | Gemini 4 Neon | blender |
+| Neon | Antigravity CLI (`%LOCALAPPDATA%\agy\bin\agy.exe`) | `gemini-4-neon-xhigh` | blender |
 
-- Neon is off-canvas because Google no longer serves Gemini CLI to personal accounts ("migrate to the Antigravity suite"). Tasks go through `docs/queue/neon.md`.
+- Neon runs on Antigravity's CLI because Google no longer serves Gemini CLI to personal accounts. Tasks are logged in `docs/queue/neon.md`.
 - Role prompts: `docs/roles/<agent>.md` followed by `docs/roles/_common.md`.
 - **Capi:** the Producer appends a numbered question (Qn) to `claude-to-capi.md` in the capi-claude-bridge repo and pushes it. Answers arrive in `capi-to-claude.md`, about 30 min. Never invent her answer.
 - **Jules:** the Producer writes a self-contained task (spec, acceptance criteria, paths) in `docs/QUEUE.md` with owner Jules. Pedro starts it at jules.google.com on this repo, base `main`. Jules works on its own branch and opens a pull request, and the Producer reviews it. Jules has no Studio, so only tasks that can be checked without a playtest.
@@ -119,7 +119,7 @@ Before designing or building combat, movement, animation, UI, progression or gam
 - Before any Studio call, run `list_roblox_studios` and use the id whose file is `WingBound_dev.rbxl`. If only `WingBound.rbxl` is open, stop and tell the Producer.
 - Code goes back through git. Models, parts and UI made in the dev copy do not reach the main place by themselves: list them in the task's Log so Pedro can bring them over.
 
-- Presets, roles and floors (`agent/<name>` worktrees in `Documents\GitHub\.maestri\floors\`) exist for Opus, Astra, Sol and Neon. Role terminals start in a nested folder, so the presets pass `--add-dir <floor>`. Neon is not recruited: `agy` is not installed.
+- Presets, roles and floors (`agent/<name>` worktrees in `Documents\GitHub\.maestri\floors\`) exist for Opus, Astra, Sol and Neon. Role terminals start in a nested folder, so the presets pass `--add-dir <floor>`. All four agent terminals sit on the Ground canvas so Pedro sees them at once, each started with `--dir` on its own worktree. The floors stay only to hold those worktrees: do not delete them. Ground has one status line, so agents report by `maestri ask`, not floor status.
 
 ### Directory ownership (one writer per directory)
 | Path | Writer |
