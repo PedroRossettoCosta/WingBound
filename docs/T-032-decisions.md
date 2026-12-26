@@ -42,7 +42,7 @@ Adding change 4 would give 0.55 deaths per raider wave instead of 0.77.
 ## (d) Require a parry in the yard?
 **No. Teach the fresh press instead.** A 0.30 s parry as a gate would stop some children at the first lesson.
 - The yard ends after **3 fresh presses** that stop a sparring partner's hit. Block or parry both count.
-- Fresh = Block pressed at most **1.0 s** before the hit, the same window as the trial. One press counts once, so holding gives at most 1. A press during the 0.5 s cooldown does not count, as in the trial.
+- Fresh = Block pressed at most **1.0 s** before the hit, the same window as the trial. One press counts once, so holding gives at most 1. A press during the 0.5 s parry cooldown counts too (changed by T-037, below).
 - Text: **"Press Block when your partner swings  0/3"**. When a held Block stops a hit but does not count: **"Let go, then press again!"**
 - Numbers: `ConfigQuest.YardDefenses = 3`, `ConfigQuest.YardFreshWindow = 1.0`. To undo: 1 defense and a very large window.
 - **Do security finding 5 first** (part of T-028: partner cannot die or be held by others). With 3 defenses a blocked partner hurts more.
@@ -66,4 +66,31 @@ Minutes are my estimates. All use existing systems, code-built parts, no saving,
 3. Real kids: count deaths per raider wave and trial fails. More than 1 death per wave: try change 4 at 1.1.
 
 ## Not checked
-No Studio and no playtest. The simulation has no movement, range, ping or normal dodges, and player skill is assumed. The rack's place was not checked in the place file. I read the GDD, `design.md` and the Trello notes in `docs/slice-contract.md`, but not the MVP Claude Doc itself. No research on other games was done for this.
+No Studio and no playtest. The simulation has no movement, range, ping or normal dodges, and player skill is assumed. The Producer confirmed the sword rack and its prompt in the test copy; the main place file was not checked. I read the GDD, `design.md` and the Trello notes in `docs/slice-contract.md`, but not the MVP Claude Doc itself. No research on other games was done for this.
+
+## T-037: fast tapping in the trial and yard
+**Decision: C plus clearer texts.** In the yard lesson and the trial, a Block press counts even during the 0.5 s parry cooldown. Fights stay exactly as they are.
+
+- **Not A alone:** a text cannot save a nervous child when a fail restarts the whole year.
+- **Not B:** it makes tapping stronger in every fight, and later in PvP. The 0.5 s cooldown after a missed tap is in Pedro's combat spec.
+- **Accepted cost:** steady tapping now passes every trial swipe. It harms nobody, and raiders still punish it.
+
+**Rules**
+1. Trial: any accepted Block press inside the swipe window counts, cooldown or not. Holding from before the window still does not count. No press still fails. Dash is unchanged.
+2. Yard: the press must still be **held when the partner's hit lands**. At most 1.0 s old, one press counts once, 3 needed. So a tapper gets there more slowly than a child who waits, but no longer stays at 0/3.
+3. Keep the lesson press time separate from `defendPressAt`. A cooldown press must never become a real parry, not even against the sparring partner: it is a normal block that also counts for the lesson.
+4. Switch: `ConfigQuest.LessonPressIgnoresCooldown = true`. False = today's behaviour.
+
+**Exact texts** (hints never change the result)
+| Where | When | Text |
+| --- | --- | --- |
+| Trial, replaces "Parry or dash when you see the signal!" | trial starts | **"Wait for the signal, then press Block or Dash once!"** |
+| Trial, instead of "Swipes left  N" | Block pressed before the window opens; stays until this swipe ends | **"Wait a moment, then press once!"** |
+| Trial, replaces "Good! Release guard and get ready." | swipe passed, more to come | **"Good! Let go and wait for the signal."** |
+| Yard | Block pressed during the cooldown; gone 2 s after the last such press | **"Wait a moment, then press once!"** |
+| Yard, unchanged | a held Block stops a hit but does not count | **"Let go, then press again!"** (wins over the line above) |
+| Yard, unchanged | otherwise | **"Press Block when your partner swings  0/3"** |
+
+The big "PARRY OR DASH!" signal stays.
+
+**Check:** taps every 0.2, 0.35 and 0.55 s pass the trial and finish the yard; holding from before the window fails the trial and gives at most 1 in the yard; no press fails; in a raider fight a press during the cooldown still never parries. Read from code, not built or tested yet.
