@@ -407,7 +407,7 @@ function QuestController:Start()
 	ContextActionService:BindAction("WB_QuestBond",onBondAction,false,Enum.KeyCode.ButtonA)
 	local current: Frame? = nil
 	local sinceDone, sinceFail = 0,0
-	local cue = makeLabel(gui,"Swipe","",UDim2.fromScale(.5,.33),UDim2.fromOffset(240,35),20)
+	local cue = makeLabel(gui,"Swipe","",UDim2.fromScale(.5,.33),UDim2.fromOffset(240,56),20)
 	cue.AnchorPoint = center
 	cue.Visible = false
 	local last = 0
@@ -419,7 +419,9 @@ function QuestController:Start()
 			local left = swipe - Workspace:GetServerTimeNow()
 			local ready = left <= C.DefenseCue
 			cue.TextColor3 = if ready then gold else Color3.new(1,1,1)
-			cue.Text = if ready then "PARRY OR DASH!" else string.format("Swipe in %.1f", left)
+			-- Round up so the first 0.0 frame cannot precede the advertised instant.
+			local seconds = math.ceil(math.max(0, left) * 10) / 10
+			cue.Text = string.format("Swipe in %.1f", seconds) .. (if ready then "\nPARRY OR DASH!" else "")
 		end
 		if _bondActive then
 			_bondFill.Size = UDim2.fromScale(math.min(1,(now-_bondStartedAt)/BOND_HOLD_SECONDS),1)

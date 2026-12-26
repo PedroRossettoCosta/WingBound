@@ -40,6 +40,7 @@ local _sliceFolder: Folder? = nil
 
 -- Per-player bridge checkpoint index (0 = BridgeStart, 1..3 = BridgeCheckpoint1..3) and respawn debounce.
 local _bridgeCheckpoint: { [Player]: number } = {}
+local _checkpointAt: {[Player]: number} = {}
 local _lastRespawnAt: { [Player]: number } = {}
 local _connections: { RBXScriptConnection } = {}
 
@@ -105,12 +106,14 @@ end
 
 local function initPlayer(player: Player)
 	_bridgeCheckpoint[player] = 0
+	_checkpointAt[player] = os.clock()
 	_lastRespawnAt[player] = 0
 	player:SetAttribute("BridgeCheckpoint", 0)
 end
 
 local function cleanupPlayer(player: Player)
 	_bridgeCheckpoint[player] = nil
+	_checkpointAt[player] = nil
 	_lastRespawnAt[player] = nil
 end
 
@@ -135,6 +138,17 @@ local function respawnAtCheckpoint(player: Player, root: BasePart)
 	root.CFrame = target + Vector3.new(0, BRIDGE.RESPAWN_HEIGHT_OFFSET, 0)
 end
 
+local function enoughTravelTime(player: Player, goal: CFrame, now: number): boolean
+	local start = _markers[CHECKPOINT_MARKERS[_bridgeCheckpoint[player] or 0]]
+	local reached = _checkpointAt[player]
+	if not start or not reached then return false end
+	return now - reached >= (goal.Position - start.Position).Magnitude / BRIDGE.CHECKPOINT_MAX_SPEED
+end
+
+function WorldService.canFinishBridge(player: Player): boolean
+	return _bridgeCheckpoint[player] == 3 and enoughTravelTime(player, _markers.BridgeEnd, os.clock())
+end
+
 local function stepBridgeCheckpoints()
 	local now = os.clock()
 	local cpRadius = BRIDGE.CHECKPOINT_RADIUS
@@ -157,7 +171,8 @@ local function stepBridgeCheckpoints()
 			if cpMarker then
 				local flatDist = Vector3.new(pos.X - cpMarker.Position.X, 0, pos.Z - cpMarker.Position.Z).Magnitude
 				local dy = math.abs(pos.Y - cpMarker.Position.Y)
-				if flatDist <= cpRadius and dy <= 8 then
+				if flatDist <= cpRadius and dy <= 8 and enoughTravelTime(player, cpMarker, now) then
+					_checkpointAt[player] = now
 					_bridgeCheckpoint[player] = nextIdx
 					player:SetAttribute("BridgeCheckpoint", nextIdx)
 				end
@@ -212,9 +227,7 @@ end
 
 function WorldService.resetBridge(player: Player): ()
 	if player.Parent then
-		_bridgeCheckpoint[player] = 0
-		_lastRespawnAt[player] = 0
-		player:SetAttribute("BridgeCheckpoint", 0)
+		initPlayer(player)
 	end
 end
 

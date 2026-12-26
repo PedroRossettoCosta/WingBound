@@ -62,6 +62,7 @@ function Service.getPower(player: Player): string?
 	return bondedPowers[player]
 end
 
+local remountAt: {[Player]: number} = {}
 local actions: {[Player]: number} = {}
 
 local function variant(id: string)
@@ -89,6 +90,7 @@ function Service.dismount(player: Player)
 	local r = rides[player]
 	if not r then return end
 	rides[player] = nil
+	remountAt[player] = os.clock() + C.RemountDelay
 	if r.death then r.death:Disconnect() end
 	r.dragon:Destroy()
 	if r.root.Parent then
@@ -133,6 +135,7 @@ local function ground(origin: Vector3, depth: number, params: RaycastParams): Ra
 end
 
 function Service.mount(player: Player): boolean
+	if os.clock() < (remountAt[player] or 0) then return false end
 	local id = Service.getDragon(player)
 	local char = player.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart")
@@ -202,6 +205,7 @@ local function breathe(player: Player, r: Ride?)
 	params.RespectCanCollide = true
 	for _, npc in enemies do
 		if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) or Players:GetPlayerFromCharacter(npc) then continue end
+		if npc:GetAttribute("Behavior") == "Sparring" then continue end
 		local owner = npc:GetAttribute("QuestOwner")
 		if owner ~= nil and owner ~= player.UserId then continue end
 		local target = npc:FindFirstChild("HumanoidRootPart")
@@ -335,6 +339,7 @@ function Service:Start()
 	Players.PlayerRemoving:Connect(function(player)
 		Service.dismount(player)
 		actions[player] = nil
+		remountAt[player] = nil
 		bondedPowers[player] = nil
 	end)
 	remote.OnServerEvent:Connect(input)

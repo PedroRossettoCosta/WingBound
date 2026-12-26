@@ -17,12 +17,14 @@
 -- Stunned (full lock, nothing works) is now only the posture break.
 
 local Players = game:GetService("Players")
+local Tags = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local QuestConfig = require(Shared:WaitForChild("ConfigQuest"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 
 local COMBAT = Config.Combat
@@ -32,7 +34,6 @@ local ATTACKS = Config.Attacks
 local NPC = Config.NPC
 
 local MAX_ACTIONS_PER_SECOND = 25
-local HITBOX_HEIGHT = 6
 
 export type Phase = "Idle" | "Windup" | "Recovery"
 
@@ -51,6 +52,7 @@ export type Entity = {
 	exhausted: boolean,
 
 	defending: boolean,
+	yardPressUsed: boolean,
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
@@ -63,6 +65,7 @@ export type Entity = {
 	comboIndex: number,
 	comboAttack: string?, -- which light chain comboIndex counts (sword or fists)
 	lastAttackAt: number,
+	attackReadyAt: number,
 	bufferedAttack: string?, -- attack pressed while busy (fires as soon as allowed)
 	bufferedAt: number,
 
@@ -206,9 +209,24 @@ end
 
 -- ===== hit resolution =====
 
+-- A solo student can practice taking the initiative. Other players cannot
+-- interrupt a lesson, including when two students share the same partner.
+local function canInterrupt(source: Entity, victim: Entity): boolean
+	if victim.model:GetAttribute("Behavior") ~= "Sparring" then return true end
+	if not source.player or source.player:GetAttribute("QuestStep") ~= "Yard" then return false end
+	for _, other in _entities do
+		if other ~= source and other.player and other.player:GetAttribute("QuestStep") == "Yard"
+			and isAlive(other) and (other.root.Position - victim.root.Position).Magnitude <= NPC.AGGRO_RANGE.Sparring then
+			return false
+		end
+	end
+	return true
+end
+
 local function dealDamage(attacker: Entity, target: Entity, amount: number)
-	if attacker.model:GetAttribute("Behavior") == "Sparring" and target.player then
-		amount = math.clamp(amount, 0, math.max(0, target.humanoid.Health - 1))
+	if target.model:GetAttribute("Behavior") == "Sparring"
+		or (attacker.model:GetAttribute("Behavior") == "Sparring" and target.player) then
+		amount = math.clamp(amount, 0, math.max(0, target.humanoid.Health - NPC.SPARRING_MIN_HEALTH))
 	end
 	target.humanoid:TakeDamage(amount)
 end
@@ -224,14 +242,29 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	if target.defending and not def.unparryable then
-		if target.player and target.player:GetAttribute("QuestStep") == "Yard" and attacker.model:GetAttribute("Behavior") == "Sparring" then
-			target.player:SetAttribute("YardTrained", true)
+		if target.player and target.player:GetAttribute("QuestStep") == "Yard"
+			and attacker.model:GetAttribute("Behavior") == "Sparring"
+			and (not QuestConfig.YardNeedsSword or target.player:GetAttribute("YearSword") or target.player:GetAttribute("YardRackUnavailable")) then
+			local player = target.player
+			local pressed = target.defendPressAt
+			if pressed and not target.yardPressUsed and t - pressed <= QuestConfig.YardFreshWindow then
+				target.yardPressUsed = true
+				local count = (player:GetAttribute("YardDefenses") or 0) + 1
+				player:SetAttribute("YardDefenses", math.min(count, QuestConfig.YardDefenses))
+				player:SetAttribute("YardReleaseHint", nil)
+			else
+				player:SetAttribute("YardReleaseHint", true)
+			end
 		end
 		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
 		local pressAt = target.defendPressAt
 		if pressAt and not target.parried and t - pressAt <= window then
 			-- Parry
 			target.parried = true
+			if not canInterrupt(target, attacker) then
+				fx(Net.FX.Parry, target.model, attacker.model)
+				return
+			end
 			damagePosture(attacker, COMBAT.PARRY_POSTURE_DAMAGE)
 			-- The parried attacker can't attack for a short window (can still parry/block): the parrier's
 			-- chance to strike. Attacking inside it keeps the pressure going.
@@ -243,6 +276,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		-- Block
 		dealDamage(attacker, target, def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
+		if not canInterrupt(attacker, target) then return end
 		-- Blocking doesn't take the initiative: the blocker stays unable to attack while the chain goes on.
 		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE), def.range)
 		damagePosture(target, def.posture * COMBAT.BLOCK_POSTURE_MULTIPLIER)
@@ -258,6 +292,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	dealDamage(attacker, target, damage)
 	fx(Net.FX.Hit, target.model, attacker.model, finisher)
 
+	if not canInterrupt(attacker, target) then return end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
@@ -276,8 +311,26 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 end
 
 local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
-	local cf = attacker.root.CFrame * CFrame.new(0, 0, -def.range / 2)
-	local size = Vector3.new(def.width, HITBOX_HEIGHT, def.range)
+	local origin = attacker.root.CFrame
+	local walls: RaycastParams? = nil
+	if attacker.player then
+		local look = origin.LookVector * Vector3.new(1, 0, 1)
+		if not (look.Magnitude >= COMBAT.MIN_HORIZONTAL_LOOK) then return {} end
+		origin = CFrame.lookAt(origin.Position, origin.Position + look.Unit)
+		-- Dead fighters leave _entities before their bodies leave the map.
+		local ignore = Tags:GetTagged("CombatNPC")
+		for _, p in Players:GetPlayers() do
+			local character = p.Character
+			if character then table.insert(ignore, character) end
+		end
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = ignore
+		params.RespectCanCollide = true
+		params.IgnoreWater = true
+		walls = params
+	end
+	local cf = origin * CFrame.new(0, 0, -def.range / 2)
+	local size = Vector3.new(def.width, COMBAT.HITBOX_HEIGHT, def.range)
 	_overlapParams.FilterDescendantsInstances = { attacker.model }
 
 	local found: { [Model]: boolean } = {}
@@ -296,6 +349,13 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
 			if foe and (not target.player or target.player.UserId ~= foe) then continue end
 			if isAlive(target) then
+				if walls then
+					local delta = target.root.Position - origin.Position
+					local upper = origin.Position + Vector3.yAxis * COMBAT.MELEE_UPPER_RAY
+					if workspace:Raycast(origin.Position, delta, walls) and workspace:Raycast(upper, delta, walls) then
+						continue
+					end
+				end
 				table.insert(targets, target)
 			end
 		end
@@ -559,6 +619,8 @@ function CombatService.equipSword(model: Model): boolean
 		return false
 	end
 	giveSword(model)
+	if not model:FindFirstChild("WB_Sword") then return false end
+	if e.player then e.player:SetAttribute("YearSword", true) end
 	setSheathed(model, true)
 	toggleSheath(e) -- draw animation; combat stance turns on when it ends
 	return true
@@ -571,6 +633,7 @@ function CombatService.unequipSword(model: Model): boolean
 		return false
 	end
 	sword:Destroy()
+	if e.player then e.player:SetAttribute("YearSword", nil) end
 	model:SetAttribute("HasSword", false)
 	model:SetAttribute("Sheathed", nil)
 	return true
@@ -586,6 +649,9 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	if not def or not isAlive(e) or CombatService.isBusy(e) then
 		return false
 	end
+	if e.player and (now() + COMBAT.ATTACK_READY_TOLERANCE < e.attackReadyAt
+		or e.player:GetAttribute("Mounted") or e.model:GetAttribute("SheathBusy")) then return false end
+	e.bufferedAttack = nil
 	local cost = def.stamina or 0
 	if cost > 0 then
 		if e.stamina < cost then
@@ -623,7 +689,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	for _, other in _entities do
 		if other.pressuredBy ~= e then continue end
 		local close = (other.root.Position - e.root.Position).Magnitude <= def.range + COMBAT.PRESSURE_MARGIN
-		if def.unparryable or not close or not isPressured(other) then
+		if def.unparryable or not close or not canInterrupt(e, other) or not isPressured(other) then
 			other.pressuredBy = nil
 			other.attackLockUntil = 0
 		elseif isAttackLocked(other) or (other.phase == "Idle" and not other.defending) then
@@ -645,7 +711,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			if npc.isNpc and npc ~= e then
 				local chance = (NPC.PARRY_CHANCE :: any)[npc.model:GetAttribute("Behavior")] or 0
 				local offset = npc.root.Position - e.root.Position
-				if chance > 0 and offset.Magnitude <= def.range + 3 and math.random() < chance then
+				if chance > 0 and offset.Magnitude <= def.range + 3 and canInterrupt(e, npc) and math.random() < chance then
 					task.delay(math.max(0, def.windup - NPC.PARRY_LEAD), function()
 						if e.attackToken ~= token or not isAlive(npc) or isStunned(npc) or npc.phase == "Windup" or npc.defending then
 							return
@@ -698,6 +764,11 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			return -- got parried during resolution
 		end
 		e.phase = "Recovery"
+		-- Defending can cancel the animation, but cannot start another hit sooner.
+		if e.player then
+			local light = attackName == "PlayerLight" or attackName == "FistLight"
+			e.attackReadyAt = now() + def.recovery * (if light then COMBAT.COMBO_CANCEL else 1)
+		end
 		-- combo cancel: a buffered light attack may start partway through the recovery
 		task.delay(def.recovery * COMBAT.COMBO_CANCEL, function()
 			if e.attackToken == token and e.bufferedAttack == attackName and (attackName == "PlayerLight" or attackName == "FistLight") then
@@ -717,9 +788,21 @@ end
 
 -- Attack input while busy: remember it briefly and fire it the moment it's allowed (no dropped clicks).
 function CombatService.requestAttack(e: Entity, attackName: string)
-	if not CombatService.startAttack(e, attackName) and e.phase ~= "Idle" and not isStunned(e) and not isAttackLocked(e) then
-		e.bufferedAttack = attackName
-		e.bufferedAt = now()
+	if CombatService.startAttack(e, attackName) or isStunned(e) or isAttackLocked(e) then return end
+	local t = now()
+	local left = if e.player then e.attackReadyAt - t else 0
+	if e.phase == "Idle" and (left <= 0 or e.defending) then return end
+	e.bufferedAttack, e.bufferedAt = attackName, t
+	if e.phase == "Idle" then
+		-- Heavy recovery can exceed the normal buffer. Age this click from
+		-- the first legal moment, and discard it if another attack intervenes.
+		e.bufferedAt = e.attackReadyAt
+		local token = e.attackToken
+		task.delay(left + COMBAT.ATTACK_READY_TOLERANCE, function()
+			if current(e) and e.attackToken == token and e.phase == "Idle" then
+				CombatService.tryBuffered(e)
+			end
+		end)
 	end
 end
 
@@ -759,6 +842,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		lastStaminaUse = 0,
 		exhausted = false,
 		defending = false,
+		yardPressUsed = false,
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
@@ -768,6 +852,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		attackToken = 0,
 		comboIndex = 0,
 		lastAttackAt = 0,
+		attackReadyAt = 0,
 		bufferedAttack = nil,
 		bufferedAt = 0,
 		stunnedUntil = 0,
@@ -792,6 +877,14 @@ function CombatService.register(model: Model, player: Player?): Entity?
 	-- up from a weapon display (WeaponService).
 	if not player and model:GetAttribute("Behavior") ~= "Dummy" then
 		giveSword(model)
+	elseif player and player:GetAttribute("YearSword") then
+		if QuestConfig.KeepSwordOnDeath then
+			local step = player:GetAttribute("QuestStep")
+			giveSword(model)
+			if step ~= "Raiders" and step ~= "Captain" then setSheathed(model, true) end
+		else
+			player:SetAttribute("YearSword", nil)
+		end
 	end
 
 	table.insert(e.connections, humanoid.Died:Connect(function()
@@ -873,6 +966,7 @@ local function onAction(player: Player, action: unknown)
 		e.defending = true
 		e.parried = false
 		e.sprinting = false
+		e.yardPressUsed = false
 		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
 		if e.defendPressAt then recordTrialDefense(e, t) end
 	elseif action == Net.Actions.DefendUp then
@@ -880,6 +974,7 @@ local function onAction(player: Player, action: unknown)
 			return
 		end
 		e.defending = false
+		player:SetAttribute("YardReleaseHint", nil)
 		if not e.parried then
 			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
 		end

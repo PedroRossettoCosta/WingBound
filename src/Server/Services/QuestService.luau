@@ -6,12 +6,13 @@ local C = require(RS.Shared.ConfigQuest)
 local World = require(script.Parent.WorldService)
 local Dragon = require(script.Parent.DragonService)
 local Trial = require(script.Parent.TrialService)
+local Weapons = require(script.Parent.WeaponService)
 
 local Quest = {}
 type Session = {
 	step: string, character: Model?, pendingSpawn: Model?, wave: number, lastInput: number,
 	mobs: {{model: Model, home: CFrame}}, slot: number, blocked: boolean,
-	flew: boolean, resetting: boolean, lastCancel: number, removing: RBXScriptConnection?,
+	flightSeconds: number, airborneAt: number?, resetting: boolean, lastCancel: number, removing: RBXScriptConnection?,
 }
 local sessions: {[Player]: Session} = {}
 local templates: {[string]: Model} = {}
@@ -44,6 +45,8 @@ local function enter(p: Player, s: Session, step: string)
 	s.blocked = false
 	s.step = step
 	p:SetAttribute("QuestStep", step)
+	p:SetAttribute("YardRackUnavailable", nil)
+	p:SetAttribute("YardReleaseHint", nil)
 	if step == "Done" then
 		Dragon.dismount(p)
 		objective(p, "The outpost is safe. To be continued", nil)
@@ -72,10 +75,10 @@ local function restart(p: Player, s: Session, failed: boolean, removing: boolean
 	if s.resetting then return end
 	s.resetting = true
 	Dragon.dismount(p)
-	for _, key in {"DragonId", "DragonName", "YardTrained"} do p:SetAttribute(key, nil) end
+	for _, key in {"DragonId", "DragonName", "YearSword", "YardDefenses"} do p:SetAttribute(key, nil) end
 	p:SetAttribute("BreathReadyAt", 0)
 	p:SetAttribute("TrialFailed", failed)
-	s.flew = false
+	s.flightSeconds, s.airborneAt = 0, nil
 	World.resetBridge(p)
 	enter(p, s, "Bridge")
 	objective(p, "Cross the bridge", marker("BridgeStart").Position)
@@ -189,6 +192,7 @@ local function update(p: Player, s: Session)
 		end
 		s.pendingSpawn = nil
 		s.character = char
+		p:SetAttribute("YardReleaseHint", nil)
 		s.resetting = false
 		local name = spawns[step] or (if cp > 0 then "BridgeCheckpoint" .. cp else "BridgeStart")
 		char:PivotTo(marker(name) + Vector3.yAxis * C.SpawnLift)
@@ -199,19 +203,40 @@ local function update(p: Player, s: Session)
 	if step == "Bridge" then
 		local goal = marker(if cp < 3 then "BridgeCheckpoint" .. (cp + 1) else "BridgeEnd")
 		objective(p, "Cross the bridge  " .. cp .. "/3", goal.Position)
-		if cp == 3 and (pos - goal.Position).Magnitude <= C.BridgeRadius then Quest.advance(p, step) end
+		if cp == 3 and (pos - goal.Position).Magnitude <= C.BridgeRadius and World.canFinishBridge(p) then Quest.advance(p, step) end
 	elseif step == "Yard" then
-		objective(p, "Block or parry a sparring partner's attack", nearestSparring(pos))
-		if p:GetAttribute("YardTrained") then Quest.advance(p, step) end
+		if C.YardNeedsSword and not p:GetAttribute("YearSword") then
+			local rack = Weapons.nearestSwordRack(pos)
+			p:SetAttribute("YardRackUnavailable", rack == nil)
+			if rack then
+				objective(p, "Take the sword from the rack", rack)
+				return
+			end
+		end
+		local count = p:GetAttribute("YardDefenses") or 0
+		if count >= C.YardDefenses then
+			Quest.advance(p, step)
+			return
+		end
+		local text = if p:GetAttribute("YardReleaseHint") then "Let go, then press again!"
+			else string.format("Press Block when your partner swings  %d/%d", count, C.YardDefenses)
+		objective(p, text, nearestSparring(pos))
 	elseif step == "Trial" then
 		local result = Trial.step(p, char, pos)
 		if result == "Fail" then restart(p, s, true)
 		elseif result == "Bonded" then Quest.advance(p, step) end
 	elseif step == "Fly" then
 		local goal = marker("OutpostLanding")
-		if p:GetAttribute("Mounted") and p:GetAttribute("FlightMode") == "Fly" then s.flew = true end
+		local mode = p:GetAttribute("FlightMode")
+		if p:GetAttribute("Mounted") and (mode == "Fly" or mode == "Land") then
+			local now = os.clock()
+			s.flightSeconds += now - (s.airborneAt or now)
+			s.airborneAt = now
+		else
+			s.airborneAt = nil
+		end
 		objective(p, "Fly to the outpost and dismount at the marker", goal.Position)
-		if s.flew and p:GetAttribute("DragonName") and not p:GetAttribute("Mounted") and (pos - goal.Position).Magnitude <= C.LandingRadius then
+		if s.flightSeconds >= C.FlightMinSeconds and p:GetAttribute("DragonName") and not p:GetAttribute("Mounted") and (pos - goal.Position).Magnitude <= C.LandingRadius then
 			Quest.advance(p, step)
 		end
 	elseif step == "Raiders" or step == "Captain" then
@@ -254,11 +279,12 @@ local function join(p: Player)
 	if sessions[p] then return end
 	local s: Session = {
 		step = "Bridge", character = nil, pendingSpawn = nil, slot = freeSlot(), blocked = false, wave = 1, mobs = {}, lastInput = -math.huge,
-		flew = false, resetting = false, lastCancel = -math.huge, removing = nil,
+		flightSeconds = 0, airborneAt = nil, resetting = false, lastCancel = -math.huge, removing = nil,
 	}
 	sessions[p] = s
 	enter(p, s, "Bridge")
 	s.removing = p.CharacterRemoving:Connect(function()
+		s.airborneAt = nil
 		if Trial.started(p) then
 			restart(p, s, true, true)
 		elseif s.step == "Trial" then

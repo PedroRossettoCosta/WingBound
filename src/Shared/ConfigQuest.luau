@@ -1,6 +1,10 @@
 --!strict
 return table.freeze({
 	Tick = 0.08,
+	KeepSwordOnDeath = true,
+	YardNeedsSword = true,
+	YardDefenses = 3,
+	YardFreshWindow = 1.0,
 	InputGap = 0.12,
 	SpawnLift = 4,
 	WaveSpacing = 5, -- studs between neighboring player spawns
@@ -10,13 +14,14 @@ return table.freeze({
 	TrialRadius = 19,
 	Leash = 33,
 	Windup = 1.25,
-	DefenseCue = 0.4, -- seconds before the displayed zero
-	SwipeDelay = 0.15, -- let a press at zero reach the server
-	DefenseWindow = 0.6, -- accepted input starts before actual impact
+	DefenseCue = 0.6, -- seconds before the displayed zero
+	SwipeDelay = 0.3, -- let a press at zero reach the server
+	DefenseWindow = 1.0, -- accepted input starts before actual impact
 	Rest = 1.5,
 	Swipes = {2, 3, 4},
 	BondSeconds = 2,
 	LandingRadius = 25,
+	FlightMinSeconds = 20,
 	Waves = {{1, 3}, {2, 4}},
 	Names = {"Pip", "Juniper", "Storm", "Kite", "Vale", "Echo"},
 })

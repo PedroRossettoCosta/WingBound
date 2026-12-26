@@ -11,6 +11,9 @@ local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
 Config.Combat = table.freeze({
+	MIN_HORIZONTAL_LOOK = 0.01,
+	MELEE_UPPER_RAY = 2,
+	HITBOX_HEIGHT = 6,
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
 	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
@@ -18,7 +21,7 @@ Config.Combat = table.freeze({
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
 	-- Blocking (holding without parrying) costs a lot of posture: attack's posture damage x this.
-	-- NpcLight 10 -> 30, NpcHeavy 20 -> 60, so ~3 blocked lights or 2 blocked heavies break you.
+	-- NpcLight 7 -> 21, NpcHeavy 14 -> 42. One heavy and two lights cost 84 posture.
 	BLOCK_POSTURE_MULTIPLIER = 3,
 
 	MAX_POSTURE = 100,
@@ -47,6 +50,7 @@ Config.Combat = table.freeze({
 	LIGHT_ATTACK_CHAIN = 5, -- 5-hit light combo; the 5th hit is the finisher
 	FIST_SET = FIST_SET,
 	FIST_ATTACK_CHAIN = FIST_CHAINS[FIST_SET], -- fist light combo length; the last hit is the finisher
+	ATTACK_READY_TOLERANCE = 0.02,
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
@@ -82,8 +86,8 @@ Config.Attacks = table.freeze({
 	FistLight = attack({ windup = 0.29, recovery = 0.35, damage = 6, posture = 6, range = 5, width = 4.5, lunge = 1 }),
 	FistHeavy = attack({ windup = 0.86, recovery = 0.64, damage = 13, posture = 20, range = 5.5, width = 5, stamina = 15, lunge = 3 }),
 	-- 2026-12-03: user asked for NPC attacks at player speed (were light 0.55/0.6, heavy 0.85/0.8, sweep 0.9/1.0).
-	NpcLight = attack({ windup = 0.50, recovery = 0.32, damage = 8, posture = 10, range = 6.5, width = 5, lunge = 1.5 }),
-	NpcHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 15, posture = 20, range = 7.5, width = 6, lunge = 3 }),
+	NpcLight = attack({ windup = 0.50, recovery = 0.32, damage = 6, posture = 7, range = 6.5, width = 5, lunge = 1.5 }),
+	NpcHeavy = attack({ windup = 0.63, recovery = 0.58, damage = 11, posture = 14, range = 7.5, width = 6, lunge = 3 }),
 	NpcSweep = attack({ windup = 0.67, recovery = 0.75, damage = 20, posture = 0, range = 9, width = 10, unparryable = true, lunge = 1 }),
 })
 
@@ -130,10 +134,13 @@ Config.NPC = table.freeze({
 	THINK_INTERVAL = 0.1,
 	RESPAWN_TIME = 5,
 	SPARRING_PAUSE = 2,
+	SPARRING_TURN_TIMEOUT = 4,
+	SPARRING_HOME_RADIUS = 20,
+	SPARRING_MIN_HEALTH = 1,
 	MIN_ATTACK_GAP = 0.8, -- seconds between NPC attacks
 	-- Chance that an NPC parries a player's attack (rolled per attack). It raises its guard PARRY_LEAD seconds
 	-- before the hit lands and holds it PARRY_HOLD seconds. Can't parry while winding up its own attack or stunned.
-	PARRY_CHANCE = table.freeze({ Dummy = 0, Sparring = 0.35, Raider = 0.25, Captain = 0.4 }),
+	PARRY_CHANCE = table.freeze({ Dummy = 0, Sparring = 0.35, Raider = 0.15, Captain = 0.4 }),
 	PARRY_LEAD = 0.12,
 	PARRY_HOLD = 0.3,
 })
@@ -153,6 +160,8 @@ local function backFrame(centre: Vector3): CFrame
 	return CFrame.fromMatrix(centre, Vector3.new(0, 0, 1), -BACK_BLADE)
 end
 Config.Sword = table.freeze({
+	PROMPT_MARGIN = 4, -- studs of movement and replication tolerance
+	PROMPT_DEBOUNCE = 0.5,
 	BACK_SHEATH_C0 = backFrame(BACK_GUARD - BACK_BLADE * 1.01), -- Handle, relative to UpperTorso
 	BACK_SCABBARD_C0 = backFrame(BACK_GUARD + BACK_BLADE * 2.16), -- scabbard centre, mouth at the guard
 	BACK_BLADE_DIR = BACK_BLADE,
