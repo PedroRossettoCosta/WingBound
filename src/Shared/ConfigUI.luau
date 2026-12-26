@@ -23,6 +23,25 @@ return {
 	},
 	PRESSED = Color3.fromRGB(165, 165, 165),
 	PLATE_TRANSPARENCY = 0.15,
+	-- HUD sizes in pixels. Phone = touch screen, Desktop = everything else.
+	HUD = {
+		Phone = {
+			BarWidth = 150, BarHeights = { 12, 10, 8 }, BarGap = 3,
+			BarsX = 12, BarsY = 60,
+			TaskX = 8, TaskY = 114, TaskWidth = 170,
+			CompassWidth = 170, CompassHeight = 22,
+			MapSize = 64, MapMargin = 8,
+		},
+		Desktop = {
+			BarWidth = 240, BarHeights = { 14, 12, 10 }, BarGap = 4,
+			BarsX = 0, BarsY = 0, -- desktop bars sit at the bottom centre
+			TaskX = 12, TaskY = 70, TaskWidth = 220,
+			CompassWidth = 260, CompassHeight = 24,
+			MapSize = 120, MapMargin = 12,
+		},
+		TEXT = 12, -- smallest text on screen, kept readable for kids
+		TASK_TEXT = 13,
+	},
 	-- The disc fills 77% of its image and sits a little high; these make it match the button's real edge.
 	BASE_SCALE = 1.29,
 	BASE_SHIFT_Y = 0.016,
