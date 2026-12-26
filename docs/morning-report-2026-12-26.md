@@ -35,6 +35,7 @@ Pedro's rule: agents near their limit report, and their tasks wait for the reset
 - 06:41 check: the brown dragon task had not reached the 3D Artist, so about 50 minutes were lost; sent again at 06:42. HUD, pacing and sound tasks are done. Studio is free until QA starts at 07:27. The limits of the Claude and Gemini agents are not shown on their screens.
 - 07:30: the ChatGPT limit has reset and QA started T-021. Before that, three scripts in the Studio test copy were one commit old: the trial timing fix (`7e498f2`) had never been put in. It is in now, all scripts match the night branch by fingerprint, and the game starts clean. QA played it: a press on the signal passes, no press restarts the year. Two bugs found: a press exactly at zero can fail when the number arrives late (goes into T-034), and the dragon buttons freeze if the game switches from PC to phone while running (T-035).
 - 07:35: Animator started, first T-035, then the animation polish (T-023).
+- 07:41 check: 3D Artist reached the Gemini limit after reading the brown dragon task; nothing was built yet, continues at 08:09 (reset 08:06). The Concept Artist restarts at 08:13. QA is on its last points. Animator: first animation polish done outside Studio, 0 ForgeGUI credits spent (it could not reach ForgeGUI, so the balance was not read).
 
 ## Blockers parked
 - **GitHub LFS limit:** not from WingBound. None of the eight repos on this PC has any LFS file, so look at other repos on the account (GitHub, Settings, Billing). WingBound is 119 MB of normal git data.

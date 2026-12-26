@@ -206,7 +206,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: improve the wing membranes and horns
 
 ### T-023: Polish walking, punching and sword swings  [M2]
-- Status: in progress offline; Studio after QA
+- Status: first pass done offline (0b74af9), in review by the Engineer and Lead Animator; Studio captures after QA. No credits spent
 - Owner: Animator, reviewed by the Lead Animator
 - Owned directory: animation modules in `src/Shared/Mocap`, `src/Shared/Modules` (Poses, AnimClips, FootLock, ArmIK, MocapPlayer) and `AnimController`
 - Spec: Pedro, 2026-12-26: "not change them but polish them to look cool and satisfying". Same moves and same combat timings: the hit moments, windups and lengths in Config stay. Improve anticipation, easing, follow-through, hip and shoulder weight, foot planting, blends between moves, and a short hold on impact.
