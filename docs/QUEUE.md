@@ -258,3 +258,10 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `src/Server/World/`
 - Spec: `docs/style-guide.md`, world brief items 6 (bridge braces, posts, rubble), 8 (tower roofs, merlons, window slits), 9 (boulders, fallen logs, rim pines) and 10 (palisade, tower roofs, smoke). Items 1 to 5, the fires, blue banners and pines are done by the Producer (`WorldTerrain`, `WorldParts`). Code only, no Studio: the Producer runs it. Keep under 3,000 parts (1,278 now), decor without collision, never block a path, jump, marker or fight floor.
 - Fallback task: one item at a time, in that order
+
+### T-030: The other five realistic dragons  [M3]
+- Status: in progress
+- Owner: 3D Artist
+- Owned directory: `art/models/dragons/`
+- Spec: Red v2 is approved. First put `docs/T-022-review-3.md` items 3, 4 and 5 into the shared build script and rebuild Red with them. Then Green, stop for one review by the Art Director, then Brown, Dark Navy Blue, White with blue eyes, Black. Bodies, sizes, horns and tails from `docs/style-guide.md`; look from `art/concepts/dragon_0X_*_epic.png`, or the shape notes in `art/concepts/INDEX.md` where a picture is missing. Under 20,000 triangles, 17 bones with the same names, 1024 maps. Each must be recognizable by outline alone.
+- Fallback task: none
