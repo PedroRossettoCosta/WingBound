@@ -23,6 +23,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local QuestConfig = require(Shared:WaitForChild("ConfigQuest"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 
 local COMBAT = Config.Combat
@@ -595,6 +596,8 @@ function CombatService.equipSword(model: Model): boolean
 		return false
 	end
 	giveSword(model)
+	if not model:FindFirstChild("WB_Sword") then return false end
+	if e.player then e.player:SetAttribute("YearSword", true) end
 	setSheathed(model, true)
 	toggleSheath(e) -- draw animation; combat stance turns on when it ends
 	return true
@@ -607,6 +610,7 @@ function CombatService.unequipSword(model: Model): boolean
 		return false
 	end
 	sword:Destroy()
+	if e.player then e.player:SetAttribute("YearSword", nil) end
 	model:SetAttribute("HasSword", false)
 	model:SetAttribute("Sheathed", nil)
 	return true
@@ -835,6 +839,14 @@ function CombatService.register(model: Model, player: Player?): Entity?
 	-- up from a weapon display (WeaponService).
 	if not player and model:GetAttribute("Behavior") ~= "Dummy" then
 		giveSword(model)
+	elseif player and player:GetAttribute("YearSword") then
+		if QuestConfig.KeepSwordOnDeath then
+			local step = player:GetAttribute("QuestStep")
+			giveSword(model)
+			if step ~= "Raiders" and step ~= "Captain" then setSheathed(model, true) end
+		else
+			player:SetAttribute("YearSword", nil)
+		end
 	end
 
 	table.insert(e.connections, humanoid.Died:Connect(function()

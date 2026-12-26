@@ -72,7 +72,7 @@ local function restart(p: Player, s: Session, failed: boolean, removing: boolean
 	if s.resetting then return end
 	s.resetting = true
 	Dragon.dismount(p)
-	for _, key in {"DragonId", "DragonName", "YardTrained"} do p:SetAttribute(key, nil) end
+	for _, key in {"DragonId", "DragonName", "YearSword", "YardTrained"} do p:SetAttribute(key, nil) end
 	p:SetAttribute("BreathReadyAt", 0)
 	p:SetAttribute("TrialFailed", failed)
 	s.flew = false
