@@ -28,5 +28,28 @@ return {
 	BASE_SHIFT_Y = 0.016,
 	ICON_SCALE = 0.82,
 	ICON_CENTER_Y = 0.46,
-	CAPTION_SIZE = 11,
+	CAPTION_SIZE = 10,
+	-- Touch buttons: how far each middle sits left of and above the middle of Jump, and its size, in pixels
+	-- on a phone. Everything grows with Jump on tablets. Keep sizes at 44 or more (thumb size).
+	JUMP_SIZE = 70,
+	JUMP_RIGHT = 60,
+	JUMP_BOTTOM = 55,
+	MAX_BUTTON_SCALE = 1.35,
+	Touch = {
+		Block = { left = 81, up = -5, size = 66 },
+		Attack = { left = 47, up = 67, size = 58 },
+		Heavy = { left = -14, up = 76, size = 46 },
+		Dash = { left = 116, up = 57, size = 46 },
+		Run = { left = 145, up = -15, size = 44 },
+		Sword = { left = 48, up = 127, size = 44 },
+		-- dragon, on foot
+		Call = { left = 112, up = 115, size = 46 },
+		Breath = { left = 175, up = 40, size = 46 },
+		-- dragon, mounted (combat buttons are hidden)
+		Up = { left = 0, up = 80, size = 58 },
+		Down = { left = 81, up = -5, size = 58 },
+		Fire = { left = 65, up = 65, size = 62 },
+		Fly = { left = 130, up = 43, size = 48 },
+		Off = { left = 145, up = -15, size = 44 },
+	} :: { [string]: { left: number, up: number, size: number } },
 }

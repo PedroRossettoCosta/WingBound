@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
 local WorldParts = require(script.Parent:WaitForChild("WorldParts"))
+local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 
 local PALETTE = ConfigWorld.Palette
 local WOODS = ConfigWorld.Woods
@@ -69,7 +70,7 @@ local function buildTrailLantern(ctx: WorldParts.BuilderContext, parent: Instanc
 	})
 	local lamp = WorldParts.part(ctx, {
 		name = name .. "_Lamp",
-		size = Vector3.new(1.4, 1.6, 1.4),
+		size = Vector3.new(0.9, 1.1, 0.9),
 		cframe = CFrame.new(pos + Vector3.new(0, 8.1, 0)),
 		color = PALETTE.FlameAmber,
 		material = Enum.Material.Neon,
@@ -220,21 +221,14 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 	WorldParts.registerMarker(ctx, clearing.marker, c, clearing.lookAt)
 end
 
-local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instance)
+local function buildValleyRidges()
 	-- West ridge framing the pass between Highspire Citadel and Eldervale Woods (leaves Z in [-18, +18] open).
 	local westRidgeBluffs = {
 		{ pos = Vector3.new(98, 22, -110), size = Vector3.new(26, 48, 178) },
 		{ pos = Vector3.new(98, 22, 110), size = Vector3.new(26, 48, 178) },
 	}
 	for i, bluff in westRidgeBluffs do
-		WorldParts.part(ctx, {
-			name = `WestRidge_{i}`,
-			size = bluff.size,
-			cframe = CFrame.new(bluff.pos),
-			color = PALETTE.BasaltCliff,
-			material = Enum.Material.Slate,
-			parent = parent,
-		})
+		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 300 + i, bulge = 3, rise = 6, grass = true })
 	end
 
 	-- Surrounding valley cliff walls (North, South, East) creating a natural secluded forest bowl.
@@ -246,18 +240,8 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 		{ name = "EastCliffN", pos = Vector3.new(WOODS.MAX_X + 16, 34, -100), size = Vector3.new(38, 74, 230) },
 		{ name = "EastCliffS", pos = Vector3.new(WOODS.MAX_X + 16, 34, 100), size = Vector3.new(38, 74, 230) },
 	}
-	for _, bluff in perimeterBluffs do
-		WorldParts.part(ctx, {
-			name = bluff.name,
-			size = bluff.size,
-			cframe = CFrame.new(bluff.pos),
-			color = PALETTE.BasaltCliff,
-			material = Enum.Material.Slate,
-			canCollide = true,
-			canQuery = true,
-			castShadow = false,
-			parent = parent,
-		})
+	for i, bluff in perimeterBluffs do
+		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 310 + i, bulge = 6, rise = 12, grass = true })
 	end
 end
 
@@ -266,7 +250,6 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	local trailsFolder = WorldParts.folder(woodsFolder, "Trails")
 	local clearingsFolder = WorldParts.folder(woodsFolder, "Clearings")
 	local treesFolder = WorldParts.folder(woodsFolder, "Trees")
-	local ridgesFolder = WorldParts.folder(woodsFolder, "Ridges")
 
 	-- Continuous solid forest floor sitting cleanly at Y = 0.25 above any Baseplate (zero Z-fighting).
 	local floorW = WOODS.MAX_X - WOODS.MIN_X + 8
@@ -402,7 +385,7 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 		WorldParts.pineTree(ctx, treesFolder, `Pine_{#placedTrees}`, Vector3.new(tx, WOODS.FLOOR_Y, tz), scale, yaw, color)
 	end
 
-	buildValleyRidges(ctx, ridgesFolder)
+	buildValleyRidges()
 
 	return woodsFolder
 end

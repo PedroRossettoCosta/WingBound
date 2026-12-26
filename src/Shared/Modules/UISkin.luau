@@ -37,6 +37,14 @@ function UISkin.round(button: GuiButton, icon: string, z: number): ImageLabel
 		button.InputBegan:Connect(function(input)
 			if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 				base.ImageColor3 = ConfigUI.PRESSED
+				-- the finger may slide off before lifting, so follow the touch itself
+				local lifted: RBXScriptConnection
+				lifted = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+						lifted:Disconnect()
+						base.ImageColor3 = Color3.new(1, 1, 1)
+					end
+				end)
 			end
 		end)
 		button.InputEnded:Connect(function()

@@ -46,7 +46,28 @@ function WorldLighting.apply(presetName: string?)
 	Lighting.GlobalShadows = preset.GlobalShadows
 	Lighting.ExposureCompensation = preset.ExposureCompensation
 
-	-- Use Realistic lighting style where supported (newer Roblox API; pcall keeps older engines clean).
+	if preset.EnvironmentScale then
+		Lighting.EnvironmentDiffuseScale = preset.EnvironmentScale
+		Lighting.EnvironmentSpecularScale = preset.EnvironmentScale
+	end
+	local sky = Lighting:FindFirstChildOfClass("Sky")
+	if sky and preset.SunAngularSize then
+		sky.SunAngularSize = preset.SunAngularSize
+	end
+	local terrain = workspace.Terrain
+	local clouds = terrain:FindFirstChildOfClass("Clouds")
+	if preset.CloudCover then
+		local sheet = clouds or Instance.new("Clouds")
+		sheet.Enabled = true
+		sheet.Cover = preset.CloudCover
+		sheet.Density = preset.CloudDensity or 0.35
+		sheet.Color = preset.CloudColor or Color3.new(1, 1, 1)
+		sheet.Parent = terrain
+	elseif clouds then
+		clouds.Enabled = false
+	end
+
+	-- Fallback only: the place file already has the Realistic style saved.
 	pcall(function()
 		(Lighting :: any).LightingStyle = (Enum :: any).LightingStyle.Realistic
 	end)

@@ -3,15 +3,19 @@
 Draft, kept current during the night. Everything is on branch `night/2026-12-26`. Nothing was merged to `main`.
 
 ## Built
+- **Realistic world look (T-027, T-029)**, Producer from the Art Director's brief: rock cliffs instead of boxes, golden afternoon light, clouds, real fire, pointed pines, blue college banners, sandstone outpost. Before and after pictures in `docs/qa/world-look/`. Runs with a clean console, no rock on any path, clearing or fight floor checked. Not tested on a phone, and nobody has flown past the rock spires, which are now solid. The 3D Intern is adding bridge braces, tower roofs, boulders and palisades.
+- **Security review (T-025)**, Security: no button message lets a player set damage, health or progress, but the server trusts where players say they are. Two serious findings, fixes queued for the Developer (T-028). `docs/security/2026-12-26-slice-review.md`.
+- **Animation polish plan (T-024)**, Lead Animator: exact values for the Animator. Main find: sword hits 2 and 3 land after the blade has already passed the target. Not seen in motion. `docs/animation/polish-brief.md`.
 - **Combat fixes (T-003)**, Developer: missed swings, letting go of block and the Captain's sweep no longer hold the lock. Reviewed, tested by the Developer in the dev place, QA retest open.
 - **World (T-011)**, 3D Artist: bridge with 3 checkpoints, woods, cliff-top outpost. Reviewed. Rough shapes, not final art.
 - **Dragon flight (T-010)**, Animator: 6 variants, up and down buttons, automatic climb, fire breath mounted and on foot. Reviewed. Animator's test: yard to outpost in 33 s holding forward.
-- **Quests, bonding trial, raiders, Captain, replay (T-013)**, Developer: reviewed, tested offline only. The last trial timing change was read by the Producer, not by the Engineer.
+- **Quests, bonding trial, raiders, Captain, replay (T-013)**, Developer: reviewed, tested offline only. The last trial timing change also passed the Engineer's review; QA's test is open.
 - **Dragon models (T-012)**, 3D Artist: 6 variants in 3 sizes, about 7,000 triangles each, in `art/models/dragons` (start with `renders/WB_Dragons_SizeLineup.png`). Not in Roblox yet: the game still flies the simple built-in dragon.
 - **Sync tool (T-009)**: loads a branch into `WingBound_dev.rbxl`.
 - **Drafts to judge:** `art/audio` (10 sounds, nobody has listened to them), `art/concepts` (9 images), `docs/style-guide.md`, `docs/ui/slice-hud.md`.
 - **Full playthrough (T-020)**, QA: the whole loop works from the bridge to replay, with helpers (teleports, enemies set to 25 HP). Combat fixes retested: pass. A run without helpers is still open. Report: `docs/qa/2026-12-26.md`.
-- **Phone bug found and fixed, not retested:** Block was off the screen on both phone sizes. Fix d8cf075, tested offline only.
+- **New buttons, bars and panels**, Producer: ForgeGUI art, then made smaller and gathered around Jump (Pedro: "covering too much of the screen"). Seen on 667x375, 844x390, iPhone 16, iPad and PC. The six combat buttons were pressed on a simulated iPhone 16 and all reach the server. Engineer: pass, and his four small notes are fixed and re-checked. This also replaces the fix for Block being off the screen. Dragon buttons not pressed yet (T-021).
+- **Red dragon v2 (T-022)**, 3D Artist: second version done in Blender. Wings, tail and pose are close to the picture Pedro chose; the head is too small and the scales look glued on. Second review by the Art Director is open. New realistic pictures for the green and brown dragons are ready (Concept Artist), three more to come.
 
 ## Decided without Pedro
 - Captain keeps his lost health when you die. To undo: reset his health in QuestService.
@@ -23,14 +27,19 @@ Draft, kept current during the night. Everything is on branch `night/2026-12-26`
 
 ## Agent limits
 Pedro's rule: agents near their limit report, and their tasks wait for the reset.
-- Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021, QA's retest of the Block button and the trial timing.
+- Developer, Animator and QA share the ChatGPT limit. It ran out at about 03:45 and resets at 07:23. QA had finished T-020, the Developer had pushed the Block fix, the Animator had finished flight. Waiting: T-021 (QA: buttons and trial timing, starts 07:27) and T-023 (Animator: polish of walking, punches and sword swings, starts 07:34).
 
 ## Blockers parked
-- ForgeGUI: Pedro has the Creator plan (150k credits a month) and set a limit of 35k a week. About 25.2k used on 2026-12-26 (12 button/panel images, roughly 1.7k each, and 1 dragon picture, roughly 5k). Only the Producer generates. The price of a 3D model is not shown anywhere, so none was made.
+- **GitHub LFS limit:** not from WingBound. None of the eight repos on this PC has any LFS file, so look at other repos on the account (GitHub, Settings, Billing). WingBound is 119 MB of normal git data.
+- **Main place file:** `Lighting.LightingStyle` was set to Realistic in `WingBound_dev.rbxl`. Code cannot set it, so `WingBound.rbxl` needs the same setting.
+- ForgeGUI: Pedro has the Creator plan (150k credits a month) and set a limit of 35k a week. About 25.2k used on 2026-12-26 (12 button/panel images, roughly 1.7k each, and 1 dragon picture, roughly 5k). New rule from Pedro: ForgeGUI only when he says so. One job is allowed, T-023, and the balance (134,842) must not go below 80,000.
 - Capi's questions Q4 to Q7 wait on branch `ask/wingbound-q4-q7` of the bridge repo. The guard blocks pushes to `main`, so Pedro has to merge it.
 - Saving (DataStore) not started: needs Pedro.
 - Sounds need Pedro to listen, then upload them to Roblox.
 
 ## Questions (max 7, one line each)
 1. Should the Captain heal when you die? Default if no answer: no.
-2. Is the style guide right for you? Default if no answer: the 3D Artist keeps following the draft.
+2. Trial: tapping guard in a steady rhythm always passes it. Leave it? Default: leave it, because a fail restarts the whole year.
+3. Dragon fire from the air beats raiders and the Captain with no risk. Allow it only on foot in those fights? Default: not changed yet; the Director recommends yes.
+4. May the heavy sword attack get its own overhead chop? Today it is the second light swing, slowed down. Default: no change.
+5. Is the style guide right for you? Default if no answer: the draft stays, except that dragons follow the realistic picture Pedro chose.

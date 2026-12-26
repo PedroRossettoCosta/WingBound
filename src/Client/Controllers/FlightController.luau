@@ -8,6 +8,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigDragon"))
 local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
+local TouchLayout = require(Shared:WaitForChild("Modules"):WaitForChild("TouchLayout"))
 local player = Players.LocalPlayer
 local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", Down = "Arrow", Fire = "Fire"}
 local Controller = {}
@@ -59,13 +60,13 @@ function Controller:Start()
 	local function bind(action: string, index: number, key: Enum.KeyCode, pad: Enum.KeyCode)
 		local button = Instance.new("TextButton")
 		button.Name = action
-		button.Size = UDim2.fromOffset(104, 55)
-		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -14, 0.58, (index-2.5)*58)
+		button.Size = UDim2.fromOffset(112, 30)
+		button.AnchorPoint = Vector2.new(1, 1)
+		button.Position = UDim2.new(1, -14, 1, -18 - (4-index)*37)
 		UISkin.plate(button, 2)
 		button.TextStrokeTransparency = 0.5
 		button.TextColor3 = Color3.fromRGB(255,228,164)
-		button.TextSize = 15
+		button.TextSize = 13
 		button.TextScaled = false
 		button.Font = Enum.Font.GothamBold
 		button.Visible = false
@@ -105,17 +106,16 @@ function Controller:Start()
 	bind("Fly", 2, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
 	bind("Fire", 3, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
 	bind("Down", 4, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL2)
-	local function touch(action: string, x: number, y: number, size: number)
+	local function touch(action: string, spot: string)
 		local button = buttons[action]
 		button.AnchorPoint = Vector2.zero
-		button.Size = UDim2.fromOffset(size,size)
-		button.Position = UDim2.new(1,-x,1,-y)
+		button.Position, button.Size = TouchLayout.get(button, spot)
 		local stroke = button:FindFirstChildOfClass("UIStroke")
 		if stroke then stroke.Enabled = false end
 		local art = UISkin.round(button, ICONS[action], -2)
 		art.Rotation = if action == "Down" then 180 else 0
 		button.TextYAlignment = Enum.TextYAlignment.Bottom
-		button.TextSize = 12
+		button.TextSize = 10
 		button.TextStrokeTransparency = 0
 	end
 	local overlay = Instance.new("Frame",buttons.Fire)
@@ -140,21 +140,22 @@ function Controller:Start()
 			savedMax = player.CameraMaxZoomDistance
 			player.CameraMaxZoomDistance = math.max(savedMax, C.Zoom)
 			player.CameraMinZoomDistance = C.Zoom
-			if UIS.TouchEnabled then
-				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
-					local button = CAS:GetButton("WB_"..name)
-					if button then
-						hidden[button] = button.Visible
-						button.Visible = false
-					end
-				end
-			end
 		elseif not mounted and savedMin then
 			player.CameraMinZoomDistance = savedMin
 			player.CameraMaxZoomDistance = savedMax
 			savedMin = nil
 			for button, visible in hidden do button.Visible = visible end
 			table.clear(hidden)
+		end
+		-- Every time, not only on mounting: CAS recreates its buttons when the input type changes.
+		if mounted and UIS.TouchEnabled then
+			for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
+				local button = CAS:GetButton("WB_"..name)
+				if button and button:IsA("GuiButton") and button.Visible then
+					hidden[button] = true
+					button.Visible = false
+				end
+			end
 		end
 		local pad = UIS:GetLastInputType().Name:match("Gamepad") ~= nil
 		local function label(title: string, key: string, gamepad: string): string
@@ -173,11 +174,11 @@ function Controller:Start()
 		buttons.Fire.Visible = player:GetAttribute("DragonId") ~= nil
 		buttons.Fire.Text = label("Fire", "G", "D-Right")
 		if UIS.TouchEnabled then
-			touch("Mount", if mounted then 276 else 380, if mounted then 250 else 235, if mounted then 60 else 55)
-			touch("Fire", if mounted then 190 else 380, if mounted then 220 else 150, if mounted then 76 else 60)
-			touch("Up",100,200,76)
-			touch("Down",190,130,76)
-			touch("Fly",276,175,64)
+			touch("Mount", if mounted then "Off" else "Call")
+			touch("Fire", if mounted then "Fire" else "Breath")
+			touch("Up", "Up")
+			touch("Down", "Down")
+			touch("Fly", "Fly")
 		end
 	end
 	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
@@ -185,6 +186,29 @@ function Controller:Start()
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
 	UIS.LastInputTypeChanged:Connect(refresh)
+	-- Rotation or resize moves Jump; follow it once Roblox has placed it again.
+	local queued = false
+	local function refreshSoon()
+		if queued then return end
+		queued = true
+		task.delay(0.1, function()
+			queued = false
+			refresh()
+		end)
+	end
+	local viewport: RBXScriptConnection? = nil
+	local function watchCamera()
+		if viewport then viewport:Disconnect() end
+		local camera = workspace.CurrentCamera
+		if camera then viewport = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshSoon) end
+		refreshSoon()
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+	watchCamera()
+	-- Jump or the combat buttons appeared late or were recreated.
+	player:WaitForChild("PlayerGui").DescendantAdded:Connect(function(child)
+		if child:IsA("GuiButton") then refreshSoon() end
+	end)
 	refresh()
 	local elapsed = 0
 	Run.Heartbeat:Connect(function(dt)
@@ -194,7 +218,7 @@ function Controller:Start()
 			overlay.Visible = true
 			overlay.Size = UDim2.fromScale(1, math.min(1,left/C.BreathCooldown))
 			buttons.Fire.Text = tostring(math.ceil(left))
-			buttons.Fire.TextSize = 24
+			buttons.Fire.TextSize = 20
 			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
 			if art then
 				-- round touch button: dim the flame instead of the square shade
@@ -204,7 +228,7 @@ function Controller:Start()
 			end
 		elseif overlay.Visible then
 			overlay.Visible = false
-			buttons.Fire.TextSize = 15
+			buttons.Fire.TextSize = 13
 			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
 			if art then art.ImageTransparency = 0 end
 			scale.Scale = 1.15

@@ -175,8 +175,11 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owner: QA
 - Owned directory: `docs/qa/`
 - Spec: sync the latest night branch into the dev place, then:
+  0. New since T-020: compact buttons around Jump and new art. Press every button (combat, and dragon on foot and mounted) and confirm that it does its action.
+     Combat presses already seen on iPhone 16. Still open: dragon buttons, and rotating while mounted. Studio MCP mouse input on a notch phone: x = AbsolutePosition + left inset (59 on iPhone 16), y = AbsolutePosition with nothing added, and hold for about 120 ms.
   1. Block fully visible and pressable on 667x375 and 844x390: gamepad to touch switch, fresh start, after switching preset. No overlap with Jump, also after bonding.
-  2. Trial: a defense on the signal passes, at the shown zero passes, none fails and restarts the year.
+  2. Trial: a defense on the signal passes, at the shown zero passes, none fails and restarts the year. Also try a player who taps parry many times: an early tap starts the 0.5 s parry cooldown.
+  3. New world look: fly the whole route to the outpost and past the four rock spires (solid now), land, walk the bridge and every clearing. Report anything that blocks, and the white and red attack flashes in the new light. FPS with a phone preset.
   3. If quota allows, a run without helpers: the bridge on foot with its time, and one raider fight without changing health.
 - Acceptance criteria:
   - [ ] Results added to `docs/qa/2026-12-26.md`
@@ -213,3 +216,45 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
   - [ ] Credits before and after, in the report
 - Needs Studio: yes, after QA finishes T-021
 - Fallback task: none
+
+### T-024: Polish brief for walk, punches and sword swings  [M2]
+- Status: done
+- Owner: Lead Animator
+- Owned directory: `docs/animation/`
+- Spec: read the current animation code and write the brief the Animator follows in T-023: per move, what looks weak and which exact values to change (anticipation, easing, follow-through, hips and shoulders, foot plant, blend, impact hold). Same moves, same combat timings. Read only for code. Not judged in motion, so mark what must be checked in Studio.
+- Fallback task: none
+
+### T-025: Security review of the slice  [M5]
+- Status: done
+- Owner: Security
+- Owned directory: `docs/security/`
+- Spec: read only. Every remote and its checks (type, range, rate, state), what a cheater could skip (bridge, trial, bond, waves, Captain), and per finding the file, line, how to abuse it and the smallest fix. No DataStore or monetisation edits.
+- Fallback task: none
+
+### T-026: Realistic references for the other five dragons  [M3]
+- Status: in progress
+- Owner: Concept Artist
+- Owned directory: `art/concepts/`
+- Spec: same style and quality as `dragon_03_red_epic.png` (Pedro: "thats how i like it"), one picture each for Green, Dark Navy Blue, Brown, White with blue eyes, Black. Each keeps its own horns, tail, size and colors. Only image generation included in the plan, never ForgeGUI.
+- Fallback task: written shape notes and palettes
+
+### T-027: World look brief  [M4]
+- Status: done
+- Owner: Art Director
+- Owned directory: `docs/style-guide.md`
+- Spec: Pedro wants the game to look better, realistic and epic. From the QA screenshots and `src/Server/World`, list the ten changes that improve the bridge, woods, yard and outpost most (lighting, sky, materials, colors, shapes), with exact values, by code only, phone friendly. Align the dragon section with the picture Pedro chose.
+- Fallback task: none
+
+### T-028: Small security fixes  [M5]
+- Status: ready
+- Owner: Developer
+- Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
+- Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
+- Fallback task: 7
+
+### T-029: World look, second half  [M4]
+- Status: in progress
+- Owner: 3D Intern
+- Owned directory: `src/Server/World/`
+- Spec: `docs/style-guide.md`, world brief items 6 (bridge braces, posts, rubble), 8 (tower roofs, merlons, window slits), 9 (boulders, fallen logs, rim pines) and 10 (palisade, tower roofs, smoke). Items 1 to 5, the fires, blue banners and pines are done by the Producer (`WorldTerrain`, `WorldParts`). Code only, no Studio: the Producer runs it. Keep under 3,000 parts (1,278 now), decor without collision, never block a path, jump, marker or fight floor.
+- Fallback task: one item at a time, in that order
