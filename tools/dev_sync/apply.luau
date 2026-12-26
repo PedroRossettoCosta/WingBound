@@ -14,7 +14,10 @@ local function checksum(source: string): number
     end
     return sum
 end
-for pass = 1, 3 do
+-- The last batch only checks paths, classes and expected checksums.
+local final = rows[1][3] == false
+local total = 0
+for pass = if final then 3 else 1, 3 do
     for _, row in rows do
         local path, kind, source, expected = row[1], row[2], row[3], row[4]
         local parent = roots[path[1]]
@@ -37,11 +40,14 @@ for pass = 1, 3 do
                     changed += 1
                 elseif pass == 3 then
                     local actual = scriptObject.Source
-                    assert(checksum(actual) == expected and actual == source, child:GetFullName())
+                    local digest = checksum(actual)
+                    assert(digest == expected and (final or actual == source), child:GetFullName())
+                    total = (total * 31 + digest) % 4294967296
                 end
             end
             parent = child
         end
     end
 end
+if final then return string.format("ALL %d verified, checksum %.0f", #rows, total) end
 return string.format("%d verified, %d changed", #rows, changed)

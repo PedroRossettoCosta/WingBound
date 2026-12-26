@@ -1,4 +1,4 @@
-"""Emit one guarded Studio MCP execute_luau payload, without enabling HTTP."""
+"""Emit guarded Studio MCP execute_luau batches, without enabling HTTP."""
 import argparse
 import json
 from pathlib import Path
@@ -34,12 +34,46 @@ def manifest(checkout):
     return rows
 
 
+MAX_JSON = 400_000
+SEPARATOR = "\n-- DEV_SYNC_NEXT_BATCH\n"
+
+
+def encode(rows):
+    payload = json.dumps(rows, separators=(",", ":"))
+    if "]====]" in payload or len(payload) > MAX_JSON:
+        raise ValueError("Unsafe delimiter or oversized script/index")
+    return payload
+
+
+def batches(rows):
+    template = Path(__file__).with_name("apply.luau").read_text(encoding="utf8")
+    group = []
+    length = 2
+    for row in rows:
+        size = len(encode(row)) + 1
+        if group and length + size > MAX_JSON:
+            yield template.replace("MANIFEST_JSON", encode(group))
+            group = []
+            length = 2
+        group.append(row)
+        length += size
+    if group:
+        yield template.replace("MANIFEST_JSON", encode(group))
+    index = [[path, kind, False, checksum] for path, kind, _, checksum in rows]
+    yield template.replace("MANIFEST_JSON", encode(index))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkout", type=Path)
-    rows = manifest(parser.parse_args().checkout)
-    template = Path(__file__).with_name("apply.luau").read_text(encoding="utf8")
-    payload = json.dumps(rows, separators=(",", ":"))
-    if "]====]" in payload:
-        raise ValueError("Long string delimiter in source")
-    print(template.replace("MANIFEST_JSON", payload))
+    parser.add_argument("--batch", type=int, help="One-based batch, or 0 for count")
+    args = parser.parse_args()
+    chunks = list(batches(manifest(args.checkout)))
+    if args.batch is None:
+        print(SEPARATOR.join(chunks))
+    elif args.batch == 0:
+        print(len(chunks))
+    elif 1 <= args.batch <= len(chunks):
+        print(chunks[args.batch - 1])
+    else:
+        parser.error("Invalid batch number")
