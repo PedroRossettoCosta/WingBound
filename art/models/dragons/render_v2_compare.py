@@ -302,13 +302,12 @@ def stitch_side_by_side(ref_path: str, render_path: str, out_path: str):
 
 
 def toggle_body_normal_map(enabled: bool):
-    mat = bpy.data.materials.get("Mat_DragonV2_Red_Body")
-    if not mat or not mat.node_tree:
-        return
-    nt = mat.node_tree
-    nmap = nt.nodes.get("BodyScaleNormalMap")
-    if nmap:
-        nmap.inputs["Strength"].default_value = 1.0 if enabled else 0.0
+    for mname in ("Mat_DragonV2_Body", "Mat_DragonV2_Red_Body"):
+        mat = bpy.data.materials.get(mname)
+        if mat and mat.node_tree:
+            nmap = mat.node_tree.nodes.get("BodyScaleNormalMap")
+            if nmap:
+                nmap.inputs["Strength"].default_value = 1.0 if enabled else 0.0
 
 
 def render_silhouette(cam_obj, meshes, pts, out_png: str):
@@ -349,17 +348,23 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
 def parse_cli():
     argv = sys.argv
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
-    opts = {"tag": "rev3_r1", "all_views": False, "compare_side_only": False}
+    opts = {"tag": "t030_r1", "all_views": False, "compare_side_only": False, "t030_views": False, "ref": None}
     i = 0
     while i < len(extra):
         if extra[i] == "--tag" and i + 1 < len(extra):
             opts["tag"] = extra[i + 1]
+            i += 2
+        elif extra[i] == "--ref" and i + 1 < len(extra):
+            opts["ref"] = extra[i + 1]
             i += 2
         elif extra[i] == "--all-views":
             opts["all_views"] = True
             i += 1
         elif extra[i] == "--compare-side-only":
             opts["compare_side_only"] = True
+            i += 1
+        elif extra[i] == "--t030-views":
+            opts["t030_views"] = True
             i += 1
         else:
             i += 1
@@ -372,7 +377,10 @@ def main():
     dragons_dir = os.path.dirname(blend_path)
     renders_dir = os.path.join(dragons_dir, "renders")
     os.makedirs(renders_dir, exist_ok=True)
-    ref_path = os.path.abspath(os.path.join(dragons_dir, "..", "..", "concepts", "dragon_03_red_epic.png"))
+    if opts["ref"]:
+        ref_path = os.path.abspath(opts["ref"])
+    else:
+        ref_path = os.path.abspath(os.path.join(dragons_dir, "..", "..", "concepts", "dragon_03_red_epic.png"))
     base_name = os.path.splitext(os.path.basename(blend_path))[0]
     tag = opts["tag"]
 
@@ -390,16 +398,16 @@ def main():
     frame_camera(cam_obj, pts, azim_deg=54.0, elev_deg=5.0, margin=1.03)
 
     toggle_body_normal_map(True)
-    hero_png = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_hero.png")
+    hero_png = os.path.join(renders_dir, f"{base_name}_{tag}_hero.png")
     bpy.context.scene.render.filepath = hero_png
     bpy.ops.render.render(write_still=True)
     check_lit_flank_rgb(hero_png)
     print(f"[HERO_OK] {hero_png}")
 
-    cmp_png = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_compare.png")
+    cmp_png = os.path.join(renders_dir, f"{base_name}_{tag}_compare.png")
     stitch_side_by_side(ref_path, hero_png, cmp_png)
 
-    if opts["compare_side_only"]:
+    if opts["compare_side_only"] or opts["t030_views"]:
         setup_eevee(1024, 768, samples=32)
         cam_obj.data.lens = 48.0
         bpy.context.scene.frame_set(1)
@@ -412,6 +420,10 @@ def main():
         bpy.context.scene.render.filepath = out_p
         bpy.ops.render.render(write_still=True)
         print(f"[VIEW_OK] {out_p}")
+
+        if opts["t030_views"]:
+            setup_studio_lights_and_cyc(c, (mx - mn).length * 0.5, azim_deg=90.0, show_cyc=False)
+            render_silhouette(cam_obj, meshes, p_list, os.path.join(renders_dir, f"{base_name}_silhouette.png"))
         return
 
     # 2. REQUIRED Review 2 deliverable: Hero render WITH NORMAL MAP OFF (phone fallback check!)

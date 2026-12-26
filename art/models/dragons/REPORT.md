@@ -1,5 +1,59 @@
 # Dragon Models Report (3D Artist)
 
+## T-030 green: READY FOR REVIEW
+
+- **Status:** `READY FOR REVIEW` (Step 1 shared build script with Review 3 items 3, 4, and 5 + Red rebuild; Step 2 Green built from `art/concepts/dragon_01_green_epic.png`; stopped after Red + Green awaiting Art Director review before building Brown, Dark Navy Blue, White, or Black; committed & pushed to `origin/agent/artist-3d`, never `main`)
+- **Branch:** `agent/artist-3d`
+- **Shared script:** `art/models/dragons/build_dragon_v2.py` (`build_red_v2.py` kept as a thin compatibility wrapper calling `build_variant("red")`)
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero Studio, zero downloads, zero paid tools, no `maestri ask`; all v1 `WB_Dragon_*` files untouched).
+
+### Step 1 — Shared Script Upgrades (Review 3 Items 3, 4, 5) & Rebuilt Red (`WB_DragonV2_Medium_Red`)
+1. **Item 3 — Dedicated head & neck scale coordinates — `fixed`:**
+   - Head scales now evaluate in dedicated head-local coordinates (`v` along head-local nose-to-occiput axis, `u` angle around that axis): face plates `0.45 × 0.60` studs, upper neck `0.45 × 0.60` studs, face per-scale random value `±2%`, face bump height `0.04` studs (`0.04 / 0.07` of the `0.07`-stud body bump distance).
+   - Smooth `0.25`-stud no-scale clear zones around eyes, closed mouth groove, and nostrils keep the face clean on both Red and Green.
+   - Replaced the old single-mesh conformal seam heuristic (which pinched Red's shoulder/hip islands) with per-object topological region-boundary seams + `ANGLE_BASED` unwrap (`0` failed unwrap islands, `bake.margin = 2 < pack_margin = 0.0035`, `32.9 px/stud` on Red and `33.3 px/stud` on Green, both `>= 32 px/stud`). Extended leg scale polylines above the shoulder/hip dome (`+1.35 Z`) so bold `0.80 × 1.00` shoulder & thigh scales flow smoothly with no stretched arcs.
+2. **Item 4 — Deeper value & scale contrast + chest-plate groove lines — `fixed`:**
+   - Red updated to exact Review 3 Item 4 hexes: base `#5A1A1A`, lower lip `#7E2826` (`~1.4x`), groove `#260A0C` (`~0.45x`), chest V-column `#661F1E`, wing membrane `#4E1917` (edge `#34100E`).
+   - Added crisp `0.10`-stud groove-colour lines directly beneath all 11 chest V-plate lower edges (`#260A0C` on Red, `#3B311D` on Green) in both color and height maps.
+   - **300px-wide accept check (tested):** Verified on `300×169` downscaled hero renders of both Red and Green — all chest V-plates and overlapping shoulder scales remain clearly legible.
+3. **Item 5 — Hind thigh pocket filler — `partly on Red / fixed on Green` (honest visual check):**
+   - Kept the Review 3 Item 1 thigh filler (`h_hp + (-sgn*0.10, 0.25, -0.45)`, radii `1.20×1.35×1.40`), added the second upper-hip filler (`h_hp + (-sgn*0.18, 0.28, 0.18)`, radii `1.12×1.42×1.28`), and added a glute-to-tail-root blend ellipsoid (`(±0.95*sb, 3.05, 4.70)`, radii `0.95×1.15×0.98`).
+   - **Honest report of what is visible in the side renders:** On **Green** (`WB_DragonV2_Small_Green_side.png`), the hind thigh and upper hip blend smoothly with no visible fold or dark spot. On **Red** (`WB_DragonV2_Medium_Red_side.png`), the larger Review 3 thigh fold is strongly reduced and scales are sharp across the thigh, **but a small shallow shaded dimple/crease (~1 scale row tall) is still subtly visible near the upper-rear hip** just below the wing flank edge.
+
+### Step 2 — Green Dragon (`WB_DragonV2_Small_Green`, "Verdant Glider v2")
+- **Concept & style guide targets:** `art/concepts/dragon_01_green_epic.png`, `docs/style-guide.md`, `art/concepts/INDEX.md`.
+- **Size & proportions (Small `0.85x` vs Red Medium `1.05x`):** Scaled cleanly in geometry & armature (`world_scale = 0.85 / 1.05 = 0.810`, `slim_body = 0.92`, `slim_limbs = 0.93`) -> standing bounds **`25.4W × 15.2L × 14.2H`** studs vs Red's **`31.4W × 18.8L × 17.6H`** (`0.81x` exact ratio; clearly reads as Small beside Medium).
+- **Distinct silhouette features:**
+  - **Horns (`swept_ridged`):** 2 pairs of smoothly swept ridged umber-tan to pale ivory crescent horns (`#5C4934 -> #CCB78B`, `power = 1.15`, `r_end = 0.012`), distinct from Red's 3-pair dark-to-orange flame horns.
+  - **Tail tip (`diamond_spade`):** Broad faceted organic **diamond spade / leaf fin** (`0.42 H` long) framed cleanly in open air inside the open tail curl loop below the trailing wingtip — reads unmistakably apart from Red's barbed spearhead in the 100 px silhouette (`WB_DragonV2_Small_Green_silhouette.png`), side view, and compare render.
+- **Colors (matched Review 3 Item 4 value steps on forest emerald):**
+  - Body scales: matte deep forest emerald `#2A592E`, moss lower lip `#4C874B` (`~1.42x`), deep pine groove `#112614` (`~0.43x`).
+  - Chest V-column & tail underside stripe: warm cream-tan `#B3A374` with crisp `0.10`-stud `#3B311D` grooves under every V-plate.
+  - Saddle: matte warm brown leather `#643E2D` (`#7B4F3B` lip) behind the neck.
+  - Wings: matte jade-olive leather `#416838` (dark crease edge `#233C20`), claws `#24231D`, glowing amber-gold eyes `#EE8A10`.
+
+### Asset & Render Specs (`t030_r5`)
+| Asset | Triangles (`<=20,000`) | Bones | Standing Bounds (studs) | `minZ` | Body UV Density (`>=32`) | Baked Maps (`1024×1024`) | glTF Primitives |
+| --- | ---: | ---: | --- | ---: | ---: | --- | ---: |
+| `WB_DragonV2_Medium_Red` | **19,450** | 17 | `31.4W × 18.8L × 17.6H` | `-0.01` | **32.9 px/stud** (`51.0%` fill) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 (`0` warnings) |
+| `WB_DragonV2_Small_Green` | **19,450** | 17 | `25.4W × 15.2L × 14.2H` | `-0.01` | **33.3 px/stud** (`49.3%` fill) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 (`0` warnings) |
+
+- **Renders for review (`art/models/dragons/renders/`):**
+  - **Red:** `WB_DragonV2_Medium_Red_t030_r5_compare.png` (`_hero.png`), `WB_DragonV2_Medium_Red_side.png`, `WB_DragonV2_Medium_Red_silhouette.png`
+  - **Green:** `WB_DragonV2_Small_Green_t030_r5_compare.png` (`_hero.png`), `WB_DragonV2_Small_Green_side.png`, `WB_DragonV2_Small_Green_silhouette.png`
+
+### Honest Remaining Differences vs Concepts
+1. **Red upper-rear hip dimple:** As noted above, `WB_DragonV2_Medium_Red_side.png` still shows a small shallow shaded crease (~1 scale row) at the upper-rear hip beneath the wing flank join (Green's side hip is smooth).
+2. **Green wing angle & inner bay highlight vs `dragon_01_green_epic.png`:** Kept the approved v2 wing armature & bat-wing silhouette from `docs/T-022-review-2.md` rather than widening/lowering the wing span; the concept's inner membrane also has a slightly brighter warm yellow-olive translucent center and taller brown saddle pommel.
+3. **Green horns & neck ridge:** Our 2-pair ridged tan-ivory horns sweep back and up cleanly to sharp ivory tips; the concept's upper horn tips hook slightly tighter forward and the concept adds small dorsal spikes down the upper neck.
+4. **Eye pupils:** Both models use glowing amber-gold almond eyes without painted vertical slit pupils.
+
+### What Was Tested vs Not Tested
+- **Tested:** Headless Blender 5.3.0 build of both Red and Green from `build_dragon_v2.py` (`19,450 <= 20,000` tris each, `17` bones, `0` failed UV islands, `32.9` & `33.3 px/stud`, `0` glTF export warnings, `minZ = -0.01`), visual inspection of all 6 deliverables (`compare`, `side`, `silhouette` for both Red and Green) beside their concepts, and `300px`-wide readability check of chest V-plates and shoulder scales.
+- **Not tested:** Not imported into Roblox Studio, not played with runtime animations/lighting/skybox in Roblox, and Brown / Dark Navy Blue / White / Black have NOT been started (stopped here awaiting Art Director review of Green).
+
+---
+
 ## T-022 review 3 fixes: DONE
 
 - **Status:** `DONE` (items 1 and 2 applied on Red only with exact Review 3 values; stopped after Red awaiting PASS; items 3 and 4 deferred to the shared build script for the other five dragons; committed & pushed to `origin/agent/artist-3d`, never `main`)

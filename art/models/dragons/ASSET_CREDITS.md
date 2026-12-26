@@ -1,11 +1,12 @@
-# WingBound Dragon Assets — Source & Licence Ledger (T-012 & T-022)
+# WingBound Dragon Assets — Source & Licence Ledger (T-012, T-022 & T-030)
 
 All assets in `art/models/dragons/` are **100% original procedural 3D models and baked procedural textures** created in Blender 5.3 headless from scratch, with zero external models, downloads, ForgeGUI calls, or third-party assets.
 
-## v2 Realistic & Epic (T-022 Review 2 Fixes)
+## v2 Realistic & Epic (T-022 & T-030 Shared Script)
 | Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Baked Textures (<=1024px) | Source | Author | Licence |
 | --- | --- | --- | ---: | --- | --- | --- | --- |
-| `WB_DragonV2_Medium_Red` | Ember Crest v2 | Medium (~1.05x) | 19,634 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness`; Wings: `albedo`, `roughness`) | Procedural (`build_red_v2.py` + low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Medium_Red` | Ember Crest v2 | Medium (`1.05x` ref, `31.4W×18.8L×17.6H`) | 19,450 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `32.9 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Small_Green` | Verdant Glider v2 | Small (`0.85x` = `0.81x` Red, `25.4W×15.2L×14.2H`) | 19,450 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `33.3 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
 
 ## v1 Chunky Stylized (T-012, kept untouched)
 | Asset Base Name | Working Name (placeholder) | Body / Scale | Triangles (<10k) | Source | Author | Licence |
