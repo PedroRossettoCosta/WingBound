@@ -11,20 +11,35 @@ local Players = game:GetService("Players")
 local CombatService = require(script.Parent:WaitForChild("CombatService"))
 
 local TAG = "WeaponDisplay"
-local DEBOUNCE = 0.5 -- seconds between pick-ups / put-backs per player
+local Sword = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Sword
 
 local WeaponService = {}
 
 local _lastUse: { [Player]: number } = {}
 
-local function onTriggered(display: Model, player: Player)
+local function promptPosition(display: Model, prompt: ProximityPrompt): Vector3?
+	if not prompt.Enabled or not prompt:IsDescendantOf(display) or not display:IsDescendantOf(workspace) then return nil end
+	local parent = prompt.Parent
+	if not parent then return nil end
+	if parent:IsA("Attachment") then return parent.WorldPosition end
+	if parent:IsA("BasePart") then return parent.Position end
+	if parent:IsA("Model") and parent.PrimaryPart then return parent.PrimaryPart.Position end
+	return nil
+end
+
+local function onTriggered(display: Model, prompt: ProximityPrompt, player: Player)
 	local t = os.clock()
-	if t - (_lastUse[player] or 0) < DEBOUNCE then
+	if t - (_lastUse[player] or -math.huge) < Sword.PROMPT_DEBOUNCE then
 		return
 	end
 	_lastUse[player] = t
 	local character = player.Character
-	if not character then
+	if not character or player:GetAttribute("Mounted") or not CollectionService:HasTag(display, TAG) then return end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	local position = promptPosition(display, prompt)
+	if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") or not position
+		or not ((root.Position - position).Magnitude <= prompt.MaxActivationDistance + Sword.PROMPT_MARGIN) then
 		return
 	end
 	if display:GetAttribute("Weapon") == "Sword" then
@@ -46,7 +61,7 @@ local function setupDisplay(display: Instance)
 		return
 	end
 	prompt.Triggered:Connect(function(player: Player)
-		onTriggered(display, player)
+		onTriggered(display, prompt, player)
 	end)
 end
 

@@ -155,6 +155,8 @@ local function backFrame(centre: Vector3): CFrame
 	return CFrame.fromMatrix(centre, Vector3.new(0, 0, 1), -BACK_BLADE)
 end
 Config.Sword = table.freeze({
+	PROMPT_MARGIN = 4, -- studs of movement and replication tolerance
+	PROMPT_DEBOUNCE = 0.5,
 	BACK_SHEATH_C0 = backFrame(BACK_GUARD - BACK_BLADE * 1.01), -- Handle, relative to UpperTorso
 	BACK_SCABBARD_C0 = backFrame(BACK_GUARD + BACK_BLADE * 2.16), -- scabbard centre, mouth at the guard
 	BACK_BLADE_DIR = BACK_BLADE,
