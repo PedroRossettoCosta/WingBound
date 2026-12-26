@@ -10,10 +10,13 @@ local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
 local UISkin = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("UISkin"))
+local ConfigUI = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigUI"))
 
 local touch = game:GetService("UserInputService").TouchEnabled
-local BAR_WIDTH = if touch then 180 else 300
-local BAR_HEIGHT = 12
+local SIZE = if touch then ConfigUI.HUD.Phone else ConfigUI.HUD.Desktop
+local TEXT = ConfigUI.HUD.TEXT
+local BAR_WIDTH = SIZE.BarWidth
+local BARS_HEIGHT = SIZE.BarHeights[1] + SIZE.BarHeights[2] + SIZE.BarHeights[3] + SIZE.BarGap * 2
 local COLORS = {
 	Health = Color3.fromRGB(220, 60, 60),
 	Posture = Color3.fromRGB(240, 190, 50),
@@ -35,8 +38,8 @@ local function makeBar(parent: Instance, name: string, order: number)
 	local back = Instance.new("Frame")
 	back.Name = name
 	back.LayoutOrder = order
-	back.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT)
-	UISkin.plate(back, 2)
+	back.Size = UDim2.fromOffset(BAR_WIDTH, SIZE.BarHeights[order])
+	UISkin.plate(back, 1.5)
 	back.BorderSizePixel = 0
 	back.Parent = parent
 	Instance.new("UICorner").Parent = back
@@ -59,7 +62,7 @@ local function makeBar(parent: Instance, name: string, order: number)
 	label.TextColor3 = Color3.new(1, 1, 1)
 	label.TextStrokeTransparency = 0.5
 	label.Font = Enum.Font.GothamBold
-	label.TextSize = 12
+	label.TextSize = TEXT
 	label.Visible = not touch
 	label.Parent = back
 
@@ -78,12 +81,12 @@ local function buildGui()
 	local bars = Instance.new("Frame")
 	bars.Name = "Bars"
 	bars.AnchorPoint = if touch then Vector2.zero else Vector2.new(0.5, 1)
-	bars.Position = if touch then UDim2.fromOffset(12, 62) else UDim2.new(0.5, 30, 1, -24)
-	bars.Size = UDim2.fromOffset(BAR_WIDTH, BAR_HEIGHT * 3 + 12)
+	bars.Position = if touch then UDim2.fromOffset(SIZE.BarsX, SIZE.BarsY) else UDim2.new(0.5, 30, 1, -24)
+	bars.Size = UDim2.fromOffset(BAR_WIDTH, BARS_HEIGHT)
 	bars.BackgroundTransparency = 1
 	bars.Parent = gui
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
+	layout.Padding = UDim.new(0, SIZE.BarGap)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = bars
 
@@ -95,11 +98,11 @@ local function buildGui()
 	_inCombat = Instance.new("TextLabel")
 	_inCombat.Name = "InCombat"
 	_inCombat.AnchorPoint = Vector2.new(0.5, 0)
-	_inCombat.Position = UDim2.new(0.5, 0, 0, 40)
-	_inCombat.Size = UDim2.fromOffset(200, 22)
+	_inCombat.Position = UDim2.new(0.5, 0, 0, 34)
+	_inCombat.Size = UDim2.fromOffset(100, 14)
 	_inCombat.BackgroundTransparency = 1
 	_inCombat.Font = Enum.Font.GothamBlack
-	_inCombat.TextSize = 18
+	_inCombat.TextSize = 14
 	_inCombat.TextColor3 = Color3.fromRGB(255, 90, 70)
 	_inCombat.TextStrokeTransparency = 0.3
 	_inCombat.Text = "IN COMBAT"
@@ -109,7 +112,7 @@ local function buildGui()
 	_pressured = Instance.new("TextLabel")
 	_pressured.Name = "Pressured"
 	_pressured.AnchorPoint = Vector2.new(0.5, 0)
-	_pressured.Position = UDim2.new(0.5, 0, 0, 64)
+	_pressured.Position = UDim2.new(0.5, 0, 0, 50)
 	_pressured.Size = UDim2.fromOffset(240, 20)
 	_pressured.BackgroundTransparency = 1
 	_pressured.Font = Enum.Font.GothamBlack
@@ -123,14 +126,17 @@ local function buildGui()
 	_escape = Instance.new("TextLabel")
 	_escape.Name = "Escape"
 	_escape.AnchorPoint = if touch then Vector2.zero else Vector2.new(0, 1)
-	_escape.Position = if touch then UDim2.fromOffset(12, 112) else UDim2.new(0.5, 30 - BAR_WIDTH / 2, 1, -24 - (BAR_HEIGHT * 3 + 12) - 4)
-	_escape.Size = UDim2.fromOffset(BAR_WIDTH, if touch then 16 else 18)
+	_escape.Position = if touch
+		then UDim2.fromOffset(SIZE.BarsX, SIZE.BarsY + BARS_HEIGHT + 2)
+		else UDim2.new(0.5, 30 - BAR_WIDTH / 2, 1, -24 - BARS_HEIGHT - 4)
+	_escape.Size = UDim2.fromOffset(BAR_WIDTH, 14)
 	_escape.BackgroundTransparency = 1
 	_escape.Font = Enum.Font.GothamBold
-	_escape.TextSize = 14
+	_escape.TextSize = TEXT
 	_escape.TextXAlignment = Enum.TextXAlignment.Left
 	_escape.TextStrokeTransparency = 0.5
 	_escape.Text = "Escape ready"
+	_escape.Visible = false
 	_escape.Parent = gui
 
 	_feedback = Instance.new("TextLabel")
@@ -191,6 +197,8 @@ local function update()
 	_pressured.Visible = character:GetAttribute("Pressured") == true
 	-- Escape (dash out of a combo) cooldown
 	local left = ((character:GetAttribute("EscapeReadyAt") :: number?) or 0) - Workspace:GetServerTimeNow()
+	-- only worth screen space during a fight or while it recharges
+	_escape.Visible = _inCombat.Visible or left > 0
 	_pressured.Text = if left > 0 then "PRESSURED" else "PRESSURED — DASH TO ESCAPE"
 	if left > 0 then
 		_escape.Text = string.format("Escape %ds", math.ceil(left))

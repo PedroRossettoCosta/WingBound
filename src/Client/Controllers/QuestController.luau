@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 
 local C = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigQuest"))
 local UISkin = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("UISkin"))
+local ConfigUI = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigUI"))
 local BOND_HOLD_SECONDS = C.BondSeconds
 local QuestController = {}
 local _player = Players.LocalPlayer
@@ -207,36 +208,38 @@ local function dot(parent: Instance, size: number, color: Color3): Frame
 end
 
 local function navigation(gui: ScreenGui)
-	local tracker = makePanel(gui,"Tasks",if touch then UDim2.fromOffset(8,134) else UDim2.fromOffset(12,70),
-		if touch then UDim2.fromOffset(190,84) else UDim2.fromOffset(260,96))
-	makeLabel(tracker,"Year","Year 1",UDim2.fromOffset(0,3),UDim2.new(1,0,0,17),13)
-	local taskLabel = makeLabel(tracker,"Step","",UDim2.fromOffset(0,20),UDim2.new(1,0,0,19),14)
-	taskLabel.TextColor3 = gold
-	local objective = makeLabel(tracker,"Progress","",UDim2.fromOffset(5,39),UDim2.new(1,-10,1,-42),13)
-	objective.TextScaled = true
-	local cap = Instance.new("UITextSizeConstraint")
-	cap.MaxTextSize = 14
-	cap.Parent = objective
+	local size = if touch then ConfigUI.HUD.Phone else ConfigUI.HUD.Desktop
+	local textSize = ConfigUI.HUD.TEXT
+	-- One line saying what to do; the panel only grows when the text wraps.
+	local tracker = makePanel(gui,"Tasks",UDim2.fromOffset(size.TaskX,size.TaskY),UDim2.fromOffset(size.TaskWidth,0))
+	tracker.AutomaticSize = Enum.AutomaticSize.Y
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop, padding.PaddingBottom = UDim.new(0,4), UDim.new(0,4)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0,4), UDim.new(0,4)
+	padding.Parent = tracker
+	local objective = makeLabel(tracker,"Step","",UDim2.new(),UDim2.fromScale(1,0),ConfigUI.HUD.TASK_TEXT)
+	objective.AutomaticSize = Enum.AutomaticSize.Y
+	objective.TextColor3 = gold
 	local compass = makePanel(gui,"Compass",UDim2.new(.5,0,0,8),
-		if touch then UDim2.fromOffset(260,28) else UDim2.fromOffset(360,32))
+		UDim2.fromOffset(size.CompassWidth,size.CompassHeight))
 	compass.AnchorPoint = Vector2.new(.5,0)
 	local points = {}
 	for _, name in {"N","E","S","W"} do
-		local label = makeLabel(compass,name,name,UDim2.new(),UDim2.fromOffset(20,16),12)
+		local label = makeLabel(compass,name,name,UDim2.new(),UDim2.fromOffset(20,14),textSize)
 		label.AnchorPoint = center
 		table.insert(points,label)
 	end
-	local pin = dot(compass,12,gold)
+	local pin = dot(compass,8,gold)
 	pin:ClearAllChildren()
 	pin.Rotation = 45
-	local distance = makeLabel(compass,"Distance","",UDim2.new(),UDim2.fromOffset(60,14),12)
-	distance.AnchorPoint = Vector2.new(.5,0)
-	local size = if touch then 96 else 160
-	local map = makePanel(gui,"Map",if touch then UDim2.new(1,-8,0,8) else UDim2.new(1,-12,0,12),UDim2.fromOffset(size,size))
+	local distance = makeLabel(compass,"Distance","",UDim2.new(1,6,.5,0),UDim2.fromOffset(48,14),textSize)
+	distance.AnchorPoint = Vector2.new(0,.5)
+	distance.TextXAlignment = Enum.TextXAlignment.Left
+	local map = makePanel(gui,"Map",UDim2.new(1,-size.MapMargin,0,size.MapMargin),UDim2.fromOffset(size.MapSize,size.MapSize))
 	map.AnchorPoint = Vector2.new(1,0)
 	local corner = map:FindFirstChildOfClass("UICorner")
 	if corner then corner.CornerRadius = UDim.new(1,0) end
-	local playerDot = makeLabel(map,"You","\u{25B2}",UDim2.fromScale(.5,.5),UDim2.fromOffset(14,14),10)
+	local playerDot = makeLabel(map,"You","\u{25B2}",UDim2.fromScale(.5,.5),UDim2.fromOffset(14,14),textSize)
 	playerDot.AnchorPoint = center
 	local targetDot = dot(map,8,gold)
 	local enemies: {Frame} = {}
@@ -271,8 +274,9 @@ local function navigation(gui: ScreenGui)
 		local camera = Workspace.CurrentCamera
 		local visible = not modal and step ~= "Done"
 		tracker.Visible = visible
-		taskLabel.Text = titles[step] or ""
-		objective.Text = _player:GetAttribute("QuestText") or ""
+		local text = _player:GetAttribute("QuestText")
+		-- the server's line already names the task, so the title is only a fallback
+		objective.Text = if typeof(text) == "string" and text ~= "" then text else titles[step] or ""
 		local show = visible and typeof(target) == "Vector3"
 		map.Visible, compass.Visible = show, show
 		arrow.Visible, marker.Enabled = false,false
@@ -282,12 +286,11 @@ local function navigation(gui: ScreenGui)
 		local angle = wrap(yaw(offset) - heading)
 		for i, label in points do
 			local x = .5 + wrap((i-1)*math.pi/2 - heading)/math.pi
-			label.Visible = x >= 0 and x <= 1
-			label.Position = UDim2.fromScale(x,.32)
+			label.Visible = x >= .06 and x <= .94
+			label.Position = UDim2.fromScale(x,.4)
 		end
 		local x = math.clamp(.5+angle/math.pi,.025,.975)
-		pin.Position = UDim2.fromScale(x,.74)
-		distance.Position = UDim2.new(x,0,1,2)
+		pin.Position = UDim2.fromScale(x,.9)
 		distance.Text = math.floor(offset.Magnitude) .. " st"
 		targetDot.Position = mapPoint(offset)
 		playerDot.Rotation = math.deg(yaw(root.CFrame.LookVector))
