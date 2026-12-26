@@ -10,6 +10,12 @@ local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 
 local PALETTE = ConfigWorld.Palette
 
+local STONE = {
+	[Enum.Material.Cobblestone] = true,
+	[Enum.Material.Slate] = true,
+	[Enum.Material.Rock] = true,
+}
+
 export type PartSpec = {
 	name: string,
 	size: Vector3,
@@ -53,8 +59,9 @@ function WorldParts.part(ctx: BuilderContext, spec: PartSpec): Part
 	p.Name = spec.name
 	p.Size = spec.size
 	p.CFrame = spec.cframe
-	p.Color = spec.color
 	p.Material = spec.material or Enum.Material.SmoothPlastic
+	-- Neighbouring stones differ a little (0 to 6% darker), the same way on every server.
+	p.Color = if STONE[p.Material] then spec.color:Lerp(Color3.new(), (ctx.partCount * 5 % 7) / 100) else spec.color
 	if spec.shape then
 		p.Shape = spec.shape
 	end
@@ -185,6 +192,23 @@ function WorldParts.registerMarker(ctx: BuilderContext, name: string, groundPos:
 	return cf
 end
 
+-- Small particle fire on a glowing core. One emitter, about 7 particles alive.
+function WorldParts.fire(core: BasePart, color: Color3, scale: number)
+	local e = Instance.new("ParticleEmitter")
+	e.Name = "Fire"
+	e.Texture = "rbxasset://textures/particles/fire_main.dds"
+	e.Size = NumberSequence.new(2.8 * scale, 0)
+	e.Transparency = NumberSequence.new(0.1, 1)
+	e.Lifetime = NumberRange.new(0.5, 0.7)
+	e.Rate = 12
+	e.Speed = NumberRange.new(3 * scale, 4 * scale)
+	e.SpreadAngle = Vector2.new(10, 10)
+	e.Rotation = NumberRange.new(-20, 20)
+	e.Color = ColorSequence.new(color, color:Lerp(Color3.fromRGB(200, 50, 20), 0.6))
+	e.LightEmission = 0.8
+	e.Parent = core
+end
+
 -- Warm glowing iron-and-stone brazier stand (3 parts + PointLight). Base sits on groundPos.
 function WorldParts.brazier(
 	ctx: BuilderContext,
@@ -217,18 +241,19 @@ function WorldParts.brazier(
 	})
 	local flame = WorldParts.part(ctx, {
 		name = name .. "_Flame",
-		size = Vector3.new(1.8 * s, 1.6 * s, 1.8 * s),
-		cframe = CFrame.new(groundPos + Vector3.new(0, 4.7 * s, 0)) * CFrame.Angles(0, math.rad(45), 0),
-		color = glow,
+		size = Vector3.new(0.9 * s, 0.6 * s, 0.9 * s),
+		cframe = CFrame.new(groundPos + Vector3.new(0, 4.4 * s, 0)) * CFrame.Angles(0, math.rad(45), 0),
+		color = glow:Lerp(Color3.fromRGB(255, 90, 20), 0.5),
 		material = Enum.Material.Neon,
 		canCollide = false,
 		canQuery = false,
 		castShadow = false,
 		parent = parent,
 	})
+	WorldParts.fire(flame, glow, s)
 	local light = Instance.new("PointLight")
 	light.Color = glow
-	light.Brightness = 1.8
+	light.Brightness = 1.3
 	light.Range = lightRange or (26 * s)
 	light.Shadows = false
 	light.Parent = flame
@@ -269,7 +294,7 @@ function WorldParts.bannerPole(
 		name = name .. "_Cloth",
 		size = Vector3.new(2.8, 6.2, 0.2),
 		cframe = cf * CFrame.new(1.7, h - 4.1, 0),
-		color = clothColor or PALETTE.BannerCrimson,
+		color = clothColor or PALETTE.BannerBlue,
 		material = Enum.Material.Fabric,
 		canCollide = false,
 		canQuery = false,
@@ -338,7 +363,7 @@ function WorldParts.stoneArch(
 	})
 end
 
--- Stylized low-part pine tree (4 parts: trunk + 3 tiered canopies). Base sits on groundPos.
+-- Pine tree: trunk + 2 four-sided pyramids (9 parts). Base sits on groundPos.
 function WorldParts.pineTree(
 	ctx: BuilderContext,
 	parent: Instance,
@@ -362,22 +387,27 @@ function WorldParts.pineTree(
 	})
 
 	local tiers = {
-		{ y = trunkH * 0.72, w = 10.5 * scale, h = 5.4 * scale, rot = 0 },
-		{ y = trunkH * 1.15, w = 8.0 * scale, h = 5.0 * scale, rot = 30 },
-		{ y = trunkH * 1.54, w = 5.0 * scale, h = 4.6 * scale, rot = 60 },
+		{ y = trunkH * 0.95, w = 12 * scale, h = 11 * scale, rot = 0 },
+		{ y = trunkH * 1.65, w = 8 * scale, h = 10 * scale, rot = 35 },
 	}
 	for i, tier in tiers do
-		WorldParts.part(ctx, {
-			name = `{name}_Canopy{i}`,
-			size = Vector3.new(tier.w, tier.h, tier.w),
-			cframe = base * CFrame.new(0, tier.y, 0) * CFrame.Angles(0, math.rad(tier.rot), 0),
-			color = foliageColor,
-			material = Enum.Material.Grass,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
+		local mid = base * CFrame.new(0, tier.y, 0) * CFrame.Angles(0, math.rad(tier.rot), 0)
+		for quarter = 0, 3 do
+			-- A corner wedge peaks at its +X, -Z corner; four of them around the trunk make a pyramid.
+			local c = Instance.new("CornerWedgePart")
+			c.Name = `{name}_Canopy{i}`
+			c.Size = Vector3.new(tier.w * 0.5, tier.h, tier.w * 0.5)
+			c.CFrame = mid * CFrame.Angles(0, math.rad(quarter * 90), 0) * CFrame.new(-tier.w * 0.25, 0, tier.w * 0.25)
+			c.Color = foliageColor
+			c.Material = Enum.Material.Grass
+			c.Anchored = true
+			c.CanCollide = false
+			c.CanQuery = false
+			c.CanTouch = false
+			c.CastShadow = false
+			c.Parent = parent
+			ctx.partCount += 1
+		end
 	end
 end
 

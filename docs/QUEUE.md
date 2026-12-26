@@ -250,3 +250,10 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
 - Fallback task: 7
+
+### T-029: World look, second half  [M4]
+- Status: in progress
+- Owner: 3D Intern
+- Owned directory: `src/Server/World/`
+- Spec: `docs/style-guide.md`, world brief items 6 (bridge braces, posts, rubble), 8 (tower roofs, merlons, window slits), 9 (boulders, fallen logs, rim pines) and 10 (palisade, tower roofs, smoke). Items 1 to 5, the fires, blue banners and pines are done by the Producer (`WorldTerrain`, `WorldParts`). Code only, no Studio: the Producer runs it. Keep under 3,000 parts (1,278 now), decor without collision, never block a path, jump, marker or fight floor.
+- Fallback task: one item at a time, in that order

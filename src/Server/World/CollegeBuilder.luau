@@ -190,8 +190,8 @@ function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 	WorldParts.stoneArch(ctx, collegeFolder, "EastWoodsGate", Vector3.new(halfX, 0, 0), 90, 20, 17, 3.6, PALETTE.StoneDark, PALETTE.LimestoneCap)
 	WorldParts.brazier(ctx, collegeFolder, "EastGateBrazierN", Vector3.new(halfX - 4, 0, -13), PALETTE.FlameAmber, 1.0, 30)
 	WorldParts.brazier(ctx, collegeFolder, "EastGateBrazierS", Vector3.new(halfX - 4, 0, 13), PALETTE.FlameAmber, 1.0, 30)
-	WorldParts.bannerPole(ctx, collegeFolder, "EastGateBannerN", Vector3.new(halfX + 4, 0, -13), 0, PALETTE.BannerCrimson, 14)
-	WorldParts.bannerPole(ctx, collegeFolder, "EastGateBannerS", Vector3.new(halfX + 4, 0, 13), 180, PALETTE.BannerCrimson, 14)
+	WorldParts.bannerPole(ctx, collegeFolder, "EastGateBannerN", Vector3.new(halfX + 4, 0, -13), 0, PALETTE.BannerBlue, 14)
+	WorldParts.bannerPole(ctx, collegeFolder, "EastGateBannerS", Vector3.new(halfX + 4, 0, 13), 180, PALETTE.BannerBlue, 14)
 
 	-- North curtain wall wings + wide open Sky Overlook framing the northern vista toward Cinderwatch Outpost.
 	local northGapHalf = 22
@@ -231,7 +231,7 @@ function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 
 	-- Interior decorative war-college banners along the west wall so the TrainingYard feels grounded inside a fortress.
 	for _, z in { -40, -10, 20 } do
-		WorldParts.bannerPole(ctx, collegeFolder, `WestCourtyardBanner_{z}`, Vector3.new(-halfX + 5, 0, z), 90, PALETTE.BannerCrimson, 13)
+		WorldParts.bannerPole(ctx, collegeFolder, `WestCourtyardBanner_{z}`, Vector3.new(-halfX + 5, 0, z), 90, PALETTE.BannerBlue, 13)
 	end
 
 	-- Register YardCenter at the real TrainingYard center (or fallback near origin).

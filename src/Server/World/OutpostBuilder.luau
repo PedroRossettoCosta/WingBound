@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
 local WorldParts = require(script.Parent:WaitForChild("WorldParts"))
+local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 
 local PALETTE = ConfigWorld.Palette
 local OUTPOST = ConfigWorld.Outpost
@@ -20,29 +21,17 @@ local function buildFlightWaypoints(ctx: WorldParts.BuilderContext, parent: Inst
 		local h = wp.height
 		local r = wp.radius
 
-		WorldParts.part(ctx, {
-			name = `SkyCrag_{i}_Core`,
-			size = Vector3.new(r * 1.4, h, r * 1.4),
-			cframe = CFrame.new(pos.X, pos.Y - h * 0.5, pos.Z) * CFrame.Angles(0, math.rad(i * 23), 0),
-			color = PALETTE.BasaltCliff,
-			material = Enum.Material.Slate,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
-		WorldParts.part(ctx, {
-			name = `SkyCrag_{i}_Shoulder`,
-			size = Vector3.new(r * 0.85, h * 0.72, r * 0.9),
-			cframe = CFrame.new(pos.X + (if i % 2 == 0 then -r * 0.65 else r * 0.65), pos.Y - h * 0.64, pos.Z + 6)
-				* CFrame.Angles(math.rad(6), math.rad(i * 41), math.rad(-5)),
-			color = PALETTE.StoneDark,
-			material = Enum.Material.Rock,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
+		WorldTerrain.cliff(
+			CFrame.new(pos.X, pos.Y - h * 0.5, pos.Z) * CFrame.Angles(0, math.rad(i * 23), 0),
+			Vector3.new(r * 1.2, h, r * 1.2),
+			{ seed = 400 + i, bulge = 5, rise = 0 }
+		)
+		WorldTerrain.cliff(
+			CFrame.new(pos.X + (if i % 2 == 0 then -r * 0.65 else r * 0.65), pos.Y - h * 0.64, pos.Z + 6)
+				* CFrame.Angles(0, math.rad(i * 41), 0),
+			Vector3.new(r * 0.9, h * 0.72, r * 0.9),
+			{ seed = 410 + i, bulge = 4, rise = 0, grass = true }
+		)
 		-- Glowing sky-beacon at the spire crown so mobile players always see the flight line north.
 		WorldParts.part(ctx, {
 			name = `SkyCrag_{i}_Beacon`,
@@ -58,23 +47,17 @@ local function buildFlightWaypoints(ctx: WorldParts.BuilderContext, parent: Inst
 	end
 end
 
-local function buildMesaCliffs(ctx: WorldParts.BuilderContext, parent: Instance)
+local function buildMesaCliffs()
 	local topY = OUTPOST.MESA_TOP_Y
 	local cliffH = 128
 
 	-- Massive basalt mesa core plunging straight down to Y = -13 so it reads as an unscalable cliff island.
-	-- Keep canQuery = true on solid cliffs so dragon flight raycasts collide with rock.
-	WorldParts.part(ctx, {
-		name = "OutpostMesaBase",
-		size = Vector3.new(146, cliffH, 232),
-		cframe = CFrame.new(0, topY - 12 - cliffH * 0.5, -1290),
-		color = PALETTE.BasaltCliff,
-		material = Enum.Material.Slate,
-		canCollide = true,
-		canQuery = true,
-		castShadow = false,
-		parent = parent,
-	})
+	-- Terrain is solid, so dragon flight raycasts still collide with the rock.
+	WorldTerrain.cliff(
+		CFrame.new(0, topY - 12 - cliffH * 0.5, -1290),
+		Vector3.new(146, cliffH, 232),
+		{ seed = 420, bulge = 8, rise = 0 }
+	)
 
 	-- Craggy stepped cliff buttresses around the mesa silhouette for rich aerial geometry.
 	local buttresses = {
@@ -86,17 +69,12 @@ local function buildMesaCliffs(ctx: WorldParts.BuilderContext, parent: Instance)
 		{ pos = Vector3.new(0, topY - 52, -1172), size = Vector3.new(78, 106, 24), yaw = 0 },
 	}
 	for i, b in buttresses do
-		WorldParts.part(ctx, {
-			name = `MesaButtress_{i}`,
-			size = b.size,
-			cframe = CFrame.new(b.pos) * CFrame.Angles(0, math.rad(b.yaw), 0),
-			color = PALETTE.StoneDark,
-			material = Enum.Material.Rock,
-			canCollide = true,
-			canQuery = true,
-			castShadow = false,
-			parent = parent,
-		})
+		-- Lowered 8 studs so no rock ever pokes through the walkable floors above.
+		WorldTerrain.cliff(
+			CFrame.new(b.pos - Vector3.new(0, 8, 0)) * CFrame.Angles(0, math.rad(b.yaw), 0),
+			b.size,
+			{ seed = 420 + i, bulge = 6, rise = 0 }
+		)
 	end
 end
 
@@ -343,10 +321,9 @@ end
 function OutpostBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder): Folder
 	local outpostFolder = WorldParts.folder(rootFolder, "CinderwatchOutpost")
 	local waypointsFolder = WorldParts.folder(outpostFolder, "FlightWaypoints")
-	local cliffsFolder = WorldParts.folder(outpostFolder, "MesaCliffs")
 
 	buildFlightWaypoints(ctx, waypointsFolder)
-	buildMesaCliffs(ctx, cliffsFolder)
+	buildMesaCliffs()
 	buildLandingPad(ctx, outpostFolder)
 	buildGarrisonCourtyard(ctx, outpostFolder)
 	buildCaptainKeep(ctx, outpostFolder)

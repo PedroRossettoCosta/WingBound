@@ -21,6 +21,7 @@ local serverRoot = (script.Parent :: Instance).Parent :: Instance
 local worldModules = serverRoot:WaitForChild("World")
 
 local WorldParts = require(worldModules:WaitForChild("WorldParts"))
+local WorldTerrain = require(worldModules:WaitForChild("WorldTerrain"))
 local WorldLighting = require(worldModules:WaitForChild("WorldLighting"))
 local BridgeBuilder = require(worldModules:WaitForChild("BridgeBuilder"))
 local CollegeBuilder = require(worldModules:WaitForChild("CollegeBuilder"))
@@ -71,6 +72,7 @@ local function buildWorldOnce()
 	local ctx = WorldParts.newContext(markersFolder)
 
 	WorldLighting.apply()
+	WorldTerrain.setup()
 	CollegeBuilder.build(ctx, slice)
 	BridgeBuilder.build(ctx, slice)
 	WoodsBuilder.build(ctx, slice)

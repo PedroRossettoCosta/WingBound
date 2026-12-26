@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
 local WorldParts = require(script.Parent:WaitForChild("WorldParts"))
+local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 
 local PALETTE = ConfigWorld.Palette
 local BRIDGE = ConfigWorld.Bridge
@@ -163,8 +164,8 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 
 	if def.hasBanners then
 		local bx = def.size.X * 0.5 - 1.6
-		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerL", def.topCenter + Vector3.new(-bx, 0, 0), 90, PALETTE.BannerCrimson, 12)
-		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerR", def.topCenter + Vector3.new(bx, 0, 0), -90, PALETTE.BannerCrimson, 12)
+		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerL", def.topCenter + Vector3.new(-bx, 0, 0), 90, PALETTE.BannerBlue, 12)
+		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerR", def.topCenter + Vector3.new(bx, 0, 0), -90, PALETTE.BannerBlue, 12)
 	end
 end
 
@@ -243,8 +244,8 @@ end
 local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instance)
 	-- Multi-layered chasm mist planes hide any baseplate below and give a vivid sense of altitude.
 	local mistLayers = {
-		{ y = BRIDGE.MIST_Y, trans = 0.22, col = PALETTE.ChasmMist },
-		{ y = BRIDGE.MIST_Y - 5, trans = 0.08, col = Color3.fromRGB(132, 152, 184) },
+		{ y = BRIDGE.MIST_Y, trans = 0.75, col = PALETTE.ChasmMist },
+		{ y = BRIDGE.MIST_Y - 5, trans = 0, col = PALETTE.ChasmDeep },
 	}
 	for i, layer in mistLayers do
 		WorldParts.part(ctx, {
@@ -261,7 +262,37 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		})
 	end
 
-	-- Dramatic basalt canyon cliff walls flanking both sides of the chasm (purely visual depth & framing).
+	-- Slow drifting fog: four wide emitters instead of dozens of small ones.
+	for i = 1, 4 do
+		local bank = WorldParts.part(ctx, {
+			name = `ChasmFog_{i}`,
+			size = Vector3.new(110, 2, 220),
+			cframe = CFrame.new(0, BRIDGE.MIST_Y + 1, 90 + i * 220 - 20),
+			color = PALETTE.ChasmMist,
+			transparency = 1,
+			canCollide = false,
+			canQuery = false,
+			castShadow = false,
+			parent = parent,
+		})
+		local fog = Instance.new("ParticleEmitter")
+		fog.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		fog.Size = NumberSequence.new(24, 36)
+		fog.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.3, 0.85),
+			NumberSequenceKeypoint.new(0.7, 0.85),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		fog.Color = ColorSequence.new(Color3.fromRGB(214, 218, 226))
+		fog.Rate = 1.5
+		fog.Lifetime = NumberRange.new(12)
+		fog.Speed = NumberRange.new(1, 2)
+		fog.RotSpeed = NumberRange.new(-4, 4)
+		fog.Parent = bank
+	end
+
+	-- Canyon cliffs on both sides of the chasm, shaped from Terrain (purely visual depth and framing).
 	local cliffZ = { 920, 810, 700, 590, 480, 370, 260, 160 }
 	for i, z in cliffZ do
 		local heightL = 56 + ((i * 17) % 34)
@@ -269,28 +300,16 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		local offsetL = -82 - ((i * 11) % 18)
 		local offsetR = 82 + ((i * 13) % 18)
 
-		WorldParts.part(ctx, {
-			name = `CanyonCliffL_{i}`,
-			size = Vector3.new(44, heightL, 96),
-			cframe = CFrame.new(offsetL, heightL * 0.5 - 10, z) * CFrame.Angles(0, math.rad((i % 3 - 1) * 7), 0),
-			color = PALETTE.BasaltCliff,
-			material = Enum.Material.Slate,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
-		WorldParts.part(ctx, {
-			name = `CanyonCliffR_{i}`,
-			size = Vector3.new(44, heightR, 96),
-			cframe = CFrame.new(offsetR, heightR * 0.5 - 10, z) * CFrame.Angles(0, math.rad((1 - i % 3) * 7), 0),
-			color = PALETTE.BasaltCliff,
-			material = Enum.Material.Slate,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
+		WorldTerrain.cliff(
+			CFrame.new(offsetL, heightL * 0.5 - 10, z) * CFrame.Angles(0, math.rad((i % 3 - 1) * 7), 0),
+			Vector3.new(44, heightL, 112),
+			{ seed = 100 + i, bulge = 10, rise = 8, grass = true }
+		)
+		WorldTerrain.cliff(
+			CFrame.new(offsetR, heightR * 0.5 - 10, z) * CFrame.Angles(0, math.rad((1 - i % 3) * 7), 0),
+			Vector3.new(44, heightR, 112),
+			{ seed = 200 + i, bulge = 10, rise = 8, grass = true }
+		)
 	end
 
 	-- Broken outer banner spires flanking the final Razor Spine for heroic framing.
@@ -308,7 +327,7 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 			castShadow = false,
 			parent = parent,
 		})
-		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 90 else -90, PALETTE.BannerCrimson, 14)
+		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 90 else -90, PALETTE.BannerBlue, 14)
 	end
 end
 
