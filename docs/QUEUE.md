@@ -293,6 +293,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owner: Developer
 - Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
 - Spec: `docs/T-032-decisions.md`, in its order: numbers (a), sword back after a death (b), take the sword first (c), three fresh presses in the yard (d). Not (e): Pedro decides. All switches and numbers in Config. No saving. Reviewed by the Engineer, then QA with the list under "Build and check".
+- Also from QA (T-021): a press on the first frame that shows "Swipe in 0.0" can fail. The number is server text, sent about every 80 ms plus network time; it appeared 68 ms late (passed) and 119 ms late (failed), with only 150 ms of grace. `SwipeDelay` 0.3 from the decisions gives more room. Also let the client draw the countdown itself every frame from `SwipeAt` and the server time, so the shown zero is the real zero; the server keeps deciding. The numbers in (a) that touch the trial come first. QuestController is allowed for this. QA repeats the zero press at least 10 times, also with simulated lag.
 - Fallback task: none
 
 ### T-035: Dragon buttons freeze when touch turns on mid-game  [M3]
