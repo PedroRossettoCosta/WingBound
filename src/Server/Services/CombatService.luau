@@ -75,6 +75,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
+	swipe: {deadline: number, avoided: boolean?}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -136,6 +137,26 @@ local function pingAllowance(e: Entity): number
 	return if ok then math.clamp(ping, 0, COMBAT.PING_ALLOWANCE_MAX) else 0
 end
 
+-- Resolve before the first defense mutation after impact, or at the quest
+-- tick if nothing changed. A late input cannot retroactively save a swipe,
+-- and releasing guard between impact and the tick cannot spoil a parry.
+local function resolveSwipe(e: Entity, t: number)
+	local swipe = e.swipe
+	if not swipe or swipe.avoided ~= nil or t < swipe.deadline then return end
+	local at = swipe.deadline
+	swipe.avoided = false
+	if at < e.stunnedUntil then return end
+	if at < e.iframesUntil then
+		swipe.avoided = true
+		return
+	end
+	local pressed = e.defendPressAt
+	if e.defending and pressed and not e.parried and at - pressed <= COMBAT.PARRY_WINDOW + pingAllowance(e) then
+		e.parried = true
+		swipe.avoided = true
+	end
+end
+
 local function spendStamina(e: Entity, amount: number)
 	e.stamina = math.max(0, e.stamina - amount)
 	e.lastStaminaUse = now()
@@ -147,6 +168,7 @@ local function cancelAttack(e: Entity)
 end
 
 local function stun(e: Entity, duration: number)
+	resolveSwipe(e, now())
 	e.stunnedUntil = math.max(e.stunnedUntil, now() + duration)
 	e.defending = false
 	e.defendPressAt = nil
@@ -205,6 +227,7 @@ end
 
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
 	local t = now()
+	resolveSwipe(target, t)
 	markCombat(attacker)
 	markCombat(target)
 
@@ -280,6 +303,7 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 		if model and not found[model] then
 			found[model] = true
 			local target = _entities[model]
+			if attacker.player and target.player then continue end
 			local owner = model:GetAttribute("QuestOwner")
 			local foe = attacker.model:GetAttribute("QuestOwner")
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
@@ -520,16 +544,20 @@ function CombatService.stagger(e: Entity, duration: number): boolean
 	return true
 end
 
-function CombatService.avoidTrialSwipe(model: Model): boolean
+function CombatService.armTrialSwipe(model: Model, deadline: number)
 	local e = _entities[model]
-	if not e or not isAlive(e) or isStunned(e) then return false end
-	if now() < e.iframesUntil then return true end
-	local pressed = e.defendPressAt
-	if e.defending and pressed and not e.parried and now() - pressed <= COMBAT.PARRY_WINDOW + pingAllowance(e) then
-		e.parried = true
-		return true
-	end
-	return false
+	if e and current(e) then e.swipe = {deadline = deadline, avoided = nil} end
+end
+
+function CombatService.avoidTrialSwipe(model: Model, deadline: number): boolean
+	local e = _entities[model]
+	if not e or not current(e) then return false end
+	local swipe = e.swipe
+	if not swipe or swipe.deadline ~= deadline then return false end
+	resolveSwipe(e, now())
+	if swipe.avoided == nil then return false end
+	e.swipe = nil
+	return swipe.avoided == true
 end
 
 function CombatService.getEntity(model: Model): Entity?
@@ -823,6 +851,7 @@ local function onAction(player: Player, action: unknown)
 		return
 	end
 	local t = now()
+	resolveSwipe(e, t)
 
 	if player:GetAttribute("Mounted") == true and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
 		return

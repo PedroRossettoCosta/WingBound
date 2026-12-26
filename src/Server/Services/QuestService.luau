@@ -9,7 +9,8 @@ local Trial = require(script.Parent.TrialService)
 
 local Quest = {}
 type Session = {
-	step: string, character: Model?, wave: number, mobs: {Model}, lastInput: number,
+	step: string, character: Model?, pendingSpawn: Model?, wave: number, lastInput: number,
+	mobs: {{model: Model, home: CFrame}}, slot: number, blocked: boolean,
 	flew: boolean, resetting: boolean, lastCancel: number, removing: RBXScriptConnection?,
 }
 local sessions: {[Player]: Session} = {}
@@ -23,7 +24,7 @@ local spawns: {[string]: string} = {
 }
 
 local function clearWave(s: Session)
-	for _, mob in s.mobs do mob:Destroy() end
+	for _, mob in s.mobs do mob.model:Destroy() end
 	table.clear(s.mobs)
 end
 
@@ -40,6 +41,7 @@ local function enter(p: Player, s: Session, step: string)
 	clearWave(s)
 	Trial.clear(p)
 	s.wave = 1
+	s.blocked = false
 	s.step = step
 	p:SetAttribute("QuestStep", step)
 	if step == "Done" then
@@ -56,7 +58,13 @@ end
 function Quest.advance(p: Player, fromStep: string): boolean
 	local s = sessions[p]
 	if not s or s.step ~= fromStep or not nextStep[fromStep] then return false end
-	enter(p, s, nextStep[fromStep])
+	local destination = nextStep[fromStep]
+	if (destination == "Raiders" and not templates.Raider) or (destination == "Captain" and not templates.Captain) then
+		s.blocked = true
+		objective(p, "The outpost encounter is unavailable.", nil)
+		return false
+	end
+	enter(p, s, destination)
 	return true
 end
 
@@ -64,11 +72,11 @@ local function restart(p: Player, s: Session, failed: boolean, removing: boolean
 	if s.resetting then return end
 	s.resetting = true
 	Dragon.dismount(p)
-	for _, key in {"DragonId", "DragonPower", "DragonName", "YardTrained"} do p:SetAttribute(key, nil) end
+	for _, key in {"DragonId", "DragonName", "YardTrained"} do p:SetAttribute(key, nil) end
 	p:SetAttribute("BreathReadyAt", 0)
 	p:SetAttribute("TrialFailed", failed)
 	s.flew = false
-	World.resetBridgeProgress(p)
+	World.resetBridge(p)
 	enter(p, s, "Bridge")
 	objective(p, "Cross the bridge", marker("BridgeStart").Position)
 	local old = p.Character
@@ -101,11 +109,28 @@ local function nearestSparring(position: Vector3): Vector3
 	return point
 end
 
+-- Reuse the first vacant slot. A centered spiral keeps the first player
+-- on the marker and separates concurrent waves without changing their AI.
+local function freeSlot(): number
+	local used: {[number]: boolean} = {}
+	for _, other in sessions do used[other.slot] = true end
+	local slot = 0
+	while used[slot] do slot += 1 end
+	return slot
+end
+
+local function spawnOffset(slot: number): Vector3
+	local angle = slot * math.pi * (3 - math.sqrt(5))
+	local radius = C.WaveSpacing * math.sqrt(slot)
+	return Vector3.new(math.cos(angle) * radius, C.SpawnLift, math.sin(angle) * radius)
+end
+
 local function spawnEnemy(p: Player, s: Session, kind: string, name: string)
 	local mob = templates[kind]:Clone()
 	mob:SetAttribute("QuestOwner", p.UserId)
-	mob:PivotTo(marker(name) + Vector3.yAxis * C.SpawnLift)
-	table.insert(s.mobs, mob)
+	local home = marker(name) + spawnOffset(s.slot)
+	mob:PivotTo(home)
+	table.insert(s.mobs, {model = mob, home = home})
 	mob.Parent = workspace
 	Tags:AddTag(mob, "CombatNPC")
 end
@@ -119,14 +144,26 @@ local function encounter(p: Player, s: Session)
 			for _, i in C.Waves[s.wave] do spawnEnemy(p, s, "Raider", "RaiderSpawn" .. i) end
 		end
 	end
-	for _, m in s.mobs do
+	local target: Vector3? = nil
+	for _, enemy in s.mobs do
+		local m = enemy.model
 		local h = m:FindFirstChildOfClass("Humanoid")
-		if m.Parent and h and h.Health > 0 then
-			local text = if boss then "Defeat the Captain. Dash through the sweep!"
-				else string.format("Defeat the raiders  %d/%d", s.wave, #C.Waves)
-			objective(p, text, m:GetPivot().Position)
-			return
+		if not m.Parent or not h or h.Health <= 0 then continue end
+		local root = m:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and root.Position.Y < enemy.home.Position.Y - C.FallDepth then
+			-- Reposition this same fighter, preserving health and posture.
+			m:PivotTo(enemy.home)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+			h:MoveTo(root.Position)
 		end
+		target = target or m:GetPivot().Position
+	end
+	if target then
+		local text = if boss then "Defeat the Captain. Dash through the sweep!"
+			else string.format("Defeat the raiders  %d/%d", s.wave, #C.Waves)
+		objective(p, text, target)
+		return
 	end
 	clearWave(s)
 	if not boss and s.wave < #C.Waves then
@@ -140,17 +177,24 @@ local function update(p: Player, s: Session)
 	local char = p.Character
 	local h = char and char:FindFirstChildOfClass("Humanoid")
 	local root = char and char:FindFirstChild("HumanoidRootPart")
-	if not char or not h or h.Health <= 0 or not root or not root:IsA("BasePart") then return end
+	if not char or not char:IsDescendantOf(workspace) or not h or h.Health <= 0 or not root or not root:IsA("BasePart") then return end
 	local step = s.step
 	local cp = p:GetAttribute("BridgeCheckpoint") or 0
 	if char ~= s.character then
+		-- CharacterAdded precedes parenting and engine spawn placement. Wait
+		-- a full quest tick in Workspace, then recheck this same character.
+		if s.pendingSpawn ~= char then
+			s.pendingSpawn = char
+			return
+		end
+		s.pendingSpawn = nil
 		s.character = char
 		s.resetting = false
 		local name = spawns[step] or (if cp > 0 then "BridgeCheckpoint" .. cp else "BridgeStart")
 		char:PivotTo(marker(name) + Vector3.yAxis * C.SpawnLift)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
-	if s.resetting then return end
+	if s.resetting or s.blocked then return end
 	local pos = root.Position
 	if step == "Bridge" then
 		local goal = marker(if cp < 3 then "BridgeCheckpoint" .. (cp + 1) else "BridgeEnd")
@@ -209,7 +253,7 @@ end
 local function join(p: Player)
 	if sessions[p] then return end
 	local s: Session = {
-		step = "Bridge", character = nil, wave = 1, mobs = {}, lastInput = -math.huge,
+		step = "Bridge", character = nil, pendingSpawn = nil, slot = freeSlot(), blocked = false, wave = 1, mobs = {}, lastInput = -math.huge,
 		flew = false, resetting = false, lastCancel = -math.huge, removing = nil,
 	}
 	sessions[p] = s
@@ -231,6 +275,11 @@ function Quest:Init()
 			local copy = m:Clone()
 			Tags:RemoveTag(copy, "CombatNPC")
 			templates[kind] = copy
+		end
+	end
+	for _, kind in {"Raider", "Captain"} do
+		if not templates[kind] then
+			warn("[QuestService] Missing " .. kind .. " template. Its encounter is disabled.")
 		end
 	end
 	local remote = Instance.new("RemoteEvent")
