@@ -187,7 +187,7 @@ local function update()
 	_pressured.Visible = character:GetAttribute("Pressured") == true
 	-- Escape (dash out of a combo) cooldown
 	local left = ((character:GetAttribute("EscapeReadyAt") :: number?) or 0) - Workspace:GetServerTimeNow()
-	_pressured.Text = if left > 0 then "PRESSURED" else "PRESSURED — DASH TO ESCAPE"
+	_pressured.Text = if left > 0 then "PRESSURED" else "PRESSURED â€” DASH TO ESCAPE"
 	if left > 0 then
 		_escape.Text = string.format("Escape %ds", math.ceil(left))
 		_escape.TextColor3 = Color3.fromRGB(170, 170, 170)
