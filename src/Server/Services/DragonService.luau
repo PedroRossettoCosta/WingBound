@@ -116,7 +116,7 @@ local function breathe(player: Player, r: Ride)
 	local aim = (r.facing - Vector3.yAxis * (if r.mode == "Ground" then 0.1 else 0.8)).Unit
 	remote:FireAllClients(origin, aim)
 	for _, npc in Tags:GetTagged("CombatNPC") do
-		if not npc:IsA("Model") or Players:GetPlayerFromCharacter(npc) then continue end
+		if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) or Players:GetPlayerFromCharacter(npc) then continue end
 		local target = npc:FindFirstChild("HumanoidRootPart")
 		local hum = npc:FindFirstChildOfClass("Humanoid")
 		if not hum or not target or not target:IsA("BasePart") then continue end
@@ -159,7 +159,12 @@ local function step(player: Player, r: Ride, dt: number)
 		Service.dismount(player)
 		return
 	end
-	if r.mode == "Ground" then return end
+	if r.mode == "Ground" then
+		if not workspace:Raycast(r.pos + Vector3.yAxis, -Vector3.yAxis * 2, r.params) then
+			Service.dismount(player)
+		end
+		return
+	end
 	local steer = if os.clock() - r.last <= C.InputTimeout then r.input else Vector3.zero
 	r.velocity = r.velocity:Lerp(steer * C.Speed, 1 - math.exp(-7 * dt))
 	local travel = r.velocity * dt

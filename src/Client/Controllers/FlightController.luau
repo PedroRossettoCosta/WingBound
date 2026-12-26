@@ -130,7 +130,8 @@ function Controller:Start()
 	Run.PreSimulation:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		for _, dragon in Tags:GetTagged("WingDragon") do
-			if dragon:IsA("Model") then
+			if dragon:IsA("Model") and dragon.PrimaryPart and workspace.CurrentCamera
+				and (dragon.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < C.PoseDistance then
 				Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true)
 			end
 		end
