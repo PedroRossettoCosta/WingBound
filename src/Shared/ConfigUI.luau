@@ -42,6 +42,27 @@ return {
 		TEXT = 12, -- smallest text on screen, kept readable for kids
 		TASK_TEXT = 13,
 	},
+	-- Story cards (trial, naming, year restarts, to be continued). Pixels on a phone; bigger screens scale up.
+	Card = {
+		Width = 420,
+		Padding = 14,
+		Gap = 10,
+		ButtonHeight = 50,
+		TitleSize = 24,
+		BodySize = 16,
+		ButtonText = 16,
+		Transparency = 0.04,
+		-- full size up to this screen height, then grows with it up to MaxScale
+		ScaleFromHeight = 600,
+		MaxScale = 1.25,
+		-- used to shrink cards on screens shorter than the tallest card
+		FitHeight = 320,
+		AppearFrom = 0.8,
+		AppearTime = 0.25,
+		PressedScale = 0.95,
+		Face = Color3.fromRGB(62, 82, 112),
+		Primary = Color3.fromRGB(232, 170, 60),
+	},
 	-- The disc fills 77% of its image and sits a little high; these make it match the button's real edge.
 	BASE_SCALE = 1.29,
 	BASE_SHIFT_Y = 0.016,
