@@ -345,10 +345,102 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
     print(f"[SILHOUETTE_OK] {out_png}")
 
 
+def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int = 128, panel_h: int = 112):
+    """
+    Renders multiple dragon .blend files as solid black side silhouettes at the EXACT SAME WORLD SCALE
+    (shared orthographic scale + shared z=0 floor baseline), each dragon ~100px wide on the largest reference,
+    stitched side-by-side into one review sheet!
+    """
+    # Pass 1: measure max Y-span and max Z-height across all blends (Frame 1 standing pose)
+    max_y_span = 1.0
+    max_z_hi = 1.0
+    bounds_info = []
+    for bp in blend_paths:
+        bpy.ops.wm.open_mainfile(filepath=bp)
+        bpy.context.scene.frame_set(1)
+        bpy.context.view_layer.update()
+        ms = get_dragon_meshes()
+        _, mn, mx, _ = eval_world_pts(ms)
+        max_y_span = max(max_y_span, mx.y - mn.y)
+        max_z_hi = max(max_z_hi, mx.z - min(0.0, mn.z))
+        bounds_info.append((bp, mn.copy(), mx.copy()))
+
+    # Shared ortho_scale (horizontal world span shown in panel_w px) so largest dragon fills ~84% width (~108 px in 128 px)!
+    aspect = panel_w / float(panel_h)
+    ortho_w = max(max_y_span * 1.18, (max_z_hi * 1.16) * aspect)
+    ortho_h = ortho_w / aspect
+    z_center = -0.06 * ortho_h + 0.50 * ortho_h   # Shared ground line z=0 sits neatly 6% up from bottom edge!
+
+    panels = []
+    tmp_dir = os.path.dirname(out_png)
+    os.makedirs(tmp_dir, exist_ok=True)
+
+    for idx, (bp, mn, mx) in enumerate(bounds_info):
+        bpy.ops.wm.open_mainfile(filepath=bp)
+        setup_eevee(panel_w, panel_h, samples=16)
+        bpy.context.scene.frame_set(1)
+        bpy.context.view_layer.update()
+        ms = get_dragon_meshes()
+
+        bmat = bpy.data.materials.new("Studio_SilBlackSheet")
+        nt = bmat.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        emit = nt.nodes.new("ShaderNodeEmission")
+        emit.inputs["Color"].default_value = (0, 0, 0, 1)
+        emit.inputs["Strength"].default_value = 1.0
+        nt.links.new(emit.outputs["Emission"], out.inputs["Surface"])
+        for m in ms:
+            m.data.materials.clear()
+            m.data.materials.append(bmat)
+
+        setup_world("silhouette")
+        cam_obj = create_camera()
+        cam_obj.data.type = "ORTHO"
+        cam_obj.data.ortho_scale = ortho_w
+        y_mid = 0.5 * (mn.y + mx.y)
+        target = Vector((0.0, y_mid, z_center))
+        cam_pos = target + Vector((80.0, 0.0, 0.0))
+        cam_obj.location = cam_pos
+        cam_obj.rotation_euler = (target - cam_pos).normalized().to_track_quat("-Z", "Y").to_euler()
+
+        tmp_p = os.path.join(tmp_dir, f"_tmp_sil_{idx}.png")
+        bpy.context.scene.render.filepath = tmp_p
+        bpy.ops.render.render(write_still=True)
+
+        im = bpy.data.images.load(tmp_p)
+        arr = np.array(im.pixels[:], dtype=np.float32).reshape((panel_h, panel_w, 4))
+        panels.append(arr)
+        bpy.data.images.remove(im)
+        try:
+            os.remove(tmp_p)
+        except OSError:
+            pass
+
+    div = np.full((panel_h, 4, 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
+    chunks = []
+    for i, arr in enumerate(panels):
+        if i > 0:
+            chunks.append(div)
+        chunks.append(arr)
+    comb = np.concatenate(chunks, axis=1)
+    out_w = comb.shape[1]
+    out_img = bpy.data.images.new("SilhouetteSheet", width=out_w, height=panel_h, alpha=True)
+    out_img.pixels[:] = comb.flatten().tolist()
+    out_img.filepath_raw = out_png
+    out_img.file_format = "PNG"
+    out_img.save()
+    bpy.data.images.remove(out_img)
+    print(f"[SILHOUETTE_SHEET_OK] {out_png} ({out_w}x{panel_h}, ortho_w={ortho_w:.2f}, panels={len(panels)})")
+
+
 def parse_cli():
     argv = sys.argv
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
-    opts = {"tag": "t030_r1", "all_views": False, "compare_side_only": False, "t030_views": False, "ref": None}
+    opts = {
+        "tag": "t030_r1", "all_views": False, "compare_side_only": False, "t030_views": False,
+        "breast_closeup": False, "ref": None, "silhouette_sheet": None, "out": None,
+    }
     i = 0
     while i < len(extra):
         if extra[i] == "--tag" and i + 1 < len(extra):
@@ -356,6 +448,12 @@ def parse_cli():
             i += 2
         elif extra[i] == "--ref" and i + 1 < len(extra):
             opts["ref"] = extra[i + 1]
+            i += 2
+        elif extra[i] == "--silhouette-sheet" and i + 1 < len(extra):
+            opts["silhouette_sheet"] = [p.strip() for p in extra[i + 1].split(",") if p.strip()]
+            i += 2
+        elif extra[i] == "--out" and i + 1 < len(extra):
+            opts["out"] = extra[i + 1]
             i += 2
         elif extra[i] == "--all-views":
             opts["all_views"] = True
@@ -366,6 +464,9 @@ def parse_cli():
         elif extra[i] == "--t030-views":
             opts["t030_views"] = True
             i += 1
+        elif extra[i] == "--breast-closeup":
+            opts["breast_closeup"] = True
+            i += 1
         else:
             i += 1
     return opts
@@ -373,6 +474,11 @@ def parse_cli():
 
 def main():
     opts = parse_cli()
+    if opts["silhouette_sheet"]:
+        out_p = os.path.abspath(opts["out"])
+        render_same_scale_silhouette_sheet([os.path.abspath(p) for p in opts["silhouette_sheet"]], out_p)
+        return
+
     blend_path = bpy.data.filepath
     dragons_dir = os.path.dirname(blend_path)
     renders_dir = os.path.join(dragons_dir, "renders")
@@ -424,6 +530,35 @@ def main():
         if opts["t030_views"]:
             setup_studio_lights_and_cyc(c, (mx - mn).length * 0.5, azim_deg=90.0, show_cyc=False)
             render_silhouette(cam_obj, meshes, p_list, os.path.join(renders_dir, f"{base_name}_silhouette.png"))
+
+        if opts["breast_closeup"]:
+            # Auto-scale close-up target & distance by actual dragon height so ANY dragon size frames breast+shoulder tightly!
+            scale_est = (mx.z - mn.z) / 17.6
+            setup_eevee(768, 768, samples=32)
+            bpy.context.scene.frame_set(10)
+            bpy.context.view_layer.update()
+            c10, mn10, mx10, _ = eval_world_pts(meshes)
+            setup_studio_lights_and_cyc(c10, (mx10 - mn10).length * 0.5, azim_deg=44.0, show_cyc=True)
+            setup_world("concept")
+            b_tgt = Vector((0.35, -2.75, 4.75)) * scale_est
+            aim_camera(cam_obj, b_tgt + Vector((6.2, -7.2, 0.85)) * scale_est, b_tgt, lens=54.0)
+            cu_br = os.path.join(renders_dir, f"{base_name}_{tag}_closeup_breast.png")
+            bpy.context.scene.render.filepath = cu_br
+            bpy.ops.render.render(write_still=True)
+            print(f"[BREAST_CLOSEUP_OK] {cu_br}")
+
+            # Also render front view to verify Review 1 Item 2 chest column covers 45-55% of breast width!
+            bpy.context.scene.frame_set(1)
+            bpy.context.view_layer.update()
+            c1, mn1, mx1, p1 = eval_world_pts(meshes)
+            setup_studio_lights_and_cyc(c1, (mx1 - mn1).length * 0.5, azim_deg=0.0, show_cyc=True)
+            setup_world("concept")
+            f_tgt = Vector((0.0, -3.2, 4.9)) * scale_est
+            aim_camera(cam_obj, f_tgt + Vector((0.0, -9.8, 0.4)) * scale_est, f_tgt, lens=52.0)
+            out_fr = os.path.join(renders_dir, f"{base_name}_{tag}_front_breast.png")
+            bpy.context.scene.render.filepath = out_fr
+            bpy.ops.render.render(write_still=True)
+            print(f"[FRONT_BREAST_OK] {out_fr}")
         return
 
     # 2. REQUIRED Review 2 deliverable: Hero render WITH NORMAL MAP OFF (phone fallback check!)
