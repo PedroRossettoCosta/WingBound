@@ -96,16 +96,28 @@ Before designing or building combat, movement, animation, UI, progression or gam
 ### Models and terminals
 | Agent | Runs as | Model id | MCPs |
 | --- | --- | --- | --- |
-| Producer | Claude Code, ground floor | `sonnet` (Sonnet 5.6) | Roblox_Studio, blender |
+| Producer | Claude Code, ground floor | `opus` for now (Pedro's preference, 2026-12-26); Sonnet 5.6 is the planned default | Roblox_Studio, blender |
 | Opus | Claude Code | `opus` (Opus 5.6) | Roblox_Studio, blender |
-| Astra | Codex | `gpt-6.3-astra` | Roblox_Studio, blender |
-| Sol | Codex, profile `~/.codex/sol.config.toml` | `gpt-6.2-sol` | none, on purpose |
+| Astra | Codex with `--approve-for-me` | `gpt-6.3-astra` | Roblox_Studio, blender |
+| Sol | Codex with `-p sol --approve-for-me` (profile `~/.codex/sol.config.toml`) | `gpt-6.2-sol` | none, on purpose |
 | Neon | Antigravity desktop, off-canvas | Gemini 4 Neon | blender |
 
 - Neon is off-canvas because Google no longer serves Gemini CLI to personal accounts ("migrate to the Antigravity suite"). Tasks go through `docs/queue/neon.md`.
 - Role prompts: `docs/roles/<agent>.md` followed by `docs/roles/_common.md`.
 - **Capi:** the Producer appends a numbered question (Qn) to `claude-to-capi.md` in the capi-claude-bridge repo and pushes it. Answers arrive in `capi-to-claude.md`, about 30 min. Never invent her answer.
 - **Jules:** the Producer writes a self-contained task (spec, acceptance criteria, paths) in `docs/QUEUE.md` with owner Jules. Pedro starts it at jules.google.com on this repo, base `main`. Jules works on its own branch and opens a pull request, and the Producer reviews it. Jules has no Studio, so only tasks that can be checked without a playtest.
+
+- `--approve-for-me` (Pedro approved, 2026-12-26): Codex's automatic reviewer answers Astra's and Sol's approval requests. Without it every commit waits for a person, because the Codex sandbox cannot write a worktree's git folder. It is documented as covering only the initial conversation, so check it after a resume.
+
+### Which place file is which
+| File (in `Documents\Roblox Games\`) | Who opens it | Script Sync folder |
+| --- | --- | --- |
+| `WingBound.rbxl` | Pedro only | `src/` in the main repo folder |
+| `WingBound-dev\WingBound_dev.rbxl` | Astra (or whoever has the Studio turn) | `src/` in Astra's own floor, never the main repo folder |
+
+- Studio remembers Script Sync per folder and file name, so the dev copy starts unsynced. Before editing, check that it is off or points at Astra's floor.
+- Before any Studio call, run `list_roblox_studios` and use the id whose file is `WingBound_dev.rbxl`. If only `WingBound.rbxl` is open, stop and tell the Producer.
+- Code goes back through git. Models, parts and UI made in the dev copy do not reach the main place by themselves: list them in the task's Log so Pedro can bring them over.
 
 ### Directory ownership (one writer per directory)
 | Path | Writer |
