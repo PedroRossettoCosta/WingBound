@@ -51,6 +51,7 @@ export type Entity = {
 	exhausted: boolean,
 
 	defending: boolean,
+	yardPressUsed: boolean,
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
@@ -243,7 +244,16 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		if target.player and target.player:GetAttribute("QuestStep") == "Yard"
 			and attacker.model:GetAttribute("Behavior") == "Sparring"
 			and (not QuestConfig.YardNeedsSword or target.player:GetAttribute("YearSword") or target.player:GetAttribute("YardRackUnavailable")) then
-			target.player:SetAttribute("YardTrained", true)
+			local player = target.player
+			local pressed = target.defendPressAt
+			if pressed and not target.yardPressUsed and t - pressed <= QuestConfig.YardFreshWindow then
+				target.yardPressUsed = true
+				local count = (player:GetAttribute("YardDefenses") or 0) + 1
+				player:SetAttribute("YardDefenses", math.min(count, QuestConfig.YardDefenses))
+				player:SetAttribute("YardReleaseHint", nil)
+			else
+				player:SetAttribute("YardReleaseHint", true)
+			end
 		end
 		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
 		local pressAt = target.defendPressAt
@@ -807,6 +817,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		lastStaminaUse = 0,
 		exhausted = false,
 		defending = false,
+		yardPressUsed = false,
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
@@ -930,6 +941,7 @@ local function onAction(player: Player, action: unknown)
 		e.defending = true
 		e.parried = false
 		e.sprinting = false
+		e.yardPressUsed = false
 		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
 		if e.defendPressAt then recordTrialDefense(e, t) end
 	elseif action == Net.Actions.DefendUp then
@@ -937,6 +949,7 @@ local function onAction(player: Player, action: unknown)
 			return
 		end
 		e.defending = false
+		player:SetAttribute("YardReleaseHint", nil)
 		if not e.parried then
 			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
 		end

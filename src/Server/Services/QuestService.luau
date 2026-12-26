@@ -46,6 +46,7 @@ local function enter(p: Player, s: Session, step: string)
 	s.step = step
 	p:SetAttribute("QuestStep", step)
 	p:SetAttribute("YardRackUnavailable", nil)
+	p:SetAttribute("YardReleaseHint", nil)
 	if step == "Done" then
 		Dragon.dismount(p)
 		objective(p, "The outpost is safe. To be continued", nil)
@@ -74,7 +75,7 @@ local function restart(p: Player, s: Session, failed: boolean, removing: boolean
 	if s.resetting then return end
 	s.resetting = true
 	Dragon.dismount(p)
-	for _, key in {"DragonId", "DragonName", "YearSword", "YardTrained"} do p:SetAttribute(key, nil) end
+	for _, key in {"DragonId", "DragonName", "YearSword", "YardDefenses"} do p:SetAttribute(key, nil) end
 	p:SetAttribute("BreathReadyAt", 0)
 	p:SetAttribute("TrialFailed", failed)
 	s.flew = false
@@ -191,6 +192,7 @@ local function update(p: Player, s: Session)
 		end
 		s.pendingSpawn = nil
 		s.character = char
+		p:SetAttribute("YardReleaseHint", nil)
 		s.resetting = false
 		local name = spawns[step] or (if cp > 0 then "BridgeCheckpoint" .. cp else "BridgeStart")
 		char:PivotTo(marker(name) + Vector3.yAxis * C.SpawnLift)
@@ -211,8 +213,14 @@ local function update(p: Player, s: Session)
 				return
 			end
 		end
-		objective(p, "Block or parry a sparring partner's attack", nearestSparring(pos))
-		if p:GetAttribute("YardTrained") then Quest.advance(p, step) end
+		local count = p:GetAttribute("YardDefenses") or 0
+		if count >= C.YardDefenses then
+			Quest.advance(p, step)
+			return
+		end
+		local text = if p:GetAttribute("YardReleaseHint") then "Let go, then press again!"
+			else string.format("Press Block when your partner swings  %d/%d", count, C.YardDefenses)
+		objective(p, text, nearestSparring(pos))
 	elseif step == "Trial" then
 		local result = Trial.step(p, char, pos)
 		if result == "Fail" then restart(p, s, true)
