@@ -233,7 +233,7 @@ local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame
 	out[side .. "Ankle"] = (llRot * leg.ankle0.Rotation):Inverse() * ft.Rotation * leg.ankle1.Rotation
 end
 
-function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?): Pose
+function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?): Pose
 	local rig = getRig(model)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
@@ -254,7 +254,17 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 	rigState.lean = (rigState.lean or Vector3.zero):Lerp(leanTarget, math.min(1, dt * 6))
 	local lean = rigState.lean :: Vector3
 	pose = table.clone(pose)
-	pose.Root = CFrame.new(0, -rigState.sink, 0) * CFrame.Angles(lean.X, 0, lean.Z) * pose.Root
+	local sink = rigState.sink
+	if walking then
+		local dip = 0
+		for _, leg in rig.legs do
+			if leg.stepTo and leg.stepT < 1 / 3 then
+				dip = math.max(dip, 0.05 * math.sin(math.pi * 3 * leg.stepT))
+			end
+		end
+		sink += dip
+	end
+	pose.Root = CFrame.new(0, -sink, 0) * CFrame.Angles(lean.X, 0, lean.Z) * pose.Root
 	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
 
 	type Fk = { ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, knee: Vector3, ankle: Vector3 }
@@ -267,7 +277,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		-- A striking leg follows its own animation. Undo the procedural sink at the
 		-- hip in joint space so all three original rotations remain intact.
 		if free and free[side] then
-			local lift = (lt * leg.hip0):VectorToObjectSpace(Vector3.yAxis * rigState.sink)
+			local lift = (lt * leg.hip0):VectorToObjectSpace(Vector3.yAxis * sink)
 			hipT += lift
 			pose[side .. "Hip"] = hipT
 			leg.stepFrom, leg.stepTo, leg.stepFromRot = nil, nil, nil
@@ -382,7 +392,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			local k = math.clamp(leg.stepT, 0, 1)
 			local e = k * k * (3 - 2 * k)
 			local p = flat(leg.stepFrom):Lerp(flat(leg.stepTo :: Vector3), e)
-			target = Vector3.new(p.X, f.ankle.Y + rigState.sink + STEP_HEIGHT * math.sin(math.pi * k), p.Z)
+			target = Vector3.new(p.X, f.ankle.Y + sink + (if walking then 0.28 else STEP_HEIGHT) * math.sin(math.pi * k), p.Z)
 			footRot = (leg.stepFromRot or f.ft.Rotation):Lerp(f.ft.Rotation, e) -- the foot turns while in the air
 			if leg.stepT >= 1 then
 				leg.planted = leg.stepTo
@@ -391,7 +401,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			end
 		else
 			local p = leg.planted :: Vector3
-			target = Vector3.new(p.X, f.ankle.Y + rigState.sink, p.Z) -- stance height (the hips sank, the feet did not)
+			target = Vector3.new(p.X, f.ankle.Y + sink, p.Z) -- stance height (the hips sank, the feet did not)
 		end
 		-- knee points between where the hips want it and where the planted foot points (no twisted legs)
 		local toes = flat(footRot.LookVector)

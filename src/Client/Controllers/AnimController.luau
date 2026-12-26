@@ -883,6 +883,18 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	return out
 end
 
+-- Smooth changes of local velocity, independent of gait phase. Keep the lean
+-- bounded on abrupt turns and after teleports.
+local function accelerationLean(layer: any, velocity: Vector3, dt: number): CFrame
+	local change = velocity - (layer.velocity or velocity)
+	layer.velocity = velocity
+	local accel = change / math.max(dt, 1 / 240)
+	if accel.Magnitude > 60 then accel = accel.Unit * 60 end
+	layer.accel = (layer.accel or Vector3.zero):Lerp(accel, math.min(1, dt * 8))
+	local tilt = layer.accel * (math.rad(5) / 60)
+	return CFrame.Angles(tilt.Z, 0, -tilt.X)
+end
+
 -- Returns true when mocap drove this frame.
 local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
 	local action = state.action :: any
@@ -911,7 +923,12 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local backwards = math.abs(heading) > math.rad(110)
 	local legYaw = math.clamp(if backwards then heading - math.sign(heading) * math.pi else heading, -LOCO.maxHipYaw, LOCO.maxHipYaw)
 	s.mocapLegYaw = (s.mocapLegYaw or 0) + (legYaw - (s.mocapLegYaw or 0)) * math.min(1, dt * 8)
-	s.mocapRunPhase = ((s.mocapRunPhase or 0) + dt * math.clamp(speed / MOCAP_RUN_SPEED, 0.6, 2.4) * (if backwards then -1 else 1)) % run.length
+	s.swordMotion = s.swordMotion or {}
+	local lean = accelerationLean(s.swordMotion, lv, dt)
+	local sprint = if state.model:GetAttribute("Sprinting") == true then 1 else 0
+	s.mocapSprintW = (s.mocapSprintW or 0) + (sprint - (s.mocapSprintW or 0)) * math.min(1, dt * 6)
+	local stride = 1 + 0.2 * s.mocapSprintW
+	s.mocapRunPhase = ((s.mocapRunPhase or 0) + dt * math.clamp(speed / (MOCAP_RUN_SPEED * stride), 0.6, 2.4) * (if backwards then -1 else 1)) % run.length
 	s.mocapMoveW = (s.mocapMoveW or 0) + ((if moving then 1 else 0) - (s.mocapMoveW or 0)) * math.min(1, dt * 8)
 
 	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
@@ -983,8 +1000,15 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		local movePose = MocapPlayer.sample(run, s.mocapRunPhase, true)
 		local walkF, walkL = MocapPlayer.get(MOCAP_SET.walkFwd), MocapPlayer.get(MOCAP_SET.walkLeft)
 		local s2 = state :: any
-		s2.mocapSprintW = (s2.mocapSprintW or 0)
-			+ ((if state.model:GetAttribute("Sprinting") == true then 1 else 0) - (s2.mocapSprintW or 0)) * math.min(1, dt * 6)
+		if stride > 1.001 then
+			for _, name in { "RightHip", "LeftHip" } do
+				local hip = movePose[name]
+				if hip then
+					local axis, angle = hip:ToAxisAngle()
+					movePose[name] = CFrame.fromAxisAngle(axis, angle * stride) + hip.Position
+				end
+			end
+		end
 		if USE_WALK_CLIPS and walkF and walkL and s2.mocapSprintW < 0.99 then
 			-- Walking (sword out, not sprinting): pick the clip by movement direction relative to the facing.
 			-- forward = walkFwd, left = walkLeft, right = walkLeft mirrored (sword stays in the right hand),
@@ -1046,6 +1070,10 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 				movePose.Neck = CFrame.Angles(0, yaw * 0.2, 0) * movePose.Neck
 			end
 		end
+		local humanoid = state.model:FindFirstChildOfClass("Humanoid")
+		if movePose.Root and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air then
+			movePose.Root = lean * movePose.Root
+		end
 		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapRunW
 		target = MocapPlayer.blend(
 			applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip),
@@ -1074,7 +1102,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt, nil)
+		pose = FootLock.step(state.model, pose, dt, nil, key == "loco")
 	else
 		FootLock.reset(state.model)
 	end
@@ -1148,6 +1176,19 @@ local function stepUnarmedLoco(state: State, dt: number)
 		if move[name] and idlePose[name] then
 			move[name] = move[name]:Lerp(idlePose[name], LOCO.torsoCalm)
 		end
+	end
+	-- Counter-turn the waist so the head and guard keep their clip heading.
+	local tau = 2 * math.pi
+	local walkYaw = math.rad(5) * math.cos(tau * tWalk / walk.length + 2.89)
+	local jogYaw = math.rad(7) * math.cos(tau * tJog / jog.length - 2.42)
+	local sprintYaw = math.rad(8) * math.cos(tau * tSprint / sprint.length - 2.55)
+	local runYaw = jogYaw + (sprintYaw - jogYaw) * s.locoSprintW
+	local swing = runYaw + (walkYaw - runYaw) * s.locoWalkW * (1 - s.locoSprintW)
+	s.unarmedMotion = s.unarmedMotion or {}
+	local lean = accelerationLean(s.unarmedMotion, lv, dt)
+	if move.Root and move.Waist then
+		move.Root = lean * CFrame.Angles(0, swing, 0) * move.Root
+		move.Waist = CFrame.Angles(0, -swing, 0) * move.Waist
 	end
 	local pose = MocapPlayer.blend(idlePose, move, s.locoMoveW)
 	-- legs turn toward the movement, the upper body turns back to keep facing forward
@@ -1283,7 +1324,7 @@ local function stepFists(state: State, dt: number, elapsed: number)
 		if punch and FIST_TIMING[punch] and elapsed <= action.windup + 0.5 * action.recovery then
 			free = if punch == "UnarmedCrossL" then FREE_LEFT else FREE_RIGHT
 		end
-		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free)
+		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free, false)
 		for _, name in { "RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle", "Root" } do
 			if stepped[name] then
 				local jointPose = stepped[name]
