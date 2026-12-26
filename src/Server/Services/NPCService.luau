@@ -50,7 +50,7 @@ local function pickAttack(pattern: Pattern): string?
 	return pattern[#pattern].name
 end
 
-local function nearestTarget(from: Vector3, range: number, owner: number?): BasePart?
+local function nearestTarget(from: Vector3, range: number, owner: number?, yardHome: Vector3?): BasePart?
 	local best: BasePart? = nil
 	local bestDist = range
 	for _, player in Players:GetPlayers() do
@@ -59,6 +59,7 @@ local function nearestTarget(from: Vector3, range: number, owner: number?): Base
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		if humanoid and humanoid.Health > 0 and root and root:IsA("BasePart") then
+			if yardHome and (root.Position - yardHome).Magnitude > NPC.SPARRING_HOME_RADIUS then continue end
 			local dist = (root.Position - from).Magnitude
 			if dist < bestDist then
 				best = root
@@ -71,7 +72,7 @@ end
 
 -- Prefer a nearby student over a bystander. Rotate between sequences
 -- so a player who stays closest cannot monopolize the lesson.
-local function nextStudent(from: Vector3, after: number): BasePart?
+local function nextStudent(from: Vector3, home: Vector3, after: number): BasePart?
 	local first: BasePart? = nil
 	local nextRoot: BasePart? = nil
 	local firstId, nextId = math.huge, math.huge
@@ -81,7 +82,9 @@ local function nextStudent(from: Vector3, after: number): BasePart?
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		local h = char and char:FindFirstChildOfClass("Humanoid")
 		if not h or h.Health <= 0 or not root or not root:IsA("BasePart")
-			or (root.Position - from).Magnitude > NPC.AGGRO_RANGE.Sparring then continue end
+			or (root.Position - home).Magnitude > NPC.SPARRING_HOME_RADIUS then continue end
+		-- A partner lured away from the lesson can still see students at home.
+		if math.min((root.Position - from).Magnitude, (root.Position - home).Magnitude) > NPC.AGGRO_RANGE.Sparring then continue end
 		if p.UserId < firstId then first, firstId = root, p.UserId end
 		if p.UserId > after and p.UserId < nextId then nextRoot, nextId = root, p.UserId end
 	end
@@ -116,6 +119,10 @@ local function runBrain(model: Model)
 	local lastStudent = -math.huge
 	local lastAttack = os.clock()
 	local engaged: BasePart? = nil
+	local yardHome = if behavior == "Sparring" then home else nil
+	local leash = if yardHome then NPC.SPARRING_HOME_RADIUS else NPC.LEASH_RANGE
+	local turnTarget: BasePart? = nil
+	local turnStarted = os.clock()
 
 	while model.Parent and humanoid.Health > 0 do
 		task.wait(NPC.THINK_INTERVAL)
@@ -127,15 +134,25 @@ local function runBrain(model: Model)
 		local engagedHumanoid = engaged and engaged.Parent and engaged.Parent:FindFirstChildOfClass("Humanoid")
 		if
 			engaged
-			and (not engagedHumanoid or engagedHumanoid.Health <= 0 or (engaged.Position - home).Magnitude > NPC.LEASH_RANGE)
+			and (not engagedHumanoid or engagedHumanoid.Health <= 0 or (engaged.Position - home).Magnitude > leash)
 		then
 			engaged = nil
 		end
-		if behavior == "Sparring" and not CombatService.isBusy(entity) then
-			engaged = nextStudent(root.Position, lastStudent) or engaged
+		if yardHome then
+			if engaged and engaged == turnTarget and os.clock() - turnStarted >= NPC.SPARRING_TURN_TIMEOUT then
+				local char = engaged.Parent
+				local student = if char and char:IsA("Model") then Players:GetPlayerFromCharacter(char) else nil
+				if student then lastStudent = student.UserId end
+				turnTarget, engaged = nil, nil
+				index = 1
+			end
+			engaged = nextStudent(root.Position, home, lastStudent) or engaged
 		end
 		if not engaged then
-			engaged = nearestTarget(root.Position, aggroRange, model:GetAttribute("QuestOwner"))
+			engaged = nearestTarget(root.Position, aggroRange, model:GetAttribute("QuestOwner"), yardHome)
+		end
+		if yardHome and engaged ~= turnTarget then
+			turnTarget, turnStarted = engaged, os.clock()
 		end
 		local target = engaged
 		if not target then
@@ -162,6 +179,7 @@ local function runBrain(model: Model)
 			local attackName = if sequence then sequence[index] else pickAttack(pattern)
 			if attackName and CombatService.startAttack(entity, attackName) then
 				lastAttack = os.clock()
+				turnStarted = lastAttack
 				if sequence then
 					if behavior == "Sparring" and (index == 1 or index == #sequence) then
 						lastAttack += NPC.SPARRING_PAUSE
