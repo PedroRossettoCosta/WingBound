@@ -1790,6 +1790,7 @@ local function onStep(dt: number)
 	for model, state in _states do
 		local humanoid = model.Parent and model:FindFirstChildOfClass("Humanoid")
 		if not humanoid or humanoid.Health <= 0 then
+			if state.trail then state.trail.Enabled = false end
 			_states[model] = nil
 			continue
 		end
