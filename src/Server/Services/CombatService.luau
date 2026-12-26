@@ -43,6 +43,7 @@ export type Entity = {
 	player: Player?,
 	isNpc: boolean,
 
+	maxPosture: number,
 	posture: number,
 	lastPostureDamage: number,
 	stamina: number,
@@ -187,13 +188,20 @@ local function damagePosture(e: Entity, amount: number)
 		fx(Net.FX.PostureBreak, e.model, nil, COMBAT.POSTURE_BREAK_WINDOW)
 		task.delay(COMBAT.POSTURE_BREAK_WINDOW, function()
 			if _entities[e.model] == e then
-				e.posture = COMBAT.MAX_POSTURE
+				e.posture = e.maxPosture
 			end
 		end)
 	end
 end
 
 -- ===== hit resolution =====
+
+local function dealDamage(attacker: Entity, target: Entity, amount: number)
+	if attacker.model:GetAttribute("Behavior") == "Sparring" and target.player then
+		amount = math.clamp(amount, 0, math.max(0, target.humanoid.Health - 1))
+	end
+	target.humanoid:TakeDamage(amount)
+end
 
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
 	local t = now()
@@ -206,6 +214,9 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	if target.defending and not def.unparryable then
+		if target.player and target.player:GetAttribute("QuestStep") == "Yard" and attacker.model:GetAttribute("Behavior") == "Sparring" then
+			target.player:SetAttribute("YardTrained", true)
+		end
 		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
 		local pressAt = target.defendPressAt
 		if pressAt and not target.parried and t - pressAt <= window then
@@ -220,7 +231,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			return
 		end
 		-- Block
-		target.humanoid:TakeDamage(def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
+		dealDamage(attacker, target, def.damage * COMBAT.BLOCK_DAMAGE_MULTIPLIER)
 		fx(Net.FX.Block, target.model, attacker.model)
 		-- Blocking doesn't take the initiative: the blocker stays unable to attack while the chain goes on.
 		lockAttacks(target, attacker, math.max(COMBAT.HIT_STUN, def.recovery + COMBAT.PRESSURE_GRACE), def.range)
@@ -234,7 +245,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	if isBroken(target) then
 		damage *= COMBAT.POSTURE_BREAK_DAMAGE_MULTIPLIER
 	end
-	target.humanoid:TakeDamage(damage)
+	dealDamage(attacker, target, damage)
 	fx(Net.FX.Hit, target.model, attacker.model, finisher)
 
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
@@ -269,6 +280,10 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 		if model and not found[model] then
 			found[model] = true
 			local target = _entities[model]
+			local owner = model:GetAttribute("QuestOwner")
+			local foe = attacker.model:GetAttribute("QuestOwner")
+			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
+			if foe and (not target.player or target.player.UserId ~= foe) then continue end
 			if isAlive(target) then
 				table.insert(targets, target)
 			end
@@ -488,6 +503,18 @@ end
 
 -- ===== public API =====
 
+function CombatService.avoidTrialSwipe(model: Model): boolean
+	local e = _entities[model]
+	if not e or not isAlive(e) or isStunned(e) then return false end
+	if now() < e.iframesUntil then return true end
+	local pressed = e.defendPressAt
+	if e.defending and pressed and not e.parried and now() - pressed <= COMBAT.PARRY_WINDOW + pingAllowance(e) then
+		e.parried = true
+		return true
+	end
+	return false
+end
+
 function CombatService.getEntity(model: Model): Entity?
 	return _entities[model]
 end
@@ -685,13 +712,15 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		return nil
 	end
 
+	local maximum = if model:GetAttribute("Behavior") == "Captain" then COMBAT.CAPTAIN_POSTURE else COMBAT.MAX_POSTURE
 	local e: Entity = {
 		model = model,
 		humanoid = humanoid,
 		root = root,
 		player = player,
 		isNpc = player == nil,
-		posture = COMBAT.MAX_POSTURE,
+		posture = maximum,
+		maxPosture = maximum,
 		lastPostureDamage = 0,
 		stamina = STAMINA.MAX,
 		lastStaminaUse = 0,
@@ -724,7 +753,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 	}
 	_entities[model] = e
 
-	model:SetAttribute("MaxPosture", COMBAT.MAX_POSTURE)
+	model:SetAttribute("MaxPosture", maximum)
 	model:SetAttribute("MaxStamina", STAMINA.MAX)
 	-- NPCs (except the training dummy) carry a sword; players start empty-handed (fists) and pick weapons
 	-- up from a weapon display (WeaponService).
@@ -909,7 +938,7 @@ local function update(dt: number)
 
 		-- Posture regen
 		if not isBroken(e) and t - e.lastPostureDamage >= COMBAT.POSTURE_REGEN_DELAY then
-			e.posture = math.min(COMBAT.MAX_POSTURE, e.posture + COMBAT.POSTURE_REGEN * dt)
+			e.posture = math.min(e.maxPosture, e.posture + COMBAT.POSTURE_REGEN * dt)
 		end
 
 		-- Speed (server owns WalkSpeed)
