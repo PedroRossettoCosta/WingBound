@@ -3,6 +3,7 @@
 -- Includes the Ridge Pass (WoodsEntrance), branching dirt trails, lantern guideposts,
 -- valley rim cliffs, deterministic stylized pine groves, and 6 distinct themed dragon clearings (DragonSpot1..6).
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
@@ -433,7 +434,6 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 	end
 
 	-- Rock has slopes, so invisible walls along the ridges keep players on foot inside.
-	-- CanQuery is off: dragons move by raycast and fly straight through.
 	local westX, eastX, rimZ = 98, WOODS.MAX_X + 16, WOODS.MAX_Z + 14
 	local passZ = 19 -- the open pass to the college
 	local walls = {
@@ -444,17 +444,19 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 		{ pos = Vector3.new(westX, 80, (rimZ + passZ) * 0.5), size = Vector3.new(2, 160, rimZ - passZ) },
 	}
 	for i, wall in walls do
-		WorldParts.part(ctx, {
+		local part = WorldParts.part(ctx, {
 			name = `RidgeWall_{i}`,
 			size = wall.size,
 			cframe = CFrame.new(wall.pos),
 			color = PALETTE.BasaltCliff,
 			transparency = 1,
 			canCollide = true,
-			canQuery = false,
 			castShadow = false,
 			parent = parent,
 		})
+		-- Stops people on foot only. CanQuery=false does nothing on a solid part, so
+		-- DragonService leaves this tag out of its flight rays.
+		CollectionService:AddTag(part, "DragonPass")
 	end
 end
 
