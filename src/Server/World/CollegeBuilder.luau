@@ -172,7 +172,8 @@ local function buildWatchtower(ctx: WorldParts.BuilderContext, parent: Instance,
 				name = `{name}_Window_{face.suffix}{wIdx}`,
 				size = Vector3.new(0.6, 3, 0.5),
 				cframe = CFrame.new(basePos + face.dir * (s * 0.5 + 0.02) + Vector3.new(0, wy, 0))
-					* CFrame.Angles(0, math.rad(face.yaw), 0),
+					* CFrame.Angles(0, math.rad(face.yaw), 0)
+					* CFrame.new(3.5, 0, 0), -- beside the buttress
 				color = WINDOW_WARM_COLOR,
 				material = Enum.Material.Neon,
 				canCollide = false,

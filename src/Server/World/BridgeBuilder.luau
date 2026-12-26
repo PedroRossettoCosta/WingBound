@@ -72,7 +72,8 @@ local function buildUnderDeckStructure(ctx: WorldParts.BuilderContext, parent: I
 	end
 
 	-- Two 2x2 angled braces at 45 degrees flaring from the keel bottom up to the deck underside.
-	local braceLen = math.clamp(narrowW * 0.55, 4.0, 8.0)
+	-- Never wider than the deck: a brace that sticks out looks like a ledge, but has no collision.
+	local braceLen = math.min(math.clamp(narrowW * 0.55, 4.0, 8.0), (narrowW * 0.5 - 0.71) / 0.7071)
 	local halfProj = braceLen * 0.5 * 0.70710678
 	for _, side in { -1, 1 } do
 		local suffix = if side < 0 then "L" else "R"
