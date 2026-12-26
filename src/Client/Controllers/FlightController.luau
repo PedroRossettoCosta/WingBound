@@ -140,21 +140,22 @@ function Controller:Start()
 			savedMax = player.CameraMaxZoomDistance
 			player.CameraMaxZoomDistance = math.max(savedMax, C.Zoom)
 			player.CameraMinZoomDistance = C.Zoom
-			if UIS.TouchEnabled then
-				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
-					local button = CAS:GetButton("WB_"..name)
-					if button then
-						hidden[button] = button.Visible
-						button.Visible = false
-					end
-				end
-			end
 		elseif not mounted and savedMin then
 			player.CameraMinZoomDistance = savedMin
 			player.CameraMaxZoomDistance = savedMax
 			savedMin = nil
 			for button, visible in hidden do button.Visible = visible end
 			table.clear(hidden)
+		end
+		-- Every time, not only on mounting: CAS recreates its buttons when the input type changes.
+		if mounted and UIS.TouchEnabled then
+			for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
+				local button = CAS:GetButton("WB_"..name)
+				if button and button:IsA("GuiButton") and button.Visible then
+					hidden[button] = true
+					button.Visible = false
+				end
+			end
 		end
 		local pad = UIS:GetLastInputType().Name:match("Gamepad") ~= nil
 		local function label(title: string, key: string, gamepad: string): string
@@ -186,10 +187,28 @@ function Controller:Start()
 	end
 	UIS.LastInputTypeChanged:Connect(refresh)
 	-- Rotation or resize moves Jump; follow it once Roblox has placed it again.
-	local camera = workspace.CurrentCamera
-	if camera then
-		camera:GetPropertyChangedSignal("ViewportSize"):Connect(function() task.delay(0.1, refresh) end)
+	local queued = false
+	local function refreshSoon()
+		if queued then return end
+		queued = true
+		task.delay(0.1, function()
+			queued = false
+			refresh()
+		end)
 	end
+	local viewport: RBXScriptConnection? = nil
+	local function watchCamera()
+		if viewport then viewport:Disconnect() end
+		local camera = workspace.CurrentCamera
+		if camera then viewport = camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshSoon) end
+		refreshSoon()
+	end
+	workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+	watchCamera()
+	-- Jump or the combat buttons appeared late or were recreated.
+	player.PlayerGui.DescendantAdded:Connect(function(child)
+		if child:IsA("GuiButton") then refreshSoon() end
+	end)
 	refresh()
 	local elapsed = 0
 	Run.Heartbeat:Connect(function(dt)

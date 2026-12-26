@@ -174,7 +174,7 @@ local function applyTouchLayout()
 	for name, spot in TOUCH_BUTTONS do
 		ContextActionService:SetTitle(name, "") -- the skin draws the name under the icon
 		local button = ContextActionService:GetButton(name)
-		if button then
+		if button and button:IsA("ImageButton") then
 			local position, size = TouchLayout.get(button, spot)
 			ContextActionService:SetPosition(name, position)
 			-- CAS can retain the requested position while replacing the actual button.
