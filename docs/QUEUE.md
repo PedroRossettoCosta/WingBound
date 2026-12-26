@@ -243,3 +243,10 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: `docs/style-guide.md`
 - Spec: Pedro wants the game to look better, realistic and epic. From the QA screenshots and `src/Server/World`, list the ten changes that improve the bridge, woods, yard and outpost most (lighting, sky, materials, colors, shapes), with exact values, by code only, phone friendly. Align the dragon section with the picture Pedro chose.
 - Fallback task: none
+
+### T-028: Small security fixes  [M5]
+- Status: ready
+- Owner: Developer
+- Owned directory: `src/Server/Services/`, `src/Shared/Config*.luau`
+- Spec: `docs/security/2026-12-26-slice-review.md`, findings 2, 3, 8, 9 and the two small parts of 1 (minimum time between checkpoints, flight counted only near the pad). Then 5. Leave 4, 6 and 10: design choices. Numbers go in Config. Honest players must notice no difference. Reviewed by the Engineer, then Security, then QA in Studio.
+- Fallback task: 7
