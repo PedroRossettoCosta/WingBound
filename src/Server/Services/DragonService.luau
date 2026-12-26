@@ -95,6 +95,7 @@ function Service.dismount(player: Player)
 		r.root.Anchored = false
 		r.root.AssemblyLinearVelocity = Vector3.zero
 	end
+	r.hum.Sit = false
 	r.hum.AutoRotate = r.rotate
 	player:SetAttribute("Mounted", false)
 	player:SetAttribute("FlightMode", nil)
@@ -161,6 +162,7 @@ function Service.mount(player: Player): boolean
 	r.death = hum.Died:Connect(function() Service.dismount(player) end)
 	root.Anchored = true
 	hum.AutoRotate = false
+	hum.Sit = true
 	place(r)
 	mode(player, r, "Ground")
 	player:SetAttribute("Mounted", true)
@@ -253,6 +255,7 @@ local function step(player: Player, r: Ride, dt: number)
 		Service.dismount(player)
 		return
 	end
+	if not r.hum.Sit then r.hum.Sit = true end
 	if r.mode == "Ground" then
 		if not ground(r.pos + Vector3.yAxis, 2, r.params) then
 			Service.dismount(player)
