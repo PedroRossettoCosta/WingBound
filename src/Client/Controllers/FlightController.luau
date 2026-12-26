@@ -60,13 +60,13 @@ function Controller:Start()
 	local function bind(action: string, index: number, key: Enum.KeyCode, pad: Enum.KeyCode)
 		local button = Instance.new("TextButton")
 		button.Name = action
-		button.Size = UDim2.fromOffset(104, 55)
-		button.AnchorPoint = Vector2.new(1, 0.5)
-		button.Position = UDim2.new(1, -14, 0.58, (index-2.5)*58)
+		button.Size = UDim2.fromOffset(112, 30)
+		button.AnchorPoint = Vector2.new(1, 1)
+		button.Position = UDim2.new(1, -14, 1, -18 - (4-index)*37)
 		UISkin.plate(button, 2)
 		button.TextStrokeTransparency = 0.5
 		button.TextColor3 = Color3.fromRGB(255,228,164)
-		button.TextSize = 15
+		button.TextSize = 13
 		button.TextScaled = false
 		button.Font = Enum.Font.GothamBold
 		button.Visible = false
@@ -199,7 +199,7 @@ function Controller:Start()
 			overlay.Visible = true
 			overlay.Size = UDim2.fromScale(1, math.min(1,left/C.BreathCooldown))
 			buttons.Fire.Text = tostring(math.ceil(left))
-			buttons.Fire.TextSize = 24
+			buttons.Fire.TextSize = 20
 			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
 			if art then
 				-- round touch button: dim the flame instead of the square shade
@@ -209,7 +209,7 @@ function Controller:Start()
 			end
 		elseif overlay.Visible then
 			overlay.Visible = false
-			buttons.Fire.TextSize = 15
+			buttons.Fire.TextSize = 13
 			local art = buttons.Fire:FindFirstChild("SkinIcon") :: ImageLabel?
 			if art then art.ImageTransparency = 0 end
 			scale.Scale = 1.15
