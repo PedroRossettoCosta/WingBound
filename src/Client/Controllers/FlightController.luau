@@ -1,0 +1,218 @@
+--!strict
+local Players = game:GetService("Players")
+local Run = game:GetService("RunService")
+local Tags = game:GetService("CollectionService")
+local CAS = game:GetService("ContextActionService")
+local UIS = game:GetService("UserInputService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local C = require(Shared:WaitForChild("ConfigDragon"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
+local player = Players.LocalPlayer
+local Controller = {}
+
+local function flame(origin: Vector3, aim: Vector3)
+	local nozzle = Instance.new("Part")
+	nozzle.Anchored = true
+	nozzle.Transparency = 1
+	nozzle.CanCollide = false
+	nozzle.CanQuery = false
+	nozzle.CanTouch = false
+	nozzle.Size = Vector3.one
+	nozzle.CFrame = CFrame.lookAt(origin, origin + aim) * CFrame.new(0,0,-3)
+	local fire = Instance.new("ParticleEmitter")
+	fire.Texture = "rbxasset://textures/particles/fire_main.dds"
+	fire.Color = ColorSequence.new(Color3.fromRGB(255,239,120), Color3.fromRGB(255,74,12))
+	fire.LightEmission = 1
+	fire.Speed = NumberRange.new(C.BreathRange * 1.6, C.BreathRange * 2)
+	fire.Lifetime = NumberRange.new(0.45,0.5)
+	fire.Size = NumberSequence.new(2,9)
+	fire.EmissionDirection = Enum.NormalId.Front
+	fire.SpreadAngle = Vector2.new(30,30)
+	fire.Enabled = false
+	fire.Parent = nozzle
+	nozzle.Parent = workspace
+	fire:Emit(60)
+	game:GetService("Debris"):AddItem(nozzle, 1)
+end
+
+function Controller:Start()
+	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
+	remote.OnClientEvent:Connect(flame)
+	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
+	powerRemote.OnClientEvent:Connect(function(power: string?)
+		Controller.Power = power
+	end)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Flight"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets
+	gui.DisplayOrder = 2
+	local held: {[string]: boolean} = {}
+	local function modal(): boolean
+		return player:GetAttribute("QuestModal") == true
+	end
+	gui.Parent = player:WaitForChild("PlayerGui")
+	local buttons: {[string]: TextButton} = {}
+	local function bind(action: string, index: number, key: Enum.KeyCode, pad: Enum.KeyCode)
+		local button = Instance.new("TextButton")
+		button.Name = action
+		button.Size = UDim2.fromOffset(104, 55)
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -14, 0.58, (index-2.5)*58)
+		button.BackgroundColor3 = Color3.fromRGB(25,25,30)
+		button.BackgroundTransparency = 0.25
+		button.TextStrokeTransparency = 0.5
+		button.TextColor3 = Color3.fromRGB(255,228,164)
+		button.TextSize = 15
+		button.TextScaled = false
+		button.Font = Enum.Font.GothamBold
+		button.Visible = false
+		button.Selectable = false
+		button.Parent = gui
+		Instance.new("UICorner", button)
+		buttons[action] = button
+		local vertical = action == "Up" or action == "Down"
+		if vertical then
+			button.InputBegan:Connect(function(input)
+				if modal() then return end
+				if input.UserInputType ~= Enum.UserInputType.Touch and input.UserInputType ~= Enum.UserInputType.MouseButton1 then return end
+				held[action] = true
+				input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+					if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+						held[action] = false
+					end
+				end)
+			end)
+		else
+			button.Activated:Connect(function()
+				if not modal() then remote:FireServer(action) end
+			end)
+		end
+		CAS:BindActionAtPriority("Dragon"..action, function(_, state)
+			if modal() or not button.Visible then return Enum.ContextActionResult.Pass end
+			if vertical then
+				held[action] = state == Enum.UserInputState.Begin or state == Enum.UserInputState.Change
+			elseif state == Enum.UserInputState.Begin then
+				remote:FireServer(action)
+			end
+			return Enum.ContextActionResult.Sink
+		end, false, 3001, key, pad)
+	end
+	bind("Mount", 1, Enum.KeyCode.M, Enum.KeyCode.DPadUp)
+	bind("Up", 1, Enum.KeyCode.Space, Enum.KeyCode.ButtonR2)
+	bind("Fly", 2, Enum.KeyCode.E, Enum.KeyCode.ButtonX)
+	bind("Fire", 3, Enum.KeyCode.G, Enum.KeyCode.DPadRight)
+	bind("Down", 4, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonL2)
+	local function touch(action: string, x: number, y: number, size: number)
+		local button = buttons[action]
+		button.AnchorPoint = Vector2.zero
+		button.Size = UDim2.fromOffset(size,size)
+		button.Position = UDim2.new(1,-x,1,-y)
+	end
+	local overlay = Instance.new("Frame",buttons.Fire)
+	overlay.AnchorPoint = Vector2.new(0,1)
+	overlay.Position = UDim2.fromScale(0,1)
+	overlay.BackgroundColor3 = Color3.new()
+	overlay.BackgroundTransparency = 0.35
+	overlay.BorderSizePixel = 0
+	overlay.Visible = false
+	local scale = Instance.new("UIScale",buttons.Fire)
+	local savedMin: number? = nil
+	local savedMax = player.CameraMaxZoomDistance
+	local hidden: {[GuiButton]: boolean} = {}
+	local function refresh()
+		gui.Enabled = not modal()
+		if modal() then table.clear(held) end
+		if not player:GetAttribute("DragonId") then Controller.Power = nil end
+		local mounted = player:GetAttribute("Mounted") == true
+		local mode = player:GetAttribute("FlightMode")
+		if mounted and not savedMin then
+			savedMin = player.CameraMinZoomDistance
+			savedMax = player.CameraMaxZoomDistance
+			player.CameraMaxZoomDistance = math.max(savedMax, C.Zoom)
+			player.CameraMinZoomDistance = C.Zoom
+			if UIS.TouchEnabled then
+				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
+					local button = CAS:GetButton("WB_"..name)
+					if button then
+						hidden[button] = button.Visible
+						button.Visible = false
+					end
+				end
+			end
+		elseif not mounted and savedMin then
+			player.CameraMinZoomDistance = savedMin
+			player.CameraMaxZoomDistance = savedMax
+			savedMin = nil
+			for button, visible in hidden do button.Visible = visible end
+			table.clear(hidden)
+		end
+		local pad = UIS:GetLastInputType().Name:match("Gamepad") ~= nil
+		local function label(title: string, key: string, gamepad: string): string
+			if pad then return title.." "..gamepad end
+			return if UIS.TouchEnabled then title else title.." ["..key.."]"
+		end
+		buttons.Mount.Visible = player:GetAttribute("DragonId") ~= nil and (not mounted or mode == "Ground")
+		buttons.Mount.Text = label(if mounted then "Off" else "Mount", "M", "D-Up")
+		buttons.Fly.Visible = mounted
+		buttons.Fly.Text = label(if mode == "Fly" then "Land" else "Fly","E","X")
+		buttons.Up.Visible = mounted and mode ~= "Ground"
+		buttons.Down.Visible = buttons.Up.Visible
+		if not buttons.Up.Visible then table.clear(held) end
+		buttons.Up.Text = label("Up", "Space", "R2")
+		buttons.Down.Text = label("Down", "Ctrl", "L2")
+		buttons.Fire.Visible = player:GetAttribute("DragonId") ~= nil
+		buttons.Fire.Text = label("Fire", "G", "D-Right")
+		if UIS.TouchEnabled then
+			touch("Mount", if mounted then 276 else 380, if mounted then 250 else 235, if mounted then 60 else 55)
+			touch("Fire", if mounted then 190 else 380, if mounted then 220 else 150, if mounted then 76 else 60)
+			touch("Up",100,200,76)
+			touch("Down",190,130,76)
+			touch("Fly",276,175,64)
+		end
+	end
+	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
+	for _, attr in {"Mounted","FlightMode","DragonId","BreathReadyAt","QuestModal"} do
+		player:GetAttributeChangedSignal(attr):Connect(refresh)
+	end
+	UIS.LastInputTypeChanged:Connect(refresh)
+	refresh()
+	local elapsed = 0
+	Run.Heartbeat:Connect(function(dt)
+		if not player:GetAttribute("DragonId") then return end
+		local left = (player:GetAttribute("BreathReadyAt") or 0) - workspace:GetServerTimeNow()
+		if left > 0 then
+			overlay.Visible = true
+			overlay.Size = UDim2.fromScale(1, math.min(1,left/C.BreathCooldown))
+			buttons.Fire.Text = tostring(math.ceil(left))
+			buttons.Fire.TextSize = 24
+		elseif overlay.Visible then
+			overlay.Visible = false
+			buttons.Fire.TextSize = 15
+			scale.Scale = 1.15
+			game:GetService("TweenService"):Create(scale,TweenInfo.new(0.15),{Scale=1}):Play()
+			refresh()
+		end
+		elapsed += dt
+		if elapsed < C.SteerInterval then return end
+		elapsed = 0
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if not modal() and savedMin and hum and player:GetAttribute("FlightMode") ~= "Ground" then
+			local move = hum.MoveDirection
+			remote:FireServer("Steer", Vector3.new(move.X, (if held.Up then 1 else 0) - (if held.Down then 1 else 0), move.Z))
+		end
+	end)
+	Run.PreSimulation:Connect(function()
+		local now = workspace:GetServerTimeNow()
+		for _, dragon in Tags:GetTagged("WingDragon") do
+			if dragon:IsA("Model") and dragon.PrimaryPart and workspace.CurrentCamera
+				and (dragon.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < C.PoseDistance then
+				Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true)
+			end
+		end
+	end)
+end
+
+return Controller
