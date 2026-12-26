@@ -223,6 +223,7 @@ local NPC_TAG = "CombatNPC"
 local KEY_TIMES = { antic = 0.5, coil = 0.82 } -- fractions of windup
 local FOLLOW_AT, SETTLE_AT = 0.18, 0.55 -- fractions of recovery
 local HITSTOP = 0.06
+local HEAVY_HITSTOP = 0.09
 local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
@@ -666,15 +667,24 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 	end
 end
 
-local function hitStop(model: Model?)
+local function hitStop(model: Model?, blocked: boolean)
 	local state = model and _states[model]
 	local action = state and state.action
 	if not action or action.kind ~= "Attack" then
 		return
 	end
+	-- Several targets can report the same swing. Apply its visual pause once.
+	if action.frozenAt then return end
+	local attack = action :: any
+	local name = attack.attackName
+	local heavy = name == "PlayerHeavy" or name == "FistHeavy"
+		or (name == "PlayerLight" and attack.combo == Config.Combat.LIGHT_ATTACK_CHAIN)
+		or (name == "FistLight" and attack.combo == Config.Combat.FIST_ATTACK_CHAIN)
+	local duration = if heavy and not blocked then HEAVY_HITSTOP else HITSTOP
 	action.frozenAt = Workspace:GetServerTimeNow() - action.start
-	action.frozenUntil = os.clock() + HITSTOP
-	action.start += HITSTOP
+	action.frozenUntil = os.clock() + duration
+	action.start += duration
+	attack.stopDuration = duration
 end
 
 -- First segment of any action: come from wherever the body already was (chained combo hits flow).
@@ -728,6 +738,15 @@ end
 
 local startAttack: (model: Model, attackName: string, combo: number?, serverStart: number) -> ()
 local applySwordArms: (state: State, actionPose: Compiled?, actionW: number, toTorso: CFrame) -> ()
+
+local function impactOffset(state: State, dt: number): number
+	local action = state.action :: any
+	-- Two cycles need at least four samples. Skip the nudge on slower frames.
+	if not action or not action.stopDuration or dt * 4 > action.stopDuration then return 0 end
+	local u = 1 - (action.frozenUntil - os.clock()) / action.stopDuration
+	if u <= 0 or u >= 1 then return 0 end
+	return 0.04 * math.sin(4 * math.pi * u) * (1 - u)
+end
 
 local function writeJoint(state: State, name: string, cf: CFrame)
 	local joint = state.joints[name]
@@ -1061,7 +1080,9 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	end
 
 	for name, cf in target do
-		writeJoint(state, name, pose[name] or cf)
+		local jointPose = pose[name] or cf
+		if name == "Root" then jointPose += Vector3.xAxis * impactOffset(state, dt) end
+		writeJoint(state, name, jointPose)
 	end
 	if not s.mocapGrip then
 		setMocapGrip(state.model, combo)
@@ -1187,6 +1208,7 @@ local function stepFists(state: State, dt: number, elapsed: number)
 			local b = math.min(clip.length, strike + r * FIST_PLAY_RATE)
 			local t = if timing then attackTime(timing, elapsed, w, r, nil)
 				elseif elapsed < w then a + (strike - a) * (elapsed / w) else strike + (b - strike) * math.min(1, (elapsed - w) / r)
+			s.fistClip, s.fistTime = clip, t
 			key, target = action, MocapPlayer.sample(clip, t)
 		end
 	elseif action and action.kind == "Transient" and FIST_REACTIONS[action.clipKey or ""] then
@@ -1226,13 +1248,18 @@ local function stepFists(state: State, dt: number, elapsed: number)
 			target = MocapPlayer.blend(s.fistFrom, target, k)
 		end
 		s.fistLast = target
+		if not punch then s.fistClip = nil end
 	else
 		s.fistKey = nil
+		if s.fistClip and s.fistW > 0 then
+			s.fistTime = math.min(s.fistClip.length, s.fistTime + dt * 0.5)
+			s.fistLast = MocapPlayer.sample(s.fistClip, s.fistTime)
+		end
 	end
 	local pose = target or s.fistLast
 	local w = s.fistW
 	if not pose or w <= 0 then
-		s.fistLast = nil
+		s.fistLast, s.fistClip = nil, nil
 		s.lastPunch = nil
 		FootLock.reset(state.model)
 		return
@@ -1259,7 +1286,9 @@ local function stepFists(state: State, dt: number, elapsed: number)
 		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free)
 		for _, name in { "RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle", "Root" } do
 			if stepped[name] then
-				writeJoint(state, name, stepped[name])
+				local jointPose = stepped[name]
+				if name == "Root" then jointPose += Vector3.xAxis * impactOffset(state, dt) end
+				writeJoint(state, name, jointPose)
 			end
 		end
 	else
@@ -1818,8 +1847,8 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 		fromW = state.currentW,
 		duration = w + r,
 		keys = keys,
-		trailFrom = w * (KEY_TIMES.coil + 1) / 2,
-		trailTo = w + r * FOLLOW_AT,
+		trailFrom = w * 0.70,
+		trailTo = w + r * 0.35,
 		pose = nil,
 		fadeIn = 0,
 		hold = 0,
@@ -1868,7 +1897,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2, "Parry")
 		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2, "Hit")
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
-		hitStop(asModel(b))
+		hitStop(asModel(b), kind == Net.FX.Block)
 		local model = asModel(a)
 		local state = model and getState(model)
 		if kind == Net.FX.Hit and state then
