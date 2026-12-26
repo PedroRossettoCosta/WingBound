@@ -802,12 +802,12 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	local out = table.clone(base)
 	-- 0 at guard, 1 fully coiled, then 2 fully extended
 	local phase: number
-	if elapsed < w * 0.6 then
-		local u = elapsed / (w * 0.6)
+	if elapsed < w * 0.55 then
+		local u = elapsed / (w * 0.55)
 		phase = u * u * (3 - 2 * u)
 	elseif elapsed < w then
-		local u = (elapsed - w * 0.6) / (w * 0.4)
-		phase = 1 + u * u -- accelerate into the thrust
+		local u = (elapsed - w * 0.55) / (w * 0.45)
+		phase = 1 + u * u * u -- accelerate into the thrust
 	elseif elapsed < w + r * 0.45 then
 		phase = 2
 	else
@@ -818,9 +818,17 @@ local function thrustPose(state: State, base: { [string]: CFrame }, elapsed: num
 	local ext = math.max(phase - 1, 0)
 	local relax = if phase > 1 then 1 - ext else coil -- body twist follows coil, then reverses on the thrust
 	-- torso: turn back on the coil, square up and lean in on the thrust
-	local twist = math.rad(20) * relax - math.rad(35) * ext
-	local lean = math.rad(12) * ext
-	out.Waist = CFrame.Angles(-lean, twist, 0) * base.Waist
+	local u = math.clamp((elapsed - w) / (r * 0.45), 0, 1)
+	local drift = (1 - (1 - u)^2) * ext
+	local twist = math.rad(-20) * relax + math.rad(18) * ext
+	local lean = math.rad(12) * ext + math.rad(2) * drift
+	-- Turn in character space even when the stance has the hips side-on.
+	local hips = out.Root.Rotation
+	out.Waist = hips:Inverse() * CFrame.Angles(-lean, twist, 0) * hips * base.Waist
+	if base.Neck then
+		out.Neck = CFrame.Angles(0, -0.8 * twist, 0) * base.Neck
+	end
+	out.Root = CFrame.new(0, -0.10 * relax - 0.25 * ext, 0.12 * relax - 0.40 * ext - 0.08 * drift) * out.Root
 	local toTorso = (out.Root.Rotation * out.Waist.Rotation):Inverse()
 	-- hand: from the guard to the hip (coil) to full reach straight ahead (thrust)
 	local coilDir = toTorso * Vector3.new(0.35, -0.75, 0.55)
@@ -927,7 +935,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 			action.thrustFrom = from
 		end
 		-- body: from the previous swing's pose into the stance (local time, so a late start doesn't pop)
-		local k = math.clamp((now - action.thrustFrom.clock) / math.max(w * 0.8, 0.15), 0, 1)
+		local k = math.clamp((now - action.thrustFrom.clock) / (w * 0.5), 0, 1)
 		local base = MocapPlayer.blend(action.thrustFrom.pose, stance, k * k * (3 - 2 * k))
 		-- no extra crossfade: the thrust already starts from the current pose
 		action.thrustFrom.localT = now - action.thrustFrom.clock
