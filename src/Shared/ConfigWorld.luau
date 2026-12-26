@@ -392,7 +392,7 @@ ConfigWorld.Outpost = table.freeze({
 	-- Captain stands on the raised inner keep dais (69+ studs from raiders so courtyard fights don't pull him).
 	CAPTAIN_POS = Vector3.new(0, 119, -1358),
 	CAPTAIN_LOOK = Vector3.new(0, 119, -1310),
-	-- Distant aerial sky-crag landmarks guiding the ~30 s dragon flight (250+ studs apart, unwalkable).
+	-- Distant aerial sky-crag landmarks guiding the ~30 s dragon flight (250+ studs apart, solid: dragons can land on them).
 	FLIGHT_WAYPOINTS = table.freeze({
 		table.freeze({ pos = Vector3.new(-85, 58, -360), height = 84, radius = 26 }),
 		table.freeze({ pos = Vector3.new(95, 76, -630), height = 104, radius = 30 }),

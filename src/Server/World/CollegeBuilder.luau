@@ -41,6 +41,38 @@ local function detectYardCenter(): Vector3
 	return COLLEGE.YARD_FALLBACK_CENTER
 end
 
+local WINDOW_WARM_COLOR = Color3.fromRGB(255, 180, 90)
+
+local function buildPyramidRoof(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	name: string,
+	baseCenter: Vector3,
+	baseWidth: number,
+	height: number,
+	color: Color3,
+	material: Enum.Material
+)
+	-- Four CornerWedgeParts meeting at the apex form a watertight pyramid (matches pine canopy pattern).
+	local mid = baseCenter + Vector3.new(0, height * 0.5, 0)
+	local half = baseWidth * 0.5
+	for quarter = 0, 3 do
+		local c = Instance.new("CornerWedgePart")
+		c.Name = `{name}_Face{quarter + 1}`
+		c.Size = Vector3.new(half, height, half)
+		c.CFrame = CFrame.new(mid) * CFrame.Angles(0, math.rad(quarter * 90), 0) * CFrame.new(-half * 0.5, 0, half * 0.5)
+		c.Color = color
+		c.Material = material
+		c.Anchored = true
+		c.CanCollide = false
+		c.CanQuery = false
+		c.CanTouch = false
+		c.CastShadow = false
+		c.Parent = parent
+		ctx.partCount += 1
+	end
+end
+
 local function buildWatchtower(ctx: WorldParts.BuilderContext, parent: Instance, name: string, basePos: Vector3)
 	local s = COLLEGE.TOWER_SIZE
 	local h = COLLEGE.TOWER_HEIGHT
@@ -87,27 +119,72 @@ local function buildWatchtower(ctx: WorldParts.BuilderContext, parent: Instance,
 			})
 		end
 	end
-	WorldParts.part(ctx, {
-		name = name .. "_RoofLower",
-		size = Vector3.new(s * 0.85, 5.5, s * 0.85),
-		cframe = CFrame.new(basePos + Vector3.new(0, h + 5.8, 0)),
-		color = PALETTE.RoofSlate,
-		material = Enum.Material.Slate,
-		canCollide = false,
-		castShadow = false,
-		parent = parent,
-	})
-	WorldParts.part(ctx, {
-		name = name .. "_RoofSpire",
-		size = Vector3.new(s * 0.42, 7.5, s * 0.42),
-		cframe = CFrame.new(basePos + Vector3.new(0, h + 11.8, 0)),
-		color = PALETTE.RoofSlate,
-		material = Enum.Material.Slate,
-		canCollide = false,
-		castShadow = false,
-		parent = parent,
-	})
-	WorldParts.brazier(ctx, parent, name .. "_Beacon", basePos + Vector3.new(0, h + 15.5, 0), PALETTE.FlameGold, 0.9, 40)
+	-- 4-sided pyramid roof from CornerWedgeParts (height 12) for a strong war-college silhouette.
+	buildPyramidRoof(
+		ctx,
+		parent,
+		name .. "_Roof",
+		basePos + Vector3.new(0, h + 3.2, 0),
+		s + 2.4,
+		12,
+		PALETTE.RoofSlate,
+		Enum.Material.RoofShingles
+	)
+	-- 4 exterior stone buttresses (one per face) with sloped wedge caps.
+	local buttressH = h * 0.72
+	local faceDirs = {
+		{ suffix = "N", dir = Vector3.new(0, 0, -1), yaw = 0 },
+		{ suffix = "S", dir = Vector3.new(0, 0, 1), yaw = 180 },
+		{ suffix = "E", dir = Vector3.new(1, 0, 0), yaw = -90 },
+		{ suffix = "W", dir = Vector3.new(-1, 0, 0), yaw = 90 },
+	}
+	for _, face in faceDirs do
+		local bCenter = basePos + face.dir * (s * 0.5 + 1.0) + Vector3.new(0, buttressH * 0.5, 0)
+		local bCF = CFrame.new(bCenter) * CFrame.Angles(0, math.rad(face.yaw), 0)
+		WorldParts.part(ctx, {
+			name = `{name}_Buttress_{face.suffix}`,
+			size = Vector3.new(2.8, buttressH, 2.2),
+			cframe = bCF,
+			color = PALETTE.StoneDark,
+			material = Enum.Material.Cobblestone,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		-- Sloped top cap leaning inward toward the tower shaft (wedge high edge at +Z, local -Z faces outward).
+		WorldParts.wedge(
+			ctx,
+			parent,
+			`{name}_ButtressCap_{face.suffix}`,
+			Vector3.new(2.8, 3.0, 2.2),
+			CFrame.new(basePos + face.dir * (s * 0.5 + 1.0) + Vector3.new(0, buttressH + 1.5, 0))
+				* CFrame.Angles(0, math.rad(face.yaw), 0),
+			PALETTE.LimestoneCap,
+			Enum.Material.Slate,
+			false,
+			false
+		)
+		-- Two warm arrow-slit windows (0.6 x 3) on each tower face.
+		for wIdx, wy in { h * 0.52, h * 0.78 } do
+			WorldParts.part(ctx, {
+				name = `{name}_Window_{face.suffix}{wIdx}`,
+				size = Vector3.new(0.6, 3, 0.5),
+				cframe = CFrame.new(basePos + face.dir * (s * 0.5 + 0.02) + Vector3.new(0, wy, 0))
+					* CFrame.Angles(0, math.rad(face.yaw), 0)
+					* CFrame.new(3.5, 0, 0), -- beside the buttress
+				color = WINDOW_WARM_COLOR,
+				material = Enum.Material.Neon,
+				canCollide = false,
+				canQuery = false,
+				canTouch = false,
+				castShadow = false,
+				parent = parent,
+			})
+		end
+	end
+	WorldParts.brazier(ctx, parent, name .. "_Beacon", basePos + Vector3.new(0, h + 15.2, 0), PALETTE.FlameGold, 0.9, 40)
 end
 
 local function buildCurtainSegment(
@@ -115,7 +192,8 @@ local function buildCurtainSegment(
 	parent: Instance,
 	name: string,
 	center: Vector3,
-	size: Vector3
+	size: Vector3,
+	outDir: Vector3
 )
 	WorldParts.part(ctx, {
 		name = name,
@@ -136,6 +214,58 @@ local function buildCurtainSegment(
 		castShadow = false,
 		parent = parent,
 	})
+
+	local alongX = size.X >= size.Z
+	local wallLen = if alongX then size.X else size.Z
+	local wallThick = if alongX then size.Z else size.X
+	local merlonY = center.Y + size.Y * 0.5 + 1.4 + 1.5
+	local merlonSize = if alongX then Vector3.new(5, 3, 2.5) else Vector3.new(2.5, 3, 5)
+	local halfSpan = wallLen * 0.5 - 3.5
+
+	-- Merlons (2.5 x 3 x 5) every 6 studs along the wall coping.
+	local mIdx = 0
+	for offset = -halfSpan, halfSpan, 6 do
+		mIdx += 1
+		local mPos = if alongX
+			then Vector3.new(center.X + offset, merlonY, center.Z)
+			else Vector3.new(center.X, merlonY, center.Z + offset)
+		WorldParts.part(ctx, {
+			name = `{name}_Merlon_{mIdx}`,
+			size = merlonSize,
+			cframe = CFrame.new(mPos),
+			color = PALETTE.StoneMid,
+			material = Enum.Material.Cobblestone,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+
+	-- Exterior stone buttresses every 20 studs (strictly on the outer face away from TrainingYard).
+	local buttressH = size.Y * 0.86
+	local buttressSize = if alongX then Vector3.new(3.0, buttressH, 2.6) else Vector3.new(2.6, buttressH, 3.0)
+	local buttressY = center.Y - size.Y * 0.5 + buttressH * 0.5
+	local bHalfSpan = wallLen * 0.5 - 10
+	local bIdx = 0
+	for offset = -bHalfSpan, bHalfSpan, 20 do
+		bIdx += 1
+		local alongVec = if alongX then Vector3.new(offset, 0, 0) else Vector3.new(0, 0, offset)
+		local bPos = Vector3.new(center.X, buttressY, center.Z) + alongVec + outDir * (wallThick * 0.5 + 1.1)
+		WorldParts.part(ctx, {
+			name = `{name}_Buttress_{bIdx}`,
+			size = buttressSize,
+			cframe = CFrame.new(bPos),
+			color = PALETTE.StoneDark,
+			material = Enum.Material.Cobblestone,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
 end
 
 function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder): Folder
@@ -170,21 +300,21 @@ function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 	buildWatchtower(ctx, collegeFolder, "TowerNE", Vector3.new(halfX, 0, northZ))
 
 	-- West curtain wall (solid fortress boundary).
-	buildCurtainSegment(ctx, collegeFolder, "WestWall", Vector3.new(-halfX, wallH * 0.5, midZ), Vector3.new(wallT, wallH, spanZ))
+	buildCurtainSegment(ctx, collegeFolder, "WestWall", Vector3.new(-halfX, wallH * 0.5, midZ), Vector3.new(wallT, wallH, spanZ), Vector3.new(-1, 0, 0))
 
 	-- South curtain wall split around the Gatehouse Ramp entrance (X in [-12, +12]).
 	local southSegW = halfX - COLLEGE.SOUTH_GATE_HALF_WIDTH
 	local southSegCenterX = COLLEGE.SOUTH_GATE_HALF_WIDTH + southSegW * 0.5
-	buildCurtainSegment(ctx, collegeFolder, "SouthWallW", Vector3.new(-southSegCenterX, wallH * 0.5, southZ), Vector3.new(southSegW, wallH, wallT))
-	buildCurtainSegment(ctx, collegeFolder, "SouthWallE", Vector3.new(southSegCenterX, wallH * 0.5, southZ), Vector3.new(southSegW, wallH, wallT))
+	buildCurtainSegment(ctx, collegeFolder, "SouthWallW", Vector3.new(-southSegCenterX, wallH * 0.5, southZ), Vector3.new(southSegW, wallH, wallT), Vector3.new(0, 0, 1))
+	buildCurtainSegment(ctx, collegeFolder, "SouthWallE", Vector3.new(southSegCenterX, wallH * 0.5, southZ), Vector3.new(southSegW, wallH, wallT), Vector3.new(0, 0, 1))
 
 	-- East curtain wall split around the East Woods Gate (Z in [-12, +12]) leading to Eldervale Woods.
 	local eastNorthLen = math.abs(northZ) - COLLEGE.EAST_GATE_HALF_WIDTH
 	local eastNorthMidZ = -COLLEGE.EAST_GATE_HALF_WIDTH - eastNorthLen * 0.5
 	local eastSouthLen = southZ - COLLEGE.EAST_GATE_HALF_WIDTH
 	local eastSouthMidZ = COLLEGE.EAST_GATE_HALF_WIDTH + eastSouthLen * 0.5
-	buildCurtainSegment(ctx, collegeFolder, "EastWallN", Vector3.new(halfX, wallH * 0.5, eastNorthMidZ), Vector3.new(wallT, wallH, eastNorthLen))
-	buildCurtainSegment(ctx, collegeFolder, "EastWallS", Vector3.new(halfX, wallH * 0.5, eastSouthMidZ), Vector3.new(wallT, wallH, eastSouthLen))
+	buildCurtainSegment(ctx, collegeFolder, "EastWallN", Vector3.new(halfX, wallH * 0.5, eastNorthMidZ), Vector3.new(wallT, wallH, eastNorthLen), Vector3.new(1, 0, 0))
+	buildCurtainSegment(ctx, collegeFolder, "EastWallS", Vector3.new(halfX, wallH * 0.5, eastSouthMidZ), Vector3.new(wallT, wallH, eastSouthLen), Vector3.new(1, 0, 0))
 
 	-- Grand East Woods Gate archway + guiding banners & braziers pointing straight toward Eldervale Woods.
 	WorldParts.stoneArch(ctx, collegeFolder, "EastWoodsGate", Vector3.new(halfX, 0, 0), 90, 20, 17, 3.6, PALETTE.StoneDark, PALETTE.LimestoneCap)
@@ -197,8 +327,8 @@ function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 	local northGapHalf = 22
 	local northWingW = halfX - northGapHalf
 	local northWingCenterX = northGapHalf + northWingW * 0.5
-	buildCurtainSegment(ctx, collegeFolder, "NorthWallW", Vector3.new(-northWingCenterX, wallH * 0.5, northZ), Vector3.new(northWingW, wallH, wallT))
-	buildCurtainSegment(ctx, collegeFolder, "NorthWallE", Vector3.new(northWingCenterX, wallH * 0.5, northZ), Vector3.new(northWingW, wallH, wallT))
+	buildCurtainSegment(ctx, collegeFolder, "NorthWallW", Vector3.new(-northWingCenterX, wallH * 0.5, northZ), Vector3.new(northWingW, wallH, wallT), Vector3.new(0, 0, -1))
+	buildCurtainSegment(ctx, collegeFolder, "NorthWallE", Vector3.new(northWingCenterX, wallH * 0.5, northZ), Vector3.new(northWingW, wallH, wallT), Vector3.new(0, 0, -1))
 
 	-- Elevated dragon launch/overlook threshold trim along North Gate (does not block path to RaiderTestArea).
 	WorldParts.topBlock(

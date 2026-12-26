@@ -1,20 +1,24 @@
 {
-  "version": "1.0",
-  "task": "T-015",
-  "notes": "Reversible concept palettes for WingBound vertical slice (6 playable dragon variants, no Gray, plus 3 slice environments). All RGB values are 0-255 for Roblox Color3.fromRGB.",
+  "version": "2.0",
+  "tasks": ["T-015", "T-026"],
+  "notes": "WingBound dragon and place palettes. Preserves v1 T-015 fields for compatibility and adds v2Epic realistic PBR palettes & sculptural specs anchored to art/concepts/dragon_03_red_epic.png (T-026 / T-022). All RGB values are 0-255 for Roblox Color3.fromRGB.",
   "dragons": [
     {
       "id": "green",
       "configColor": "Green",
       "workingName": "Verdant Glider",
       "conceptImage": "art/concepts/dragon_01_green.jpg",
+      "epicConceptImage": "art/concepts/dragon_01_green_epic.png",
+      "epicStatus": "generated",
       "bodyType": "Small",
       "suggestedDifficulty": 1,
       "scaleMultiplier": 0.85,
+      "configDragonSize": 0.95,
       "silhouette": {
-        "horns": "swept-back ridged tan-ivory horns",
-        "wings": "broad swallow-tipped nimble wings",
-        "tail": "whip tail with diamond spade fin"
+        "horns": "swept-back ridged tan-ivory horns + small swept cheek horns",
+        "wings": "broad swallow-tipped nimble wings (~2.0x body length)",
+        "tail": "slender whip tail with organic diamond spade fin",
+        "seat": "clear sculpted leather saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#4E9A4E", "rgb": [78, 154, 78] },
@@ -23,6 +27,17 @@
         "wingMembrane": { "hex": "#8CC482", "rgb": [140, 196, 130] },
         "hornsAndClaws": { "hex": "#CBB68A", "rgb": [203, 182, 138] },
         "eyeGlow": { "hex": "#F5B731", "rgb": [245, 183, 49] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#3D7A44", "rgb": [61, 122, 68], "roughness": 0.50 },
+        "creviceShadow": { "hex": "#1F4226", "rgb": [31, 66, 38] },
+        "scaleHighlight": { "hex": "#6BA85E", "rgb": [107, 168, 94] },
+        "underbelly": { "hex": "#CDBF8E", "rgb": [205, 191, 142], "roughness": 0.58 },
+        "wingMembrane": { "hex": "#578E4E", "rgb": [87, 142, 78], "roughness": 0.65 },
+        "hornBase": { "hex": "#6B583E", "rgb": [107, 88, 62], "roughness": 0.42 },
+        "hornTip": { "hex": "#D2BC90", "rgb": [210, 188, 144] },
+        "claws": { "hex": "#2B2A24", "rgb": [43, 42, 36], "roughness": 0.38 },
+        "eyeGlow": { "hex": "#F2A31B", "rgb": [242, 163, 27] }
       }
     },
     {
@@ -30,13 +45,17 @@
       "configColor": "Brown",
       "workingName": "Canyon Ridgeback",
       "conceptImage": "art/concepts/dragon_02_brown.jpg",
+      "epicConceptImage": "art/concepts/dragon_02_brown_epic.png",
+      "epicStatus": "generated",
       "bodyType": "Medium",
       "suggestedDifficulty": 1,
       "scaleMultiplier": 1.0,
+      "configDragonSize": 0.85,
       "silhouette": {
-        "horns": "heavy backward-curving ram horns",
-        "wings": "wide sturdy soaring wings",
-        "tail": "armored tail with blunt rock-club tip"
+        "horns": "heavy backward-curving ram-style blunted horns (curl farther back than Red)",
+        "wings": "wide sturdy soaring leather wings (~2.0x body length)",
+        "tail": "heavily armored tail with organic blunt rock-club bone tip",
+        "seat": "clear sculpted saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#9A603B", "rgb": [154, 96, 59] },
@@ -45,6 +64,17 @@
         "wingMembrane": { "hex": "#C48F5E", "rgb": [196, 143, 94] },
         "hornsAndClaws": { "hex": "#4D382B", "rgb": [77, 56, 43] },
         "eyeGlow": { "hex": "#E8922D", "rgb": [232, 146, 45] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#8A5334", "rgb": [138, 83, 52], "roughness": 0.56 },
+        "creviceShadow": { "hex": "#422517", "rgb": [66, 37, 23] },
+        "scaleHighlight": { "hex": "#B57850", "rgb": [181, 120, 80] },
+        "underbelly": { "hex": "#CCA672", "rgb": [204, 166, 114], "roughness": 0.60 },
+        "wingMembrane": { "hex": "#9E6942", "rgb": [158, 105, 66], "roughness": 0.68 },
+        "hornBase": { "hex": "#3D2C22", "rgb": [61, 44, 34], "roughness": 0.45 },
+        "hornTip": { "hex": "#9B7857", "rgb": [155, 120, 87] },
+        "claws": { "hex": "#2E241E", "rgb": [46, 36, 30], "roughness": 0.40 },
+        "eyeGlow": { "hex": "#E68A24", "rgb": [230, 138, 36] }
       }
     },
     {
@@ -52,13 +82,17 @@
       "configColor": "Red",
       "workingName": "Ember Crest",
       "conceptImage": "art/concepts/dragon_03_red.jpg",
+      "epicConceptImage": "art/concepts/dragon_03_red_epic.png",
+      "epicStatus": "style_anchor",
       "bodyType": "Medium",
       "suggestedDifficulty": 2,
       "scaleMultiplier": 1.05,
+      "configDragonSize": 1.08,
       "silhouette": {
-        "horns": "bold flame-curved upward horns + jagged neck crest",
-        "wings": "angular bat-like wings with thumb spurs",
-        "tail": "sweeping tail with sharp barbed arrow tip"
+        "horns": "three pairs of flame-curved horns fading dark charcoal to bright orange tips",
+        "wings": "large muscular scalloped leather wings (~2.0x body length) with prominent thumb claw",
+        "tail": "spined sweeping tail ending in a sharp barbed arrow tip",
+        "seat": "clear sculpted saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#C93628", "rgb": [201, 54, 40] },
@@ -67,6 +101,17 @@
         "wingMembrane": { "hex": "#E37C3A", "rgb": [227, 124, 58] },
         "hornsAndClaws": { "hex": "#3F3433", "rgb": [63, 52, 51] },
         "eyeGlow": { "hex": "#FFD23F", "rgb": [255, 210, 63] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#8E2924", "rgb": [142, 41, 36], "roughness": 0.50 },
+        "creviceShadow": { "hex": "#451312", "rgb": [69, 19, 18] },
+        "scaleHighlight": { "hex": "#BD4438", "rgb": [189, 68, 56] },
+        "underbelly": { "hex": "#A84133", "rgb": [168, 65, 51], "roughness": 0.54 },
+        "wingMembrane": { "hex": "#7D2C27", "rgb": [125, 44, 39], "roughness": 0.65 },
+        "hornBase": { "hex": "#3B2F2F", "rgb": [59, 47, 47], "roughness": 0.40 },
+        "hornTip": { "hex": "#D96B2B", "rgb": [217, 107, 43] },
+        "claws": { "hex": "#291D1D", "rgb": [41, 29, 29], "roughness": 0.38 },
+        "eyeGlow": { "hex": "#FFAE24", "rgb": [255, 174, 36] }
       }
     },
     {
@@ -74,13 +119,18 @@
       "configColor": "DarkNavyBlue",
       "workingName": "Stormwing",
       "conceptImage": "art/concepts/dragon_04_dark_navy_blue.jpg",
+      "epicConceptImage": null,
+      "epicTargetImage": "art/concepts/dragon_04_dark_navy_blue_epic.png",
+      "epicStatus": "quota_blocked_fallback_ready",
       "bodyType": "Small",
       "suggestedDifficulty": 2,
       "scaleMultiplier": 0.9,
+      "configDragonSize": 1.0,
       "silhouette": {
-        "horns": "swept-back twin needle horns + cheek fins",
-        "wings": "long narrow falcon-raked speed wings",
-        "tail": "slender tail with dual vertical rudder fins"
+        "horns": "twin swept-back polished steel needle horns + streamlined cheek fins",
+        "wings": "long narrow falcon-raked speed wings (~2.1x body length), natural leather only (no wing glow)",
+        "tail": "slender aerodynamic tail with dual vertical rudder fins",
+        "seat": "clear sculpted saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#293C5C", "rgb": [41, 60, 92] },
@@ -89,6 +139,17 @@
         "wingMembrane": { "hex": "#556F94", "rgb": [85, 111, 148] },
         "hornsAndClaws": { "hex": "#AEB8C4", "rgb": [174, 184, 196] },
         "eyeGlow": { "hex": "#38E4FF", "rgb": [56, 228, 255] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#233759", "rgb": [35, 55, 89], "roughness": 0.46 },
+        "creviceShadow": { "hex": "#111B2E", "rgb": [17, 27, 46] },
+        "scaleHighlight": { "hex": "#486A9C", "rgb": [72, 106, 156] },
+        "underbelly": { "hex": "#C6D5E6", "rgb": [198, 213, 230], "roughness": 0.52 },
+        "wingMembrane": { "hex": "#3F577A", "rgb": [63, 87, 122], "roughness": 0.64 },
+        "hornBase": { "hex": "#202B3D", "rgb": [32, 43, 61], "roughness": 0.36 },
+        "hornTip": { "hex": "#B4C2D1", "rgb": [180, 194, 209] },
+        "claws": { "hex": "#232933", "rgb": [35, 41, 51], "roughness": 0.35 },
+        "eyeGlow": { "hex": "#38E4FF", "rgb": [56, 228, 255] }
       }
     },
     {
@@ -96,13 +157,18 @@
       "configColor": "WhiteBlueEyes",
       "workingName": "Frostspire",
       "conceptImage": "art/concepts/dragon_05_white_blue_eyes.jpg",
+      "epicConceptImage": null,
+      "epicTargetImage": "art/concepts/dragon_05_white_blue_eyes_epic.png",
+      "epicStatus": "quota_blocked_fallback_ready",
       "bodyType": "Large",
       "suggestedDifficulty": 3,
       "scaleMultiplier": 1.3,
+      "configDragonSize": 1.16,
       "silhouette": {
-        "horns": "sweeping crystalline antler-like crown horns",
-        "wings": "massive majestic scalloped wings",
-        "tail": "long tapered tail with crystal dorsal spines"
+        "horns": "sweeping branched antler-like crown horns fading pearl-ivory to glacier-blue tips",
+        "wings": "massive majestic scalloped frost-blue leather wings (~2.2x body length)",
+        "tail": "long tapered tail with crystal dorsal ridge and two-prong crystal-forked tip",
+        "seat": "clear sculpted saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#EEF4F9", "rgb": [238, 244, 249] },
@@ -111,6 +177,17 @@
         "wingMembrane": { "hex": "#C2E2F2", "rgb": [194, 226, 242] },
         "hornsAndClaws": { "hex": "#DCE2E8", "rgb": [220, 226, 232] },
         "eyeGlow": { "hex": "#1D7BFF", "rgb": [29, 123, 255] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#EDF4FA", "rgb": [237, 244, 250], "roughness": 0.45 },
+        "creviceShadow": { "hex": "#9EB8CF", "rgb": [158, 184, 207] },
+        "scaleHighlight": { "hex": "#FFFFFF", "rgb": [255, 255, 255] },
+        "underbelly": { "hex": "#CFE6F7", "rgb": [207, 230, 247], "roughness": 0.50 },
+        "wingMembrane": { "hex": "#8DC0E3", "rgb": [141, 192, 227], "roughness": 0.60 },
+        "hornBase": { "hex": "#DCE6F0", "rgb": [220, 230, 240], "roughness": 0.34 },
+        "hornTip": { "hex": "#6FAEE0", "rgb": [111, 174, 224] },
+        "claws": { "hex": "#8A9EB3", "rgb": [138, 158, 179], "roughness": 0.36 },
+        "eyeGlow": { "hex": "#1976FF", "rgb": [25, 118, 255] }
       }
     },
     {
@@ -118,13 +195,18 @@
       "configColor": "Black",
       "workingName": "Nightwarden",
       "conceptImage": "art/concepts/dragon_06_black.jpg",
+      "epicConceptImage": null,
+      "epicTargetImage": "art/concepts/dragon_06_black_epic.png",
+      "epicStatus": "quota_blocked_fallback_ready",
       "bodyType": "Large",
       "suggestedDifficulty": 3,
       "scaleMultiplier": 1.35,
+      "configDragonSize": 1.24,
       "silhouette": {
-        "horns": "twin heavy curved obsidian bull-horns + brow spikes",
-        "wings": "colossal angular scalloped war-wings",
-        "tail": "muscular tail with twin-flanged battle-axe tip"
+        "horns": "twin massive heavy curved obsidian bull-horns + armored brow spikes",
+        "wings": "colossal angular scalloped smoky-charcoal war-wings (~2.2x body length)",
+        "tail": "heavy muscular plated tail with organic blunt twin bone-flange tip in dark horn (no metal axe)",
+        "seat": "clear sculpted saddle depression behind base of neck"
       },
       "palette": {
         "primaryScale": { "hex": "#32353D", "rgb": [50, 53, 61] },
@@ -133,6 +215,18 @@
         "wingMembrane": { "hex": "#6B4A41", "rgb": [107, 74, 65] },
         "hornsAndClaws": { "hex": "#646873", "rgb": [100, 104, 115] },
         "eyeGlow": { "hex": "#FFAE24", "rgb": [255, 174, 36] }
+      },
+      "v2EpicPalette": {
+        "primaryScale": { "hex": "#2F323B", "rgb": [47, 50, 59], "roughness": 0.48 },
+        "creviceShadow": { "hex": "#15171D", "rgb": [21, 23, 29] },
+        "scaleHighlight": { "hex": "#5D6270", "rgb": [93, 98, 112] },
+        "underbelly": { "hex": "#524857", "rgb": [82, 72, 87], "roughness": 0.56 },
+        "wingMembrane": { "hex": "#4F3C37", "rgb": [79, 60, 55], "roughness": 0.66 },
+        "hornBase": { "hex": "#1F2129", "rgb": [31, 33, 41], "roughness": 0.40 },
+        "hornTip": { "hex": "#6E635C", "rgb": [110, 99, 92] },
+        "tailBoneFlange": { "hex": "#4D484A", "rgb": [77, 72, 74], "roughness": 0.44 },
+        "claws": { "hex": "#1E2026", "rgb": [30, 32, 38], "roughness": 0.36 },
+        "eyeGlow": { "hex": "#FFAA1D", "rgb": [255, 170, 29] }
       }
     }
   ],

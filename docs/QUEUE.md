@@ -179,7 +179,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
      Combat presses already seen on iPhone 16. Still open: dragon buttons, and rotating while mounted. Studio MCP mouse input on a notch phone: x = AbsolutePosition + left inset (59 on iPhone 16), y = AbsolutePosition with nothing added, and hold for about 120 ms.
   1. Block fully visible and pressable on 667x375 and 844x390: gamepad to touch switch, fresh start, after switching preset. No overlap with Jump, also after bonding.
   2. Trial: a defense on the signal passes, at the shown zero passes, none fails and restarts the year. Also try a player who taps parry many times: an early tap starts the 0.5 s parry cooldown.
-  3. New world look: fly the whole route to the outpost and past the four rock spires (solid now), land, walk the bridge and every clearing. Report anything that blocks, and the white and red attack flashes in the new light. FPS with a phone preset.
+  3. New world look: fly the whole route to the outpost and past the four rock spires (solid now), land, walk the bridge and every clearing. Fly low from DragonSpot1 to the outpost (a climb pause of about 2 s at the second spire is expected), fly out over the woods rim (dragons should pass the invisible walls), and watch for floors loading before the rock. Report anything that blocks, and the white and red attack flashes in the new light. FPS with a phone preset.
   3. If quota allows, a run without helpers: the bridge on foot with its time, and one raider fight without changing health.
 - Acceptance criteria:
   - [ ] Results added to `docs/qa/2026-12-26.md`
@@ -253,7 +253,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: 7
 
 ### T-029: World look, second half  [M4]
-- Status: in progress
+- Status: built and seen in Studio, waiting for QA (T-021 step 3)
 - Owner: 3D Intern
 - Owned directory: `src/Server/World/`
 - Spec: `docs/style-guide.md`, world brief items 6 (bridge braces, posts, rubble), 8 (tower roofs, merlons, window slits), 9 (boulders, fallen logs, rim pines) and 10 (palisade, tower roofs, smoke). Items 1 to 5, the fires, blue banners and pines are done by the Producer (`WorldTerrain`, `WorldParts`). Code only, no Studio: the Producer runs it. Keep under 3,000 parts (1,278 now), decor without collision, never block a path, jump, marker or fight floor.

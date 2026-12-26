@@ -221,7 +221,195 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 	WorldParts.registerMarker(ctx, clearing.marker, c, clearing.lookAt)
 end
 
-local function buildValleyRidges()
+local function buildMossyBoulder(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	scale: number,
+	yawDeg: number
+)
+	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	WorldParts.part(ctx, {
+		name = name .. "_Rock",
+		size = Vector3.new(5.0 * scale, 3.2 * scale, 4.4 * scale),
+		cframe = base * CFrame.new(0, 1.3 * scale, 0) * CFrame.Angles(math.rad(6), math.rad(12), math.rad(-5)),
+		color = PALETTE.StoneMid,
+		material = Enum.Material.Rock,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Moss",
+		size = Vector3.new(4.2 * scale, 0.8 * scale, 3.6 * scale),
+		cframe = base * CFrame.new(0, 2.75 * scale, 0) * CFrame.Angles(math.rad(6), math.rad(12), math.rad(-5)),
+		color = PALETTE.ForestMoss,
+		material = Enum.Material.LeafyGrass,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = parent,
+	})
+end
+
+local function buildFallenLog(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	name: string,
+	groundPos: Vector3,
+	length: number,
+	diameter: number,
+	yawDeg: number
+)
+	local cf = CFrame.new(groundPos + Vector3.new(0, diameter * 0.42, 0)) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	WorldParts.part(ctx, {
+		name = name .. "_Trunk",
+		size = Vector3.new(length, diameter, diameter),
+		cframe = cf,
+		color = PALETTE.BarkBrown,
+		material = Enum.Material.Wood,
+		shape = Enum.PartType.Cylinder,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = parent,
+	})
+	WorldParts.part(ctx, {
+		name = name .. "_Moss",
+		size = Vector3.new(length * 0.72, 0.5, diameter * 0.6),
+		cframe = cf * CFrame.new(0, diameter * 0.48, 0),
+		color = PALETTE.ForestMoss,
+		material = Enum.Material.LeafyGrass,
+		canCollide = false,
+		canQuery = false,
+		canTouch = false,
+		castShadow = false,
+		parent = parent,
+	})
+end
+
+local function buildMossyBoulders(
+	ctx: WorldParts.BuilderContext,
+	parent: Instance,
+	trailSegments: { Segment2D }
+)
+	local rng = Random.new(WOODS.TREE_SEED + 101)
+	local placed: { Vector2 } = {}
+	local targetCount = 40
+	local attempts = 0
+	local maxAttempts = targetCount * 16
+
+	while #placed < targetCount and attempts < maxAttempts do
+		attempts += 1
+		local bx = rng:NextNumber(WOODS.MIN_X + 16, WOODS.MAX_X - 16)
+		local bz = rng:NextNumber(WOODS.MIN_Z + 16, WOODS.MAX_Z - 16)
+		local pt = Vector2.new(bx, bz)
+
+		if (pt - Vector2.new(WOODS.ENTRANCE_POS.X, WOODS.ENTRANCE_POS.Z)).Magnitude < 26 then
+			continue
+		end
+
+		local blocked = false
+		for _, clearing in WOODS.CLEARINGS do
+			local c2 = Vector2.new(clearing.center.X, clearing.center.Z)
+			if (pt - c2).Magnitude < clearing.radius + 7 then
+				blocked = true
+				break
+			end
+		end
+		if blocked then
+			continue
+		end
+
+		for _, seg in trailSegments do
+			if pointToSegmentDist(pt, seg) < 11 then
+				blocked = true
+				break
+			end
+		end
+		if blocked then
+			continue
+		end
+
+		for _, prev in placed do
+			if (pt - prev).Magnitude < 16 then
+				blocked = true
+				break
+			end
+		end
+		if blocked then
+			continue
+		end
+
+		table.insert(placed, pt)
+		local scale = rng:NextNumber(0.85, 1.45)
+		local yaw = rng:NextNumber(0, 360)
+		buildMossyBoulder(ctx, parent, `MossyBoulder_{#placed}`, Vector3.new(bx, WOODS.FLOOR_Y, bz), scale, yaw)
+	end
+end
+
+local function buildFallenLogs(ctx: WorldParts.BuilderContext, parent: Instance)
+	local logs = {
+		{ pos = Vector3.new(235, WOODS.FLOOR_Y, -135), len = 18, diam = 2.6, yaw = 24 },
+		{ pos = Vector3.new(245, WOODS.FLOOR_Y, 138), len = 16, diam = 2.4, yaw = -32 },
+		{ pos = Vector3.new(385, WOODS.FLOOR_Y, -148), len = 20, diam = 2.8, yaw = 14 },
+	}
+	for i, log in logs do
+		buildFallenLog(ctx, parent, `FallenLog_{i}`, log.pos, log.len, log.diam, log.yaw)
+	end
+end
+
+local function buildRimPines(ctx: WorldParts.BuilderContext, parent: Instance)
+	local rng = Random.new(WOODS.TREE_SEED + 202)
+	local foliageColors = { PALETTE.PineDark, PALETTE.PineMid, PALETTE.PineBright }
+	local rimSpots: { Vector2 } = {}
+
+	-- North and South valley rims just inside the cliff line.
+	for x = WOODS.MIN_X + 24, WOODS.MAX_X - 24, 42 do
+		table.insert(rimSpots, Vector2.new(x, WOODS.MIN_Z + 12))
+		table.insert(rimSpots, Vector2.new(x, WOODS.MAX_Z - 12))
+	end
+	-- East valley rim.
+	for z = WOODS.MIN_Z + 48, WOODS.MAX_Z - 48, 42 do
+		table.insert(rimSpots, Vector2.new(WOODS.MAX_X - 12, z))
+	end
+	-- West ridge flanks, keeping the Ridge Pass gap (Z in [-28, 28]) wide open.
+	for _, z in { -156, -110, -64, 64, 110, 156 } do
+		table.insert(rimSpots, Vector2.new(WOODS.MIN_X + 20, z))
+	end
+
+	local count = 0
+	for _, pt in rimSpots do
+		local jx = pt.X + rng:NextNumber(-5, 5)
+		local jz = pt.Y + rng:NextNumber(-5, 5)
+		local jpt = Vector2.new(jx, jz)
+
+		local blocked = false
+		for _, clearing in WOODS.CLEARINGS do
+			local c2 = Vector2.new(clearing.center.X, clearing.center.Z)
+			if (jpt - c2).Magnitude < clearing.radius + 9 then
+				blocked = true
+				break
+			end
+		end
+		if blocked then
+			continue
+		end
+
+		count += 1
+		local scale = rng:NextNumber(1.65, 1.9)
+		local yaw = rng:NextNumber(0, 360)
+		local color = foliageColors[rng:NextInteger(1, #foliageColors)]
+		WorldParts.pineTree(ctx, parent, `RimPine_{count}`, Vector3.new(jx, WOODS.FLOOR_Y, jz), scale, yaw, color)
+	end
+end
+
+local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instance)
 	-- West ridge framing the pass between Highspire Citadel and Eldervale Woods (leaves Z in [-18, +18] open).
 	local westRidgeBluffs = {
 		{ pos = Vector3.new(98, 22, -110), size = Vector3.new(26, 48, 178) },
@@ -243,6 +431,31 @@ local function buildValleyRidges()
 	for i, bluff in perimeterBluffs do
 		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 310 + i, bulge = 6, rise = 12, grass = true })
 	end
+
+	-- Rock has slopes, so invisible walls along the ridges keep players on foot inside.
+	-- CanQuery is off: dragons move by raycast and fly straight through.
+	local westX, eastX, rimZ = 98, WOODS.MAX_X + 16, WOODS.MAX_Z + 14
+	local passZ = 19 -- the open pass to the college
+	local walls = {
+		{ pos = Vector3.new((westX + eastX) * 0.5, 80, -rimZ), size = Vector3.new(eastX - westX + 2, 160, 2) },
+		{ pos = Vector3.new((westX + eastX) * 0.5, 80, rimZ), size = Vector3.new(eastX - westX + 2, 160, 2) },
+		{ pos = Vector3.new(eastX, 80, 0), size = Vector3.new(2, 160, rimZ * 2) },
+		{ pos = Vector3.new(westX, 80, -(rimZ + passZ) * 0.5), size = Vector3.new(2, 160, rimZ - passZ) },
+		{ pos = Vector3.new(westX, 80, (rimZ + passZ) * 0.5), size = Vector3.new(2, 160, rimZ - passZ) },
+	}
+	for i, wall in walls do
+		WorldParts.part(ctx, {
+			name = `RidgeWall_{i}`,
+			size = wall.size,
+			cframe = CFrame.new(wall.pos),
+			color = PALETTE.BasaltCliff,
+			transparency = 1,
+			canCollide = true,
+			canQuery = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
 end
 
 function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder): Folder
@@ -250,6 +463,7 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	local trailsFolder = WorldParts.folder(woodsFolder, "Trails")
 	local clearingsFolder = WorldParts.folder(woodsFolder, "Clearings")
 	local treesFolder = WorldParts.folder(woodsFolder, "Trees")
+	local decorFolder = WorldParts.folder(woodsFolder, "Decor")
 
 	-- Continuous solid forest floor sitting cleanly at Y = 0.25 above any Baseplate (zero Z-fighting).
 	local floorW = WOODS.MAX_X - WOODS.MIN_X + 8
@@ -385,7 +599,10 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 		WorldParts.pineTree(ctx, treesFolder, `Pine_{#placedTrees}`, Vector3.new(tx, WOODS.FLOOR_Y, tz), scale, yaw, color)
 	end
 
-	buildValleyRidges()
+	buildMossyBoulders(ctx, decorFolder, trailSegments)
+	buildFallenLogs(ctx, decorFolder)
+	buildRimPines(ctx, treesFolder)
+	buildValleyRidges(ctx, woodsFolder)
 
 	return woodsFolder
 end
