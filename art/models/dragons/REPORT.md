@@ -1,5 +1,23 @@
 # Dragon Models Report (3D Artist)
 
+## PAUSE CHECKPOINT (2026-12-26 08:58)
+
+- **Where I stopped:** Finished all four steps of `T-030 brown 2: READY FOR REVIEW` (`06bb65b` on `agent/artist-3d`, synced with `origin`). No background commands running; stopped cleanly before starting the final three dragons.
+- **Completed & pushed (`v2` realistic dragons, `<= 20,000` tris, `17` bones, `5 × 1024×1024` baked maps each):**
+  - `WB_DragonV2_Medium_Red` (`19,246` tris, `33.6 px/stud`) — PASSED & rebuilt with all Review 2 shared changes.
+  - `WB_DragonV2_Small_Green` (`19,246` tris, `34.4 px/stud`) — PASSED & rebuilt with all Review 2 shared changes (including swallow-point wing `f1 = (4.2, 14.6)`).
+  - `WB_DragonV2_Medium_Brown` (`19,244` tris, `31.4 px/stud`, `82.1%` boxy muzzle depth, jaw/chin spikes, backward ram horn, dark saddle `#3A2A24`/`#54403A`, broad squared fan wing, spotless front-wing UVs) — **READY FOR REVIEW** (`t030b2_r2` compare, side, front breast, front wings, breast close-up, and `2176×620` 720px-per-dragon same-scale 3-silhouette sheet).
+- **What is left for T-030 (when resumed):**
+  1. Wait for Art Director review/PASS on `T-030 brown 2` (`docs/T-030-review-2.md` follow-up) and fix anything requested.
+  2. Build the remaining three dragons in `art/models/dragons/build_dragon_v2.py` using `art/concepts/dragon_04_dark_navy_blue_epic.png`, `dragon_05_white_blue_eyes_epic.png`, `dragon_06_black_epic.png` and the outline tables in `docs/T-030-review-1.md` + `docs/T-030-review-2.md`:
+     - **Dark Navy Blue** (`WB_DragonV2_Small_DarkNavyBlue`, Small `0.90x`, `slim_body 0.85`, head `0.6` forward, long low blade wing `sag 0.25`, 2 straight needle horns `4.2` + cheek fins, single spined vertical tail fin `2.0` tall per Review 2).
+     - **White with Blue Eyes** (`WB_DragonV2_Large_WhiteBlueEyes`, Large `1.30x`, neck/head `1.2` higher, tall sail wing `sag 0.22`, antler crown horns `3.8` + dorsal crystals, crystal-forked tail tip).
+     - **Black** (`WB_DragonV2_Large_Black`, Large `1.35x`, `slim_body 1.18`, `limbs 1.15`, head `1.2` lower, ragged deep-bay wing `sag 0.30` + wrist claws `1.6`, heavy bull horns + brow/back spikes, twin bone-flange tail tip).
+  3. Render compare & side views for all three, a full 6-dragon same-scale silhouette sheet (`>= 700 px`/dragon), update `ASSET_CREDITS.md` and `REPORT.md`, and submit for final T-030 Art Director review.
+  4. Studio import & animation testing (only when Producer grants Studio turn).
+
+---
+
 ## T-030 brown 2: READY FOR REVIEW
 
 - **Status:** `READY FOR REVIEW` (Step 1: shared script changes 1–4 from `docs/T-030-review-2.md` in `art/models/dragons/build_dragon_v2.py`; Step 2: rebuilt Brown, Red, and Green; Step 3: rendered compare & side for all three, Brown front breast, front wings, breast close-up, and a large `2176×620` (`720 px`/dragon) same-scale 3-silhouette sheet; Step 4: report updated; stopped here awaiting Art Director review — Navy, White, and Black NOT started)
