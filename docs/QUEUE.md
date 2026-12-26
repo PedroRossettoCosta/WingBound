@@ -179,6 +179,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
      Combat presses already seen on iPhone 16. Still open: dragon buttons, and rotating while mounted. Studio MCP mouse input on a notch phone: x = AbsolutePosition + left inset (59 on iPhone 16), y = AbsolutePosition with nothing added, and hold for about 120 ms.
   1. Block fully visible and pressable on 667x375 and 844x390: gamepad to touch switch, fresh start, after switching preset. No overlap with Jump, also after bonding.
   2. Trial: a defense on the signal passes, at the shown zero passes, none fails and restarts the year. Also try a player who taps parry many times: an early tap starts the 0.5 s parry cooldown.
+  3. New world look: fly the whole route to the outpost and past the four rock spires (solid now), land, walk the bridge and every clearing. Report anything that blocks, and the white and red attack flashes in the new light. FPS with a phone preset.
   3. If quota allows, a run without helpers: the bridge on foot with its time, and one raider fight without changing health.
 - Acceptance criteria:
   - [ ] Results added to `docs/qa/2026-12-26.md`
@@ -217,14 +218,14 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-024: Polish brief for walk, punches and sword swings  [M2]
-- Status: in progress
+- Status: done
 - Owner: Lead Animator
 - Owned directory: `docs/animation/`
 - Spec: read the current animation code and write the brief the Animator follows in T-023: per move, what looks weak and which exact values to change (anticipation, easing, follow-through, hips and shoulders, foot plant, blend, impact hold). Same moves, same combat timings. Read only for code. Not judged in motion, so mark what must be checked in Studio.
 - Fallback task: none
 
 ### T-025: Security review of the slice  [M5]
-- Status: in progress
+- Status: done
 - Owner: Security
 - Owned directory: `docs/security/`
 - Spec: read only. Every remote and its checks (type, range, rate, state), what a cheater could skip (bridge, trial, bond, waves, Captain), and per finding the file, line, how to abuse it and the smallest fix. No DataStore or monetisation edits.
@@ -238,7 +239,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: written shape notes and palettes
 
 ### T-027: World look brief  [M4]
-- Status: in progress
+- Status: done
 - Owner: Art Director
 - Owned directory: `docs/style-guide.md`
 - Spec: Pedro wants the game to look better, realistic and epic. From the QA screenshots and `src/Server/World`, list the ten changes that improve the bridge, woods, yard and outpost most (lighting, sky, materials, colors, shapes), with exact values, by code only, phone friendly. Align the dragon section with the picture Pedro chose.
