@@ -1,6 +1,32 @@
 # Dragon Models Report (3D Artist)
 
-## T-022 review 2 fixes: DONE
+## T-022 review 3 fixes: DONE
+
+- **Status:** `DONE` (items 1 and 2 applied on Red only with exact Review 3 values; stopped after Red awaiting PASS; items 3 and 4 deferred to the shared build script for the other five dragons; committed & pushed to `origin/agent/artist-3d`, never `main`)
+- **Branch:** `agent/artist-3d`
+- **Review addressed:** `docs/T-022-review-3.md` against `art/concepts/dragon_03_red_epic.png`
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero Studio, zero paid tools, no `maestri ask`; all v1 `WB_Dragon_*` files untouched).
+
+### Status of the 2 Red Fixes (`rev3_r1`)
+1. **Body outline: keel breast and hind thigh — `fixed`:**
+   - Breast ellipsoid changed from `(0, -3.85, 4.35)` radii `(1.88, 1.72, 1.72)` to `(0, -3.35, 4.55)` radii `(1.60, 1.35, 2.05)` (chest V-column curve pulled back cleanly to match); side pectoral ellipsoids at `(±1.12, -3.10, 4.75)` trimmed from `y = 1.44` to `1.20`.
+   - Added thigh-hollow filler ellipsoid at `h_hp + (-sgn*0.10, 0.25, -0.45)`, radii `(1.20, 1.35, 1.40)`.
+   - Verified in `WB_DragonV2_Medium_Red_side.png` and `WB_DragonV2_Red_rev3_r1_compare.png`: one smooth keel line from throat into between the forelegs (sticking out `<= 0.6` stud past foreleg top) and full muscular hind thigh with zero dent or dark patch.
+2. **Horn tips (all three pairs) — `fixed`:**
+   - `power` raised to `1.15` and `r_end` reduced to `0.012` on all three pairs; ring ridges stop at `u = 0.65` so the upper third tapers smoothly; added final tip point `+(sgn*0.05, 0.10, 0.45)` on main pair (scaled `60%` and `35%` on pairs 2 and 3); dull orange tip restricted to the last `20%` (`u = 0.80..1.00`).
+   - Verified in `WB_DragonV2_Medium_Red_side.png` and `WB_DragonV2_Red_rev3_r1_compare.png`: every horn tip resolves to a razor-sharp point against the backdrop.
+
+### Updated Asset & Render Summary (`rev3_r1`)
+- **Triangle count / Rig / Atlases:** **19,634 triangles** (`<= 20,000`), **17 bones**, `minZ = -0.01`, `0` glTF warnings, `0` collapsed UV faces, `5 × 1024×1024` packed PNGs (`Body`: `albedo`, `normal`, `roughness` at `31.8 px/stud`; `Wings`: `albedo`, `roughness`).
+- **Renders updated (compare and side only, as requested):**
+  - `art/models/dragons/renders/WB_DragonV2_Red_rev3_r1_compare.png` (and `WB_DragonV2_Red_rev3_r1_hero.png`)
+  - `art/models/dragons/renders/WB_DragonV2_Medium_Red_side.png`
+- **Deferred to shared script (when building the other 5):** Review 3 items 3 (dedicated head UV/scale coordinates, `0.45×0.60` face/upper-neck scales, `±2%` value, `0.04` height, clear zones around eyes/mouth/nostrils) and 4 (deeper `#5A1A1A` / `#7E2826` / `#260A0C` / `#661F1E` / `#4E1917` contrast + `0.10`-stud chest-plate groove line).
+- **Not tested:** Not imported into Roblox Studio or animated in-game; waiting for Art Director PASS before starting the other five.
+
+---
+
+## T-022 review 2 fixes: DONE (Earlier Round — Updated by Review 3 Above)
 
 - **Status:** `DONE` (Red only; stopped after Red awaiting Art Director re-review; committed & pushed to `origin/agent/artist-3d`, never `main`)
 - **Branch:** `agent/artist-3d` (commits `330457f` and final `rev2_r5` commit)

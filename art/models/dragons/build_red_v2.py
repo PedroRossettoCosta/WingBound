@@ -263,8 +263,8 @@ def add_tube(
         tan = samples[min(n - 1, i + 1)][1] - samples[max(0, i - 1)][1]
         rad = r_start * ((1.0 - u) ** power) + r_end * (u ** power)
         rw = 0.0
-        if ridge_depth > 0.0 and 0.06 < u < 0.78:
-            # Exact sculpted horn ring ridges with specified absolute depth in studs (Fix #3: 0.06 deep!)
+        if ridge_depth > 0.0 and 0.06 < u < 0.65:
+            # Review 3 Fix #2: ridges stop at u = 0.65 so the last third of every horn is sleek & smooth!
             rw = max(0.0, math.sin(u * math.pi * ridge_count * 2.0)) ** 1.35
             rad += ridge_depth * rw
         ring_waves.append(rw)
@@ -286,7 +286,8 @@ def add_tube(
         for f in new_faces:
             for lp in f.loops:
                 u, rw = vert_info.get(lp.vert, (0.0, 0.0))
-                t = max(0.0, min(1.0, (u - 0.74) / 0.26))
+                # Review 3 Fix #2: orange tip ONLY on the last 20% (u = 0.80..1.00)!
+                t = max(0.0, min(1.0, (u - 0.80) / 0.20))
                 t = t * t * (3.0 - 2.0 * t)
                 base_c = lerp_col(COL_HORN_BASE, horn_ridge_tint, rw * 0.60)
                 lp[col_layer] = lerp_col(base_c, COL_HORN_TIP, t)
@@ -473,9 +474,10 @@ def build_continuous_organic_body(A: DragonAnatomyV2):
         rings.append({"pos": p, "tan": tan, "fixed_right": Vector((-1, 0, 0)), "rx": rx, "rz": rz, "keel": keel, "flat_b": fb, "pinch_b": pb})
     add_loft(bm, rings, n_sides=16, cap_start=True, cap_end=True, smooth=True)
 
-    add_ellipsoid(bm, Vector((0.0, -3.85, 4.35)), Vector((1.88, 1.72, 1.72)), segs=14, rings=9)
+    # Review 3 Fix #1: sleek keel breast (0.9 stud less forward, deeper, narrower) & trimmed side pectorals!
+    add_ellipsoid(bm, Vector((0.0, -3.35, 4.55)), Vector((1.60, 1.35, 2.05)), segs=14, rings=9)
     for sgn in (-1.0, 1.0):
-        add_ellipsoid(bm, Vector((sgn * 1.12, -3.10, 4.75)), Vector((1.28, 1.44, 1.42)), segs=12, rings=8)
+        add_ellipsoid(bm, Vector((sgn * 1.12, -3.10, 4.75)), Vector((1.28, 1.20, 1.42)), segs=12, rings=8)
         add_ellipsoid(bm, Vector((sgn * 1.44, -1.75, 5.65)), Vector((0.98, 1.48, 0.90)), segs=10, rings=7)
         add_ellipsoid(bm, Vector((sgn * 1.10, -0.60, 5.20)), Vector((0.88, 1.40, 0.92)), segs=10, rings=7)
         add_ellipsoid(bm, Vector((sgn * 1.22, 2.20, 5.05)), Vector((1.16, 1.50, 1.16)), segs=10, rings=7)
@@ -507,6 +509,8 @@ def build_continuous_organic_body(A: DragonAnatomyV2):
 
         h_hp, h_kn, h_hk, h_ft = fn(A.hind_hp), fn(A.hind_kn), fn(A.hind_hk), fn(A.hind_ft)
         add_ellipsoid(bm, h_hp + Vector((-sgn * 0.20, -0.05, 0.15)), Vector((1.40, 1.76, 1.76)), segs=12, rings=8)
+        # Review 3 Fix #1: filler ellipsoid eliminating the hind thigh hollow/dark patch!
+        add_ellipsoid(bm, h_hp + Vector((-sgn * 0.10, 0.25, -0.45)), Vector((1.20, 1.35, 1.40)), segs=10, rings=7)
         add_ellipsoid(bm, h_kn + Vector((0, 0.28, -0.16)), Vector((0.96, 1.12, 1.10)), segs=10, rings=7)
         h_samp = sample_chain([h_hp + Vector((-sgn * 0.16, 0, 0.15)), h_kn, h_hk, h_ft], 4)
         h_rads = [1.48, 1.04, 0.64, 0.74]
@@ -755,8 +759,8 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
 
     horn_up = Vector((0, 1, 0))
     for sgn in (-1.0, 1.0):
-        # Main Pair: base dia 0.95 (r=0.475), length 3.60, leaving skull BACKWARD at 20 deg above horiz,
-        # splayed 25 deg out, tip curling UP to 60 deg, 6 CRISP sculpted ring ridges 0.06 deep!
+        # Review 3 Fix #2: sharp tapered tips (power=1.15, r_end=0.012, ridges stop at u=0.65,
+        # final sharp upturned tip point added to all 3 pairs, orange ONLY on last 20%)!
         h1_p0 = A.p_head + Vector((sgn * 0.44, 0.20, 0.66))
         h1 = [
             h1_p0,
@@ -764,37 +768,40 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
             h1_p0 + Vector((sgn * 0.90, 1.88, 0.98)),
             h1_p0 + Vector((sgn * 1.12, 2.28, 1.62)),
             h1_p0 + Vector((sgn * 1.24, 2.48, 2.16)),
+            h1_p0 + Vector((sgn * 1.24, 2.48, 2.16)) + Vector((sgn * 0.05, 0.10, 0.45)),
         ]
         add_tube(
-            bm_he, h1, 0.475, 0.045, n_sides=10, segs=6, smooth=False,
-            ridge_depth=0.065, ridge_count=6, power=0.72, up_hint=horn_up,
+            bm_he, h1, 0.475, 0.012, n_sides=10, segs=5, smooth=False,
+            ridge_depth=0.065, ridge_count=6, power=1.15, up_hint=horn_up,
             col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_grad=True,
         )
 
-        # Pair 2: 60% size (base dia 0.57 -> rad 0.285, len ~2.18), 5 crisp ridges!
+        # Pair 2: 60% size + 60% sharp tip extension (power=1.15, r_end=0.012)
         h2_p0 = A.p_head + Vector((sgn * 0.64, 0.14, 0.32))
         h2 = [
             h2_p0,
             h2_p0 + Vector((sgn * 0.44, 0.66, 0.18)),
             h2_p0 + Vector((sgn * 0.86, 1.26, 0.56)),
             h2_p0 + Vector((sgn * 1.02, 1.48, 1.08)),
+            h2_p0 + Vector((sgn * 1.02, 1.48, 1.08)) + Vector((sgn * 0.05 * 0.60, 0.10 * 0.60, 0.45 * 0.60)),
         ]
         add_tube(
-            bm_he, h2, 0.285, 0.034, n_sides=8, segs=5, smooth=False,
-            ridge_depth=0.042, ridge_count=5, power=0.75, up_hint=horn_up,
+            bm_he, h2, 0.285, 0.012, n_sides=8, segs=4, smooth=False,
+            ridge_depth=0.042, ridge_count=5, power=1.15, up_hint=horn_up,
             col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_grad=True,
         )
 
-        # Pair 3: 35% size (base dia 0.33 -> rad 0.165, len ~1.28), LOW ON SKULL, 4 ridges!
+        # Pair 3: 35% size low on skull + 35% sharp tip extension (power=1.15, r_end=0.012)
         h3_p0 = A.p_head + Vector((sgn * 0.70, 0.12, -0.02))
         h3 = [
             h3_p0,
             h3_p0 + Vector((sgn * 0.36, 0.54, 0.05)),
             h3_p0 + Vector((sgn * 0.64, 1.02, 0.30)),
+            h3_p0 + Vector((sgn * 0.64, 1.02, 0.30)) + Vector((sgn * 0.05 * 0.35, 0.10 * 0.35, 0.45 * 0.35)),
         ]
         add_tube(
-            bm_he, h3, 0.165, 0.024, n_sides=8, segs=4, smooth=False,
-            ridge_depth=0.026, ridge_count=4, power=0.78, up_hint=horn_up,
+            bm_he, h3, 0.165, 0.012, n_sides=8, segs=4, smooth=False,
+            ridge_depth=0.026, ridge_count=4, power=1.15, up_hint=horn_up,
             col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_grad=True,
         )
 
@@ -825,10 +832,10 @@ def build_sunk_chest_v_column(A: DragonAnatomyV2, body_ref):
         A.p_jaw + Vector((0, -0.58, -0.62)),        # right under the heavier closed jaw chin!
         A.p_neck_top + Vector((0, -0.82, -0.15)),
         A.p_neck_mid + Vector((0, -1.16, -0.05)),
-        A.p_neck_base + Vector((0, -1.62, -0.25)),
-        Vector((0.0, -5.52, 4.55)),
-        Vector((0.0, -4.55, 3.05)),
-        Vector((0.0, -2.50, 2.85)),
+        A.p_neck_base + Vector((0, -1.30, -0.25)),
+        Vector((0.0, -4.70, 4.55)),                 # tracks sleek Review 3 Fix #1 keel breast!
+        Vector((0.0, -4.05, 3.05)),
+        Vector((0.0, -2.50, 2.75)),
     ]
     raw_chain = sample_chain(throat_chest_ctrl, 8)
     cum = [0.0]

@@ -349,7 +349,7 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
 def parse_cli():
     argv = sys.argv
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
-    opts = {"tag": "rev2_r1", "all_views": False}
+    opts = {"tag": "rev3_r1", "all_views": False, "compare_side_only": False}
     i = 0
     while i < len(extra):
         if extra[i] == "--tag" and i + 1 < len(extra):
@@ -357,6 +357,9 @@ def parse_cli():
             i += 2
         elif extra[i] == "--all-views":
             opts["all_views"] = True
+            i += 1
+        elif extra[i] == "--compare-side-only":
+            opts["compare_side_only"] = True
             i += 1
         else:
             i += 1
@@ -395,6 +398,21 @@ def main():
 
     cmp_png = os.path.join(renders_dir, f"WB_DragonV2_Red_{tag}_compare.png")
     stitch_side_by_side(ref_path, hero_png, cmp_png)
+
+    if opts["compare_side_only"]:
+        setup_eevee(1024, 768, samples=32)
+        cam_obj.data.lens = 48.0
+        bpy.context.scene.frame_set(1)
+        bpy.context.view_layer.update()
+        c, mn, mx, p_list = eval_world_pts(meshes)
+        setup_studio_lights_and_cyc(c, (mx - mn).length * 0.5, azim_deg=90.0, show_cyc=True)
+        setup_world("concept")
+        frame_camera(cam_obj, p_list, 90.0, 5.0, margin=1.10)
+        out_p = os.path.join(renders_dir, f"{base_name}_side.png")
+        bpy.context.scene.render.filepath = out_p
+        bpy.ops.render.render(write_still=True)
+        print(f"[VIEW_OK] {out_p}")
+        return
 
     # 2. REQUIRED Review 2 deliverable: Hero render WITH NORMAL MAP OFF (phone fallback check!)
     toggle_body_normal_map(False)
