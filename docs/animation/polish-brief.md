@@ -107,7 +107,7 @@ out.Waist = hips:Inverse() * CFrame.Angles(-lean, twist, 0) * hips * base.Waist
 
 - Shoulder becomes 0.83 forward in the coil and 1.41 at extension: **0.7 studs more reach at contact** than now.
 - Counter-turn the neck by `-twist * 0.8`, so the eyes stay on the target.
-- Hips drive it. After computing `hips`: `out.Root = CFrame.new(0, -0.10 * relax - 0.25 * ext, 0.12 * relax - 0.40 * ext) * out.Root` (-Z is forward). `FootLock.step` keeps the feet planted, so this becomes a real lunge. Judge: if a knee locks straight, reduce 0.40 to 0.30.
+- Hips drive it. After computing `hips`: `out.Root = CFrame.new(0, -0.10 * relax - 0.25 * ext, 0.12 * relax - 0.40 * ext) * out.Root` (-Z is forward). `FootLock.step` keeps the feet planted, so this becomes a real lunge. **Correction after review:** `FootLock.step` only pins the feet horizontally. Their height follows the Root, so the drop must be passed in and added back to the foot target height, or both feet go 0.25 studs into the floor. Judge: if a knee locks straight, reduce 0.40 to 0.30.
 - Coil sooner: change both `w * 0.6` to `w * 0.55` and `w * 0.4` to `w * 0.45`. In the caller, the body blend `math.max(w * 0.8, 0.15)` becomes `w * 0.5`; today the body only arrives at 0.20 s, after the coil is over.
 - Thrust ease `1 + u * u` becomes `1 + u * u * u`: later and sharper, still full at `w`.
 - Replace the frozen hold with a drift: between `w` and `w + 0.45r`, push the Root a further 0.08 forward and add 2 degrees of lean, easing out. Fade both back over the return.
@@ -148,7 +148,7 @@ move.Waist = CFrame.Angles(0, -yaw, 0) * move.Waist
 | QSprint | 2.55 | 8 degrees |
 
 - Compute one yaw per clip and mix them with the same weights as the poses. The sword run already swings its hips 25 degrees: leave it.
-- **Start, stop and turn weight:** smooth the acceleration in character space (`dt * 8`) and tip the Root toward it, up to 5 degrees at 60 studs/s^2. The body leans in on a start, sits back on a stop and leans into side changes. Same for the sword jog. Multiply by the movement layer's weight, so it is off in the air.
+- **Start, stop and turn weight:** take the change in *world* velocity, turn it into character space, then smooth it (`dt * 8`) and tip the Root toward it, up to 5 degrees at 60 studs/s^2. The body leans in on a start, sits back on a stop and leans into side changes. Same for the sword jog. Multiply by the movement layer's weight, so it is off in the air.
 - **Sword sprint is frantic:** at 26 studs/s the rate hits its 2.4 cap, about 6.9 steps per second. While `mocapSprintW` is up, scale both hip rotations by 1.2 (the axis-angle method already used for `MOCAP_WALK_STRIDE`) and divide the playback speed by 1.2: about 6.2 steps per second. Judge: knees must not hyperextend.
 - **Slow sword stepping (`FootLock.step`):** `STEP_HEIGHT` 0.22 to 0.28, and let the hips dip 0.05 in the first third of each step so the landing has weight. Judge.
 
@@ -170,6 +170,20 @@ move.Waist = CFrame.Angles(0, -yaw, 0) * move.Waist
 - [ ] 80 to 100 ms simulated ping: hold still reads as contact
 - [ ] `Config.Attacks` has no diff; console clean
 - [ ] Phone view: the coil and contact read at small size
+
+## Five captures for the review
+
+Real attacks, not `DebugAttack` (it shows no lunge). Slow motion if possible, same angles before and after.
+
+| # | Moment | Camera |
+| --- | --- | --- |
+| 1 | Sword, 5 fast clicks on a dummy, then slow single clicks. Stills at the contact of hits 2 and 3 | Side-on from the character's right, chest height, 12 studs |
+| 2 | Finisher thrust, windup to return: once with a dummy at 4 studs, once with nobody (full lunge) | Side-on from the right, at knee height, floor line visible, 10 studs |
+| 3 | Jab, cross, kick, jab, fast, standing and then moving. Still at the kick's contact and at its landing | Side-on from the right, hip height, whole body and floor visible, 10 studs |
+| 4 | Unarmed: start, jog, a wide curve, sprint, hard stop. Then shift lock: jog straight while sweeping the camera | Behind and 45 degrees to one side, 14 studs; the shift lock part from the player's own camera |
+| 5 | Sword: walk, sprint at 26, hard stop | Side-on, tracking the character, hip height, 14 studs |
+
+Then replay capture 1 once from the normal phone camera with 80 to 100 ms simulated ping, to judge the impact hold.
 
 ## References
 
