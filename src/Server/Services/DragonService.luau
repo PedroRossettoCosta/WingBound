@@ -4,7 +4,39 @@ local Tags = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared.ConfigDragon)
 local Rig = require(Shared.Modules.DragonRig)
+local Combat = require(script.Parent.CombatService)
+local Net = require(Shared.Modules.Net)
+local staggerDuration = require(Shared.Config).Combat.WINDUP_STAGGER
 local Service = {}
+
+-- Standalone yard bounds until the slice markers exist.
+local lower = Vector3.new(-C.FallbackRadius, -C.ZoneDepth, -C.FallbackRadius)
+local upper = Vector3.new(C.FallbackRadius, C.Ceiling, C.FallbackRadius)
+local function loadZone()
+	local module = script.Parent:FindFirstChild("WorldService")
+	if not module or not module:IsA("ModuleScript") then return end
+	local world = require(module)
+	world.whenReady()
+	local yard = world.getMarker("YardCenter")
+	if not yard or not world.getMarker("OutpostLanding") then return end
+	local lo, hi = yard.Position, yard.Position
+	for _, name in {"BridgeStart", "BridgeCheckpoint1", "BridgeCheckpoint2", "BridgeCheckpoint3",
+		"BridgeEnd", "WoodsEntrance", "DragonSpot1", "DragonSpot2", "DragonSpot3", "DragonSpot4",
+		"DragonSpot5", "DragonSpot6", "OutpostLanding", "RaiderSpawn1", "RaiderSpawn2",
+		"RaiderSpawn3", "RaiderSpawn4", "CaptainSpawn"} do
+		local marker = world.getMarker(name)
+		if marker then
+			lo = lo:Min(marker.Position)
+			hi = hi:Max(marker.Position)
+		end
+	end
+	lower = lo - Vector3.new(C.ZoneMargin, C.ZoneDepth, C.ZoneMargin)
+	upper = hi + Vector3.new(C.ZoneMargin, C.Ceiling, C.ZoneMargin)
+end
+
+local function constrain(pos: Vector3): Vector3
+	return pos:Max(lower):Min(upper)
+end
 local powers: {[string]: string} = {
 	Brown = "Stoneguard", Green = "Briar", Navy = "Undertow",
 	Red = "Ember", White = "Frost", Black = "Eclipse",
@@ -87,7 +119,7 @@ function Service.mount(player: Player): boolean
 	params.FilterDescendantsInstances = {char}
 	params.RespectCanCollide = true
 	local hit = workspace:Raycast(root.Position, -Vector3.yAxis * (hum.HipHeight + root.Size.Y + 2), params)
-	if not hit or hit.Normal.Y < 0.65 then return false end
+	if not hit or hit.Normal.Y < 0.65 or constrain(hit.Position) ~= hit.Position then return false end
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < 0.01 then return false end
 	local dragon = Service.spawnWild(id, CFrame.new(hit.Position))
@@ -108,22 +140,51 @@ function Service.mount(player: Player): boolean
 	return true
 end
 
-local function breathe(player: Player, r: Ride)
+-- Mirror CombatService.stun through its registered entity until a public helper exists.
+local function stagger(npc: Model, attacker: Model)
+	local entity = Combat.getEntity(npc)
+	if entity then
+		entity.stunnedUntil = math.max(entity.stunnedUntil, os.clock() + staggerDuration)
+		entity.defending = false
+		entity.defendPressAt = nil
+		entity.attackToken += 1
+		entity.phase = "Idle"
+		entity.bufferedAttack = nil
+	end
+	Net.get("CombatFX"):FireAllClients(Net.FX.Stagger, npc, attacker, staggerDuration)
+end
+
+local function breathe(player: Player, r: Ride?)
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart")
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not Service.getDragon(player) or not char or not root or not root:IsA("BasePart")
+		or not hum or hum.Health <= 0 or char:GetAttribute("Stunned") then return end
 	local now = workspace:GetServerTimeNow()
 	if now < (player:GetAttribute("BreathReadyAt") or 0) then return end
 	player:SetAttribute("BreathReadyAt", now + C.BreathCooldown)
-	local origin = r.root.Position
-	local aim = (r.facing - Vector3.yAxis * (if r.mode == "Ground" then 0.1 else 0.8)).Unit
+	local origin = root.Position
+	local facing = if r then r.facing else root.CFrame.LookVector
+	local aim = (facing - Vector3.yAxis * (if r and r.mode ~= "Ground" then 0.8 else 0.1)).Unit
 	remote:FireAllClients(origin, aim)
-	for _, npc in Tags:GetTagged("CombatNPC") do
+	-- Other enemies must not shield the rest of a pack from the cone.
+	local enemies = Tags:GetTagged("CombatNPC")
+	local params = RaycastParams.new()
+	local ignored: {Instance} = table.clone(enemies)
+	table.insert(ignored, char)
+	params.FilterDescendantsInstances = ignored
+	params.RespectCanCollide = true
+	for _, npc in enemies do
 		if not npc:IsA("Model") or not npc:IsDescendantOf(workspace) or Players:GetPlayerFromCharacter(npc) then continue end
 		local target = npc:FindFirstChild("HumanoidRootPart")
 		local hum = npc:FindFirstChildOfClass("Humanoid")
-		if not hum or not target or not target:IsA("BasePart") then continue end
+		if not hum or hum.Health <= 0 or not target or not target:IsA("BasePart") then continue end
 		local delta = target.Position - origin
 		if delta.Magnitude > C.BreathRange or delta.Unit:Dot(aim) < C.BreathCos then continue end
-		local hit = workspace:Raycast(origin, delta, r.params)
-		if not hit or hit.Instance:IsDescendantOf(npc) then hum:TakeDamage(C.BreathDamage) end
+		if not workspace:Raycast(origin, delta, params) then
+			stagger(npc, char)
+			hum:TakeDamage(C.BreathDamage)
+		end
 	end
 end
 
@@ -139,21 +200,27 @@ local function input(player: Player, action: any, direction: any)
 	end
 	if typeof(action) ~= "string" or direction ~= nil or now < (actions[player] or 0) then return end
 	actions[player] = now + C.ActionInterval
-	if not r then
+	if action == "Fire" then
+		breathe(player, r)
+	elseif not r then
 		if action == "Mount" then Service.mount(player) end
 	elseif r.hum.Health > 0 and r.root.Parent == player.Character then
-		if action == "Fire" then
-			breathe(player, r)
-		elseif action == "Mount" and r.mode == "Ground" then
+		if action == "Mount" and r.mode == "Ground" then
 			Service.dismount(player)
-		elseif action == "Fly" then
-			mode(player, r, if r.mode == "Fly" then "Land" else "Fly")
+		elseif action == "Up" then
+			local rise = if r.mode == "Ground" then C.Clearance else C.AltitudeStep
+			local base = if r.mode == "Fly" then r.altitude else r.pos.Y
+			r.altitude = math.min(upper.Y, base + rise)
+			mode(player, r, "Fly")
+		elseif action == "Down" and r.mode ~= "Ground" then
+			r.altitude = math.max(lower.Y, math.min(r.pos.Y, r.altitude) - C.AltitudeStep)
+			mode(player, r, "Land")
 		end
 	end
 end
 
 local function step(player: Player, r: Ride, dt: number)
-	if not r.root.Anchored or not r.root:IsDescendantOf(workspace) or r.root.Parent ~= player.Character
+	if constrain(r.pos) ~= r.pos or not r.root.Anchored or not r.root:IsDescendantOf(workspace) or r.root.Parent ~= player.Character
 		or not r.dragon.Parent or r.hum.Health <= 0 or not r.hum.Parent
 		or (r.root.Position - r.pos - Vector3.yAxis * r.offset).Magnitude > 2 then
 		Service.dismount(player)
@@ -176,17 +243,21 @@ local function step(player: Player, r: Ride, dt: number)
 		local diff = math.atan2(math.sin(target-yaw), math.cos(target-yaw))
 		r.facing = CFrame.Angles(0, yaw + math.clamp(diff, -5*dt, 5*dt), 0).LookVector
 	end
-	local pos = r.pos + travel
+	local pos = constrain(r.pos + travel)
 	local floor = workspace:Raycast(pos + Vector3.yAxis, -Vector3.yAxis * C.ProbeDepth, r.params)
 	local landing = r.mode == "Land" and floor and floor.Normal.Y >= 0.65
+		and floor.Position.Y >= lower.Y and r.altitude <= floor.Position.Y + C.AltitudeStep
 	local goal = r.altitude
 	if floor then
-		goal = floor.Position.Y + (if landing then 0 else C.Clearance)
-		if not landing then r.altitude = goal end
+		goal = if landing then floor.Position.Y else math.max(goal, floor.Position.Y + C.AltitudeStep)
 	end
 	local dy = math.clamp(goal - pos.Y, -C.Climb*dt, C.Climb*dt)
 	if dy > 0 and workspace:Raycast(pos, Vector3.yAxis * (r.offset + 3 + dy), r.params) then dy = 0 end
-	r.pos = pos + Vector3.yAxis * dy
+	local displacement = pos + Vector3.yAxis * dy - r.pos
+	if displacement.Magnitude > C.Speed * dt then
+		displacement = displacement.Unit * C.Speed * dt
+	end
+	r.pos = constrain(r.pos + displacement)
 	if landing and math.abs(goal - r.pos.Y) < 0.01 then
 		mode(player, r, "Ground")
 		r.velocity = Vector3.zero
@@ -196,6 +267,7 @@ local function step(player: Player, r: Ride, dt: number)
 end
 
 function Service:Start()
+	loadZone()
 	local function join(player: Player)
 		player:SetAttribute("Mounted", false)
 		player:SetAttribute("BreathReadyAt", 0)
