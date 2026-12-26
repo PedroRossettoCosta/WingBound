@@ -48,6 +48,19 @@ Before designing or building combat, movement, animation, UI, progression or gam
 - Base ourselves on them, never copy: no names, assets, art, animations or UI lifted from them. Original names only.
 - Capi can be asked for deeper research via the bridge repo (numbered questions).
 
+## Skills per role (installed for every agent)
+Same skills for Claude (`~/.claude/skills`), Codex (`~/.agents/skills`) and Gemini CLI (`~/.gemini/skills`). If your tool doesn't load a skill by itself, open its `SKILL.md` in `~/.claude/skills/<name>/` and follow it. In Roblox work also call `list_roblox_skills` (Roblox Studio MCP) and load the ones that fit.
+
+- **Everyone writing Luau:** `luau-best-practices`, `roblox-luau`, `roblox-studio-workflow`, `roblox-game`.
+- **Lead Engineer / Senior Dev / Security:** `roblox-networking` (remotes, rate limits, anti-exploit, hit validation), `roblox-datastores` (saving, session lock), `roblox-characters`, `roblox-physics`, `save-systems`, `performance-optimization`.
+- **Game Director / Balance:** `game-feel`, `rpg` (stats, XP curves, damage), `roblox-simulator-economy` (economy maths, paid-random-item odds), `level-design`, `game-docs`.
+- **Animation (Lead Animator, Animation Specialist, Neon drafts):** `anim-game-development`, `anim-anticipation-payoff`, `anim-exaggerated-clarity`, `anim-timing-mastery`, `game-feel`.
+- **NPC / enemy AI:** `game-ai`, `ai-behavior-trees-utility-ai`.
+- **UI/UX + HUD:** `game-ui-ux`, `roblox-ui`, `input-systems`, `camera-systems`.
+- **Audio:** `audio-design`.
+- **QA:** `performance-optimization`, Roblox MCP skills `rbx-unit-test`, `rbx-device-simulator-lua`, `rbx-network-simulator`, `rbx-perf-profiling`, `rbx-debug`.
+- **Producer / tool choice:** `capi-toolbox` (catalog of tools Capi vetted), `maestri`, `maestri-manager`, `maestri-workspace`, `maestri-routines`.
+
 ## Reporting lines
 - Everyone reports to the Producer (Sonnet). Producer escalates creative/architecture calls to Opus.
 - Astra and Neon never coordinate sideways: specs go down from Sonnet, diffs come back up for review.
