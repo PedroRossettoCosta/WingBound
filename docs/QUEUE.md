@@ -320,7 +320,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-038: Nicer story cards  [M5]
-- Status: UI Designer, started 08:45
+- Status: merged (1b1b37b), Engineer PASS; three small notes with the UI Designer; not in Studio yet, waits until Pedro is done testing there
 - Owner: UI Designer; code review by the Engineer
 - Owned directory: card code in `src/Client/Controllers/QuestController.luau`, card values in `src/Shared/ConfigUI.luau`
 - Spec: the cards "Your first year begins again", "Name your dragon", the trial warning and choice, and "To be continued" look plain: text floating in a big empty box. Same style as the HUD, clear for children, thumb-size buttons on a 667x375 phone, short appear animation. No new pictures, no ForgeGUI. Names, texts and what the buttons send stay the same. Do not touch the swipe countdown (T-037).
