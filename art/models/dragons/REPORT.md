@@ -1,5 +1,51 @@
 # Dragon Models Report (3D Artist)
 
+## T-030 brown 2: READY FOR REVIEW
+
+- **Status:** `READY FOR REVIEW` (Step 1: shared script changes 1–4 from `docs/T-030-review-2.md` in `art/models/dragons/build_dragon_v2.py`; Step 2: rebuilt Brown, Red, and Green; Step 3: rendered compare & side for all three, Brown front breast, front wings, breast close-up, and a large `2176×620` (`720 px`/dragon) same-scale 3-silhouette sheet; Step 4: report updated; stopped here awaiting Art Director review — Navy, White, and Black NOT started)
+- **Branch:** `agent/artist-3d`
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero Studio, zero downloads, zero paid tools, no `maestri ask`; all v1 `WB_Dragon_*` files untouched).
+
+### Status of T-030 Review 2 Changes (`t030b2_r2`)
+1. **Wing outlines (explicit side-view `(y, z)` finger tips & `>=15%` bay scallops) — `fixed`:**
+   - Replaced height/chord tip scaling with explicit final `(y, z)` tip positions in `DragonAnatomyV2` (each mid point moved by half its tip's delta; wrist, elbow, and span unchanged):
+     - **Red (kept):** `(1.45, 13.85)`, `(5.20, 10.10)`, `(6.45, 8.20)`, `(6.15, 7.45)`, `sag = 0.18` (slanted triangle).
+     - **Green (f1 swallow point):** `f1 = (4.20, 14.60)`, `f2..f4` preserved (`chord 0.90`), `sag = 0.25`.
+     - **Brown (broad squared fan):** `(0.50, 13.40)`, `(6.80, 12.20)`, `(7.80, 9.20)`, `(7.20, 7.20)`, `sag = 0.22`.
+   - Verified in the large `2176×620` (`720 px` per dragon) same-scale silhouette sheet (`WB_DragonV2_t030_silhouettes_3.png`): every bay between two claws dips cleanly `>= 15%` of claw-to-claw distance, and the three wing outlines alone read unmistakably apart.
+2. **Brown head (boxy muzzle, jaw/chin spikes, backward ram horn) — `fixed`:**
+   - Muzzle (`y <= -1.18` on upper & jaw rings): `rx × 1.25`, `rz × 1.35`; brow rings `rz × 1.30`; nostrils shifted `+0.14` up (with nostril no-scale clear zone moved `+0.14` to match). Automated `[HEAD_CHECK]` verified muzzle depth at `y = -1.76` is **`82.1%`** of eye depth (`1.62 / 1.98`, passing `>= 72%`).
+   - Added 3 jaw spikes per side (base radius `0.16`, pointing `(±0.3, 0.7, -0.65)`, lengths `0.85`, `0.65`, `0.45`) plus chin spike at `(0, -1.90, -0.50)` length `0.45`, and extended `is_head` skinning cleanly down to `A.p_head.z - 1.65`.
+   - Replaced ram horn curve with exact 5-point path ending at `(±1.20, 0.70, -1.15)` behind the jaw hinge (deleted the forward tusk point) and set `horn_tip` to `#6E5440`. Verified in `WB_DragonV2_Medium_Brown_side.png`: zero horn reaches forward of the jaw hinge.
+3. **Chest column (real overlap, shaded plates, no painted teeth — all dragons) — `fixed`:**
+   - Set real shingled overlap (`proud_bot = 0.22`, `proud_mid = 0.11`, `proud_top = 0.01`, plus centre keel `+0.08` at `u = 0` tapering to `0` by `|u| = 0.30`; gently scaled `0.58 -> 1.00` over the top 4 narrow throat plates `u_ch < 0.40` so the throat profile stays sleek in side view while keeping exact `0.22 + 0.08` across the breast).
+   - Shaded each plate per vertex row from `72%` brightness at top -> `88%` mid -> `100%` bottom; removed the painted groove line completely, keeping groove colour on the recessed 3D lip/underside faces only.
+   - Updated Brown chest colour to `#9C7650`. Verified in `WB_DragonV2_Medium_Brown_t030b2_r2_front_breast.png` and all 3 compare renders: each plate casts a clean real shadow onto the next with zero sawtooth, and Red's chest plates read clearly again.
+4. **Brown saddle & front-wing texture fault — `fixed`:**
+   - Updated Brown saddle to `#3A2A24` seat / `#54403A` lip (`>45%` darker than Brown's `#6E4229` body; clearly legible in both compare and side renders).
+   - **Root cause found & fixed for the dark-blue/tan square wing fault in `front_breast.png`:** `render_silhouette()` in `render_v2_compare.py` had called `m.data.materials.clear()`, which reset every polygon's `material_index` to `0` (`Mat_DragonV2_Body`), causing the wings on subsequent renders (`front_breast`, `front_wings`) to shade with the body texture/roughness/normal map! Fixed `render_silhouette()` to swap material slots **in place** (preserving all `material_index` assignments). In addition, replaced `smart_project` on `wings_only_obj` in `build_dragon_v2.py` with clean perimeter seams + `ANGLE_BASED` unwrap so wing membranes bake as 4 flat, spotless fan islands with zero edge-on ribbons.
+   - Verified both wings directly from the front in `WB_DragonV2_Medium_Brown_t030b2_r2_front_wings.png` and `WB_DragonV2_Medium_Brown_t030b2_r2_front_breast.png`: 100% clean matte bronze-tan leather with zero texture glitches.
+
+### Asset & Render Summary (`t030b2_r2`)
+| Asset | Working Name | Triangles (`<=20,000`) | Bones | Standing Bounds (studs) | `minZ` | Body UV Density | Baked Maps (`1024×1024`) | glTF |
+| --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
+| `WB_DragonV2_Medium_Red` | Ember Crest v2 | **19,246** | 17 | `31.4W × 18.8L × 17.6H` | `0.00` | **33.6 px/stud** (`54.8%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Small_Green` | Verdant Glider v2 | **19,246** | 17 | `23.7W × 15.3L × 14.6H` | `0.00` | **34.4 px/stud** (`54.3%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Medium_Brown` | Canyon Ridgeback v2 | **19,244** | 17 | `27.9W × 18.2L × 16.4H` | `0.00` | **31.4 px/stud** (`51.8%`) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+
+- **Renders for review (`art/models/dragons/renders/`):**
+  - **Brown:** `WB_DragonV2_Medium_Brown_t030b2_r2_compare.png` (`_hero.png`), `WB_DragonV2_Medium_Brown_side.png`, `WB_DragonV2_Medium_Brown_t030b2_r2_front_breast.png`, `WB_DragonV2_Medium_Brown_t030b2_r2_front_wings.png`, `WB_DragonV2_Medium_Brown_t030b2_r2_closeup_breast.png`
+  - **Red:** `WB_DragonV2_Medium_Red_t030b2_r2_compare.png` (`_hero.png`), `WB_DragonV2_Medium_Red_side.png`
+  - **Green:** `WB_DragonV2_Small_Green_t030b2_r2_compare.png` (`_hero.png`), `WB_DragonV2_Small_Green_side.png`
+  - **Large same-scale 3-silhouette sheet (`2176×620`, `720 px` per dragon, `Red | Green | Brown`):** `WB_DragonV2_t030_silhouettes_3.png`
+
+### Honest Notes & Items Not Finished
+1. **Brown Body UV density (`31.4 px/stud`):** Still `0.6 px/stud` below `32` due to Brown's larger `548.9` sq-stud body area (`0` failed unwrap islands, only `59` low-px faces); scales read cleanly in the 768px close-ups.
+2. **Side-view chest edge:** With the real `0.22` overlap + `+0.08` keel, the lower V-tips of the overlapping breast plates create visible stepped shingles along the lower chest edge in strict side silhouette (`WB_DragonV2_t030_silhouettes_3.png` & side views), softened on the upper throat via the gentle throat taper.
+3. **Not finished (stopped for review):** **Dark Navy Blue, White, and Black** have NOT been started; waiting for Art Director review on Brown first. Not imported into Roblox Studio.
+
+---
+
 ## T-030 brown: READY FOR REVIEW
 
 - **Status:** `READY FOR REVIEW` (Step 1: shared script `art/models/dragons/build_dragon_v2.py` updated with all 5 items from `docs/T-030-review-1.md`; Step 2: Brown built from `art/concepts/dragon_02_brown_epic.png`; Step 3: Red and Green rebuilt with the shared script and verified against their approved look; Step 4: compare & side renders for all three, same-scale 3-silhouette sheet, and Brown breast close-up + front breast view; stopped here awaiting Art Director review before building Navy, White, and Black)
