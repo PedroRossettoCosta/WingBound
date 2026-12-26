@@ -96,8 +96,8 @@ Before designing or building combat, movement, animation, UI, progression or gam
 ### Models and terminals
 | Agent | Runs as | Model id | MCPs |
 | --- | --- | --- | --- |
-| Producer | Claude Code, ground floor | `opus` for now (Pedro's preference, 2026-12-26); Sonnet 5.6 is the planned default | Roblox_Studio, blender |
-| Opus | Claude Code | `opus` (Opus 5.6) | Roblox_Studio, blender |
+| Producer | Claude Code, ground floor, terminal "Claude Code Manager" | `sonnet` (Sonnet 5.6, switched 2026-12-26) | Roblox_Studio, blender |
+| Opus | Claude Code, `--strict-mcp-config` with `~/.claude/wingbound-opus-mcp.json` | `opus` (Opus 5.6) | Roblox_Studio, blender, plus Claude Code's built-in claude-artifacts, claude-in-chrome, memory |
 | Astra | Codex with `--approve-for-me` | `gpt-6.3-astra` | Roblox_Studio, blender |
 | Sol | Codex with `-p sol --approve-for-me` (profile `~/.codex/sol.config.toml`) | `gpt-6.2-sol` | none, on purpose |
 | Neon | Antigravity desktop, off-canvas | Gemini 4 Neon | blender |
@@ -118,6 +118,8 @@ Before designing or building combat, movement, animation, UI, progression or gam
 - Studio remembers Script Sync per folder and file name, so the dev copy starts unsynced. Before editing, check that it is off or points at Astra's floor.
 - Before any Studio call, run `list_roblox_studios` and use the id whose file is `WingBound_dev.rbxl`. If only `WingBound.rbxl` is open, stop and tell the Producer.
 - Code goes back through git. Models, parts and UI made in the dev copy do not reach the main place by themselves: list them in the task's Log so Pedro can bring them over.
+
+- Presets, roles and floors (`agent/<name>` worktrees in `Documents\GitHub\.maestri\floors\`) exist for Opus, Astra, Sol and Neon. Role terminals start in a nested folder, so the presets pass `--add-dir <floor>`. Neon is not recruited: `agy` is not installed.
 
 ### Directory ownership (one writer per directory)
 | Path | Writer |

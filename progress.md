@@ -42,6 +42,8 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- **Team recruited** (after PRs #2 and #3 merged): Opus, Astra, Sol have their own floors. Opus passed its hello check. Astra and Sol wait for Pedro to answer Codex's "Trust this folder?". Neon waits for `agy` (not installed). Producer is now Sonnet 5.6.
+- **Opus reviewed the combat tuning (T-002)**, read-only, nothing playtested: no security hole found, three HIGH gameplay flaws (NPC light windup 0.25 s, sweep vs escape cooldown, whiffs hold the pressure lock). Don't call M2 done until fixed (T-003, parked). Details in `docs/QUEUE.md`.
 - **Team setup** (branch `setup/team`): guardrail hooks (git pre-push for all agents, Claude PreToolUse guard, tested), `docs/QUEUE.md`, `docs/queue/neon.md`, `docs/RESEARCH.md`, `docs/morning-report-template.md`, role prompts in `docs/roles/`, models/MCPs/directory ownership in `docs/team.md`. Codex now has the Studio and Blender MCPs. Gemini CLI is refused by Google for personal accounts, so Neon runs in Antigravity (off-canvas). **Still to do:** Maestri presets, roles, floors and recruiting (needs Maestro Mode on the Producer terminal). Astra and Sol use Codex's automatic reviewer (`--approve-for-me`, Pedro approved).
 - **Combat tuning of 2026-12-03 committed** on `feat/combat-tuning-1203` (it had never been committed; Studio and disk matched). Agents check it in T-001 and T-002 of `docs/QUEUE.md`. Dev copy of the place: `Documents\Roblox Games\WingBound-dev\WingBound_dev.rbxl`. No new game work done.
 - **Agent team structure** (user's own rules): `docs/team.md` is now the canonical team setup for Maestri (roles per model, autonomy rules, guardrails, overnight protocol). `progress.md` = its STATE.md.
