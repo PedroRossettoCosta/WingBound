@@ -12,6 +12,7 @@ local PALETTE = ConfigWorld.Palette
 local WOODS = ConfigWorld.Woods
 
 type Segment2D = { a: Vector2, b: Vector2 }
+type TrailSpec = { from: Vector3, to: Vector3, width: number }
 
 local WoodsBuilder = {}
 
@@ -252,7 +253,8 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 			cframe = CFrame.new(bluff.pos),
 			color = PALETTE.BasaltCliff,
 			material = Enum.Material.Slate,
-			canQuery = false,
+			canCollide = true,
+			canQuery = true,
 			castShadow = false,
 			parent = parent,
 		})
@@ -307,25 +309,22 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	local hub2 = Vector3.new(280, WOODS.FLOOR_Y, 0)
 	local hub3 = Vector3.new(365, WOODS.FLOOR_Y, 0)
 
-	local trailPairs = {
-		{ WOODS.ENTRANCE_POS, hub1, 12 },
-		{ hub1, hub2, 10 },
-		{ hub2, hub3, 10 },
-		{ hub1, WOODS.CLEARINGS[1].center, 9 },
-		{ hub1, WOODS.CLEARINGS[2].center, 9 },
-		{ hub2, WOODS.CLEARINGS[3].center, 9 },
-		{ hub2, WOODS.CLEARINGS[4].center, 9 },
-		{ hub3, Vector3.new(395, WOODS.FLOOR_Y, -56), 9 },
-		{ hub3, Vector3.new(398, WOODS.FLOOR_Y, 64), 9 },
+	local trailSpecs: { TrailSpec } = {
+		{ from = WOODS.ENTRANCE_POS, to = hub1, width = 12 },
+		{ from = hub1, to = hub2, width = 10 },
+		{ from = hub2, to = hub3, width = 10 },
+		{ from = hub1, to = WOODS.CLEARINGS[1].center, width = 9 },
+		{ from = hub1, to = WOODS.CLEARINGS[2].center, width = 9 },
+		{ from = hub2, to = WOODS.CLEARINGS[3].center, width = 9 },
+		{ from = hub2, to = WOODS.CLEARINGS[4].center, width = 9 },
+		{ from = hub3, to = Vector3.new(395, WOODS.FLOOR_Y, -56), width = 9 },
+		{ from = hub3, to = Vector3.new(398, WOODS.FLOOR_Y, 64), width = 9 },
 	}
 
 	local trailSegments: { Segment2D } = {}
-	for i, seg in trailPairs do
-		local a = seg[1] :: Vector3
-		local b = seg[2] :: Vector3
-		local w = seg[3] :: number
-		buildTrailSegment(ctx, trailsFolder, `Trail_{i}`, a, b, w, i)
-		table.insert(trailSegments, { a = Vector2.new(a.X, a.Z), b = Vector2.new(b.X, b.Z) })
+	for i, seg in trailSpecs do
+		buildTrailSegment(ctx, trailsFolder, `Trail_{i}`, seg.from, seg.to, seg.width, i)
+		table.insert(trailSegments, { a = Vector2.new(seg.from.X, seg.from.Z), b = Vector2.new(seg.to.X, seg.to.Z) })
 	end
 
 	-- Warm lantern guideposts at trail junctions so the woods are atmospheric and easy to navigate.

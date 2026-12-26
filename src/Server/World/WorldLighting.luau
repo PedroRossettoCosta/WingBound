@@ -1,6 +1,7 @@
 --!strict
 -- Applies WingBound's atmospheric lighting and post-processing from ConfigWorld.Lighting.
--- Idempotent: updates existing WB_* effects in place instead of duplicating them.
+-- Idempotent: reuses existing effects by class (and disables duplicate PostEffects of the same class)
+-- so place-authored effects never stack, without deleting anything we did not create.
 
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -9,16 +10,22 @@ local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 
 local WorldLighting = {}
 
-local function getOrCreate(className: string, name: string): Instance
-	local existing = Lighting:FindFirstChild(name)
-	if existing and existing.ClassName == className then
-		return existing
+local function findOrCreateByClass(className: string, defaultName: string): Instance
+	local chosen: Instance? = nil
+	for _, child in Lighting:GetChildren() do
+		if child.ClassName == className then
+			if not chosen then
+				chosen = child
+			elseif child:IsA("PostEffect") then
+				child.Enabled = false
+			end
+		end
 	end
-	if existing then
-		existing:Destroy()
+	if chosen then
+		return chosen
 	end
 	local inst = Instance.new(className)
-	inst.Name = name
+	inst.Name = defaultName
 	inst.Parent = Lighting
 	return inst
 end
@@ -45,7 +52,7 @@ function WorldLighting.apply(presetName: string?)
 	end)
 
 	-- Atmosphere gives clear aerial depth between Highspire Citadel, Eldervale Woods, and Cinderwatch Outpost.
-	local atmosphere = getOrCreate("Atmosphere", "WB_Atmosphere") :: Atmosphere
+	local atmosphere = findOrCreateByClass("Atmosphere", "WB_Atmosphere") :: Atmosphere
 	atmosphere.Density = preset.AtmosphereDensity
 	atmosphere.Offset = preset.AtmosphereOffset
 	atmosphere.Color = preset.AtmosphereColor
@@ -53,19 +60,19 @@ function WorldLighting.apply(presetName: string?)
 	atmosphere.Glare = preset.AtmosphereGlare
 	atmosphere.Haze = preset.AtmosphereHaze
 
-	local bloom = getOrCreate("BloomEffect", "WB_Bloom") :: BloomEffect
+	local bloom = findOrCreateByClass("BloomEffect", "WB_Bloom") :: BloomEffect
 	bloom.Enabled = true
 	bloom.Intensity = preset.BloomIntensity
 	bloom.Size = preset.BloomSize
 	bloom.Threshold = preset.BloomThreshold
 
-	local cc = getOrCreate("ColorCorrectionEffect", "WB_ColorCorrection") :: ColorCorrectionEffect
+	local cc = findOrCreateByClass("ColorCorrectionEffect", "WB_ColorCorrection") :: ColorCorrectionEffect
 	cc.Enabled = true
 	cc.Contrast = preset.Contrast
 	cc.Saturation = preset.Saturation
 	cc.TintColor = preset.TintColor
 
-	local sunRays = getOrCreate("SunRaysEffect", "WB_SunRays") :: SunRaysEffect
+	local sunRays = findOrCreateByClass("SunRaysEffect", "WB_SunRays") :: SunRaysEffect
 	sunRays.Enabled = true
 	sunRays.Intensity = preset.SunRaysIntensity
 	sunRays.Spread = preset.SunRaysSpread
