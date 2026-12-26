@@ -345,11 +345,11 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
     print(f"[SILHOUETTE_OK] {out_png}")
 
 
-def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int = 128, panel_h: int = 112):
+def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int = 720, panel_h: int = 620):
     """
     Renders multiple dragon .blend files as solid black side silhouettes at the EXACT SAME WORLD SCALE
-    (shared orthographic scale + shared z=0 floor baseline), each dragon ~100px wide on the largest reference,
-    stitched side-by-side into one review sheet!
+    (shared orthographic scale + shared z=0 floor baseline), >=700 px wide per dragon so wing outlines
+    and bay scallops can be compared clearly side by side!
     """
     # Pass 1: measure max Y-span and max Z-height across all blends (Frame 1 standing pose)
     max_y_span = 1.0
@@ -417,7 +417,7 @@ def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int =
         except OSError:
             pass
 
-    div = np.full((panel_h, 4, 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
+    div = np.full((panel_h, 8, 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
     chunks = []
     for i, arr in enumerate(panels):
         if i > 0:
@@ -559,6 +559,13 @@ def main():
             bpy.context.scene.render.filepath = out_fr
             bpy.ops.render.render(write_still=True)
             print(f"[FRONT_BREAST_OK] {out_fr}")
+            # Also render full front view showing BOTH wings + front breast (verifies Review 2 Change 4 wing texture fix!)
+            setup_eevee(1024, 768, samples=32)
+            frame_camera(cam_obj, p1, 0.0, 5.0, margin=1.08)
+            out_fw = os.path.join(renders_dir, f"{base_name}_{tag}_front_wings.png")
+            bpy.context.scene.render.filepath = out_fw
+            bpy.ops.render.render(write_still=True)
+            print(f"[FRONT_WINGS_OK] {out_fw}")
         return
 
     # 2. REQUIRED Review 2 deliverable: Hero render WITH NORMAL MAP OFF (phone fallback check!)
