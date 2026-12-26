@@ -503,6 +503,23 @@ end
 
 -- ===== public API =====
 
+local function current(e: Entity): boolean
+	return _entities[e.model] == e and isAlive(e) and (not e.player or e.player.Character == e.model)
+end
+
+function CombatService.markCombat(e: Entity): boolean
+	if not current(e) then return false end
+	markCombat(e)
+	return true
+end
+
+function CombatService.stagger(e: Entity, duration: number): boolean
+	if not current(e) or not (duration > 0 and duration < math.huge) then return false end
+	e.bufferedAttack = nil
+	stun(e, duration)
+	return true
+end
+
 function CombatService.avoidTrialSwipe(model: Model): boolean
 	local e = _entities[model]
 	if not e or not isAlive(e) or isStunned(e) then return false end
