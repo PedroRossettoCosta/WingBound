@@ -233,7 +233,7 @@ local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame
 	out[side .. "Ankle"] = (llRot * leg.ankle0.Rotation):Inverse() * ft.Rotation * leg.ankle1.Rotation
 end
 
-function FootLock.step(model: Model, pose: Pose, dt: number): Pose
+function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?): Pose
 	local rig = getRig(model)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
@@ -264,9 +264,22 @@ function FootLock.step(model: Model, pose: Pose, dt: number): Pose
 		if not (hipT and kneeT and ankleT) then
 			return pose
 		end
+		-- A striking leg follows its own animation. Undo the procedural sink at the
+		-- hip in joint space so all three original rotations remain intact.
+		if free and free[side] then
+			local lift = (lt * leg.hip0):VectorToObjectSpace(Vector3.yAxis * rigState.sink)
+			hipT += lift
+			pose[side .. "Hip"] = hipT
+			leg.stepFrom, leg.stepTo, leg.stepFromRot = nil, nil, nil
+			leg.stepT = 0
+		end
 		local ul = lt * leg.hip0 * hipT * leg.hip1:Inverse()
 		local ll = ul * leg.knee0 * kneeT * leg.knee1:Inverse()
 		local ft = ll * leg.ankle0 * ankleT * leg.ankle1:Inverse()
+		if free and free[side] then
+			leg.planted = (ll * leg.ankle0).Position
+			leg.plantedRot = ft.Rotation
+		end
 		fk[side] = { ul = ul, ll = ll, ft = ft, hip = (lt * leg.hip0).Position, knee = (ul * leg.knee0).Position, ankle = (ll * leg.ankle0).Position }
 	end
 
@@ -287,7 +300,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number): Pose
 		local dirn = if speed > 0.5 then vel / speed else nil
 		local best, bestSide = -math.huge, nil
 		for side, leg in rig.legs do
-			if leg.planted and not leg.stepTo then
+			if not (free and free[side]) and leg.planted and not leg.stepTo then
 				local err = (flat(leg.planted) - flat(fk[side].ankle)).Magnitude
 				-- turning in place (shift lock + camera): the body twists away from the planted foot;
 				-- once it is more than TURN_TRIGGER off, count it as far enough to step
@@ -352,6 +365,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number): Pose
 
 	local out = table.clone(pose)
 	for side, leg in rig.legs do
+		if free and free[side] then continue end
 		local f = fk[side]
 		if not leg.planted then
 			leg.planted = f.ankle

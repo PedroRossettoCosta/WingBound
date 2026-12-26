@@ -1047,7 +1047,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt)
+		pose = FootLock.step(state.model, pose, dt, nil)
 	else
 		FootLock.reset(state.model)
 	end
@@ -1159,6 +1159,8 @@ local function isFistAttack(action: any): boolean
 		and string.sub(action.attackName, 1, 4) == "Fist"
 end
 
+local FREE_RIGHT = { Right = true }
+local FREE_LEFT = { Left = true }
 local function stepFists(state: State, dt: number, elapsed: number)
 	local s = state :: any
 	local action = state.action :: any
@@ -1242,7 +1244,11 @@ local function stepFists(state: State, dt: number, elapsed: number)
 	-- planted feet while punching on the move (the clips are in place; the lunge moves the body)
 	local humanoid = state.model:FindFirstChildOfClass("Humanoid")
 	if target and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air and w > 0.9 then
-		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt)
+		local free = nil
+		if punch and FIST_TIMING[punch] and elapsed <= action.windup + 0.5 * action.recovery then
+			free = if punch == "UnarmedCrossL" then FREE_LEFT else FREE_RIGHT
+		end
+		local stepped = FootLock.step(state.model, table.clone(state.lastWritten), dt, free)
 		for _, name in { "RightHip", "RightKnee", "RightAnkle", "LeftHip", "LeftKnee", "LeftAnkle", "Root" } do
 			if stepped[name] then
 				writeJoint(state, name, stepped[name])
