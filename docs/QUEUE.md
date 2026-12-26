@@ -303,3 +303,11 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Spec: found by QA in T-021. Play started as desktop, then became a phone. After mounting, the button still said Mount, Fly and Off never appeared, and the Fire countdown stuck at 1; no console error. Likely cause, not proven: in `refresh()` the loop with `CAS:GetButton("WB_...")` runs before the dragon buttons are updated and waits forever when the combat buttons were never created. Fix so it cannot matter: update the dragon buttons first, then hide the combat buttons in a separate thread, at most one waiting per button, and check again that the player is still mounted before hiding. On dismount every hidden button must come back. Also have the Engineer check `applyTouchLayout` in InputController, which calls GetButton too. This may also hit a PC with a touch screen.
 - Not a bug, for T-034: seven rapid taps starting early failed the trial and restarted the year. The wider window (1.0 s, longer than the 0.5 s parry cooldown) should help; QA tests it again after T-034.
 - Fallback task: T-023
+
+### T-036: Dragons stuck at the invisible woods walls  [M4]
+- Status: merged, Engineer PASS, not in Studio yet; waiting for QA
+- Owner: Producer (own mistake from T-029)
+- Owned directory: `WoodsBuilder.luau`, one line in `DragonService.luau`
+- Spec: QA flies from DragonSpot1 to the outpost holding only the direction (a pause of about 1 s at the cliff is possible, 5 s is not), walks into all five walls on foot (must stop), and lands on the ridge, dismounts and mounts again.
+- Also seen by QA, low: LandingRingCrossA appears before the outpost rock under it while flying in.
+- Fallback task: none
