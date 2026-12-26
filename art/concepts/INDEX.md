@@ -1,224 +1,200 @@
-# WingBound Concept Art Index (T-015)
+# WingBound Concept Art Index (T-015 & T-026)
 
-Original concept art sheets, color palettes, silhouette guides, and reusable prompt templates for the WingBound vertical slice (M3/M4).
-
-- **Generated with:** Built-in Antigravity image generation (Nano Banana, inside Pedro's existing Google AI Pro plan — zero extra spend).
-- **Target aesthetic:** Stylized, kid-friendly, mobile-first Roblox fantasy (chunky readable shapes, crisp silhouette contrast at phone scale, vibrant sunlit daylight, zero gore, original IP only).
-- **Scope:** All 6 playable MVP dragon color variants from `docs/design.md` (excluding `Gray`, which is reserved for future corrupted/dark-wielder content) plus the Border Outpost and 2 bonus vertical-slice environments (`Bridge -> Yard -> Woods -> Outpost`).
-
-> **Reversible defaults logged here (no Pedro sign-off assumed):**
-> 1. Working species names (`Verdant Glider`, `Canyon Ridgeback`, `Ember Crest`, `Stormwing`, `Frostspire`, `Nightwarden`) are original placeholders — rename freely.
-> 2. Six dragon colors are paired evenly across T-012's 3 body types (2 Small/Quick, 2 Medium, 2 Large) and `docs/slice-contract.md`'s difficulties 1–3 (2 each).
-> 3. Exact RGB palettes and horn/wing/tail silhouettes are proposals for T-010 (`DragonRig` / `ConfigDragon`), T-011 (`WorldService`), and T-012 (Blender models) to review or adjust.
+Concept art sheets, realistic v2 dragon references, color palettes, sculptural shape notes, and reusable prompt templates for the WingBound vertical slice (M3/M4).
 
 ---
 
-## Asset Index
+## T-026: Epic Realistic Dragon References (v2 — Active Direction)
+
+Pedro selected [dragon_03_red_epic.png](dragon_03_red_epic.png) as the target look for dragons (*"thats how i like it, adapt the dragons to look more similar to that using our sources"*). This supersedes the v1 chunky cartoon look for dragons (v1 files stay preserved below for history).
+
+- **Tooling & Guardrails:** Built-in Antigravity image generation (Nano Banana, inside Pedro's existing plan) only. **Never used ForgeGUI. No Studio. No paid tools. Committed locally on `agent/concept-artist` only (no GitHub push per Pedro's rule).**
+- **Quota status:** Built-in image generation completed **2 of 5** new realistic renders (`Green`, `Brown`) before hitting `HTTP 429 RESOURCE_EXHAUSTED` (quota resets ~3h22m from 04:45, around **08:08 local time**). Per T-026's fallback rule, complete **v2 realistic sculptural shape notes, PBR matte-satin palettes, and ready-to-run prompts** are delivered below and in [palettes.json](palettes.json) for all five variants (including the 3 quota-blocked dragons: `DarkNavyBlue`, `WhiteBlueEyes`, `Black`).
+
+### T-026 Asset Status
+
+| File | Variant (`ConfigDragon` / `Config`) | Status | Build & Scale (`style-guide` / `ConfigDragon`) | Distinct Silhouette (Horns / Tail) |
+| --- | --- | --- | --- | --- |
+| [dragon_03_red_epic.png](dragon_03_red_epic.png) | **Ember Crest** (`Red`) | **Style Anchor** (provided) | Medium · `1.05x` / `1.08` | 3 pairs flame-curved dark-to-orange horns / barbed arrow tail |
+| [dragon_01_green_epic.png](dragon_01_green_epic.png) | **Verdant Glider** (`Green`) | **Generated (PNG, 1344x756)** | Small & Agile · `0.85x` / `0.95` | Swept ridged tan-ivory horns / organic diamond spade fin tail |
+| [dragon_02_brown_epic.png](dragon_02_brown_epic.png) | **Canyon Ridgeback** (`Brown`) | **Generated (PNG, 1344x756)** | Medium & Sturdy · `1.00x` / `0.85` | Heavy backward-curving ram horns / armored rock-club tail |
+| `dragon_04_dark_navy_blue_epic.png` | **Stormwing** (`Navy` / `DarkNavyBlue`) | **Quota blocked (`429`)** — fallback shape notes, palette & prompt ready | Small & Quick · `0.90x` / `1.00` | Twin swept needle horns + cheek fins / dual vertical rudder tail fins |
+| `dragon_05_white_blue_eyes_epic.png` | **Frostspire** (`White` / `WhiteBlueEyes`) | **Quota blocked (`429`)** — fallback shape notes, palette & prompt ready | Large & Regal · `1.30x` / `1.16` | Branched antler crown horns (ivory-to-glacier-blue) / crystal-forked tail tip |
+| `dragon_06_black_epic.png` | **Nightwarden** (`Black`) | **Quota blocked (`429`)** — fallback shape notes, palette & prompt ready | Large & Massive · `1.35x` / `1.24` | Heavy curved bull-horns + brow spikes / organic blunt twin bone-flange tail |
+
+> **Honest visual notes on the 2 generated renders:**
+> - [dragon_01_green_epic.png](dragon_01_green_epic.png) nails `dragon_03_red_epic.png`'s exact sculpted matte-satin scale finish, light-grey studio render look, clear leather rider seat behind the neck, swept tan-ivory horns, vivid emerald + cream-gold palette, and organic diamond spade tail tip. Its body frame stayed close to Red's proportions (a second pass to slim it further hit `429`), so T-022 should scale/slim the Small body down to `0.85x–0.95x` per the shape notes below.
+> - [dragon_02_brown_epic.png](dragon_02_brown_epic.png) nails `dragon_03_red_epic.png`'s exact sculpted matte-satin scale finish, rocky plate shoulder armor, sandy-ochre chest plates, clear sculpted rider seat, bronze-tan wings, and armored rock-club tail tip. Its horns curved upward slightly like Red's rather than full heavy backward ram curls (a second pass hit `429`), so T-022 should curl the horns further back/down and widen the shoulder/chest armor slightly per the shape notes below.
+> - **Reversible default / open mismatch to note for Producer:** `docs/style-guide.md` groups sizes as Small (`Green 0.85`, `Navy 0.90`), Medium (`Brown 1.0`, `Red 1.05`), Large (`White 1.30`, `Black 1.35`), whereas `src/Shared/ConfigDragon.luau` currently uses `Brown 0.85, Green 0.95, Navy 1.0, Red 1.08, White 1.16, Black 1.24`. T-026 follows `docs/style-guide.md`'s 3 body archetypes for visual silhouettes and records both scale values so T-022 / T-010 can align cleanly.
+
+---
+
+### Shared v2 Realistic / Epic Standard (from `dragon_03_red_epic.png` & T-022)
+
+Every v2 dragon reference and 3D model shares these unifying traits:
+1. **Proportions:** Long arched noble neck, deep chest, muscular sculpted shoulders and thighs, slim athletic waist, small noble fierce head with angular brow ridge and closed mouth (not cute/chibi).
+2. **Continuous organic anatomy:** One continuous sculpted silhouette with large overlapping beveled neck/chest/shoulder plates, dorsal ridge spines running down to the tail, and strong four-toed clawed feet (with heel dewclaws/spurs).
+3. **Rider seat:** Clear sculpted leather/scale **saddle depression directly behind the base of the neck** between the wing shoulders — no dorsal spikes blocking the rider seat.
+4. **Wing anatomy:** Wings roughly `2.0x–2.2x` body length with a muscular wing arm, sharp **thumb claw** at the wing wrist, splayed finger bones with claw tips, and taut matte-satin scalloped leather membranes with natural folds and subtle vein sculpting (no neon energy glow).
+5. **Surface & lighting finish:** Matte-satin sculpted PBR look (`Roughness ~0.48–0.58` on scales, `0.62–0.70` on leather membranes, `0.35–0.45` on horns/claws) with crisp darkened ambient-occlusion crevices so individual plates read sharply even on phone screens.
+6. **Presentation (for future renders):** Single full-frame 3/4 hero standing pose facing front-left on a seamless neutral light-grey cyclorama studio backdrop with soft grounded shadow, wings spread wide and sweeping upward, tail curling behind to the right. No corner inset, no text, no scenery.
+
+---
+
+### T-026 v2 Shape Notes & Matte-Satin PBR Palettes (All 5 Other Dragons)
+
+#### 1. Green — *Verdant Glider* (`dragon_01_green_epic.png` — **GENERATED**)
+- **Build & Size:** **Small & Agile** (`style-guide: 0.85x` / `ConfigDragon: 0.95`). Leaner neck, narrower waist, longer lighter limbs, and lighter-boned wings than Red so it feels built for tight woodland turns.
+- **Horns & Head:** Sleek narrow snout; one main pair of **swept-back ridged tan-ivory horns** plus smaller swept cheek horns following the jawline (cleaner aerodynamic profile than Red's triple flame-horns).
+- **Armor & Seat:** Smooth overlapping leaf-chevron scale plates along shoulders/neck; distinct brown-leather sculpted saddle depression behind the neck.
+- **Wings & Tail:** Broad swallow-tipped emerald-jade leather wings; long whip-like tail ending in a crisp flat **organic diamond spade fin** (distinct from Red's barbed tail).
+- **v2 Matte-Satin PBR Palette (baked texture targets for T-022):**
+
+| Slot | Swatch | Hex | `Color3.fromRGB` | Blender PBR Hint |
+| --- | --- | --- | --- | --- |
+| Primary Scales | Deep Emerald | `#3D7A44` | `Color3.fromRGB(61, 122, 68)` | Roughness `0.50`, vivid enough to pop on grass |
+| Crevice / AO Shadow | Dark Pine | `#1F4226` | `Color3.fromRGB(31, 66, 38)` | Baked AO crevice darkening |
+| Scale Edge Highlight | Fresh Moss | `#6BA85E` | `Color3.fromRGB(107, 168, 94)` | Rim / bevel highlight |
+| Underbelly Plates | Warm Cream-Tan | `#CDBF8E` | `Color3.fromRGB(205, 191, 142)` | Roughness `0.58`, large chest shields |
+| Wing Membrane | Satin Jade Leather | `#578E4E` | `Color3.fromRGB(87, 142, 78)` | Roughness `0.65`, subtle translucency tint |
+| Horn Base -> Tip | Umber -> Tan Ivory | `#6B583E` -> `#D2BC90` | `(107,88,62)` -> `(210,188,144)` | Roughness `0.42`, ridged |
+| Claws | Dark Horn | `#2B2A24` | `Color3.fromRGB(43, 42, 36)` | Roughness `0.38` |
+| Eye Glow | Molten Amber | `#F2A31B` | `Color3.fromRGB(242, 163, 27)` | Emissive |
+
+#### 2. Brown — *Canyon Ridgeback* (`dragon_02_brown_epic.png` — **GENERATED**)
+- **Build & Size:** **Medium & Sturdy** (`style-guide: 1.00x` / `ConfigDragon: 0.85`). Heavier, broader barrel chest, thicker neck base, and stockier armored legs than Red; reads as an earth-born mountain tank.
+- **Horns & Head:** Broader jaw and heavier brow ridge; **thick backward-curving ram-style horns** (T-022 note: curl horns noticeably farther backward and slightly outward than the 1st-pass render so they clearly diverge from Red's upward flame-horns).
+- **Armor & Seat:** Chunky beveled rock-like overlapping plates across shoulders, forearms, and thighs; clear sculpted tan-brown saddle depression behind the neck.
+- **Wings & Tail:** Wide sturdy soaring wings in warm bronze-tan leather; thick heavily armored tail ending in a **blunt organic rock-club bone tip** (chunky faceted mineral-horn club, unmistakable at 100 px).
+- **v2 Matte-Satin PBR Palette:**
+
+| Slot | Swatch | Hex | `Color3.fromRGB` | Blender PBR Hint |
+| --- | --- | --- | --- | --- |
+| Primary Scales | Terracotta Umber | `#8A5334` | `Color3.fromRGB(138, 83, 52)` | Roughness `0.56`, matte earthy stone-leather |
+| Crevice / AO Shadow | Deep Espresso | `#422517` | `Color3.fromRGB(66, 37, 23)` | Strong beveled armor AO |
+| Scale Edge Highlight | Warm Clay | `#B57850` | `Color3.fromRGB(181, 120, 80)` | Dry-brushed plate edges |
+| Underbelly Plates | Sandy Ochre | `#CCA672` | `Color3.fromRGB(204, 166, 114)` | Roughness `0.60` |
+| Wing Membrane | Bronze Tan Leather | `#9E6942` | `Color3.fromRGB(158, 105, 66)` | Roughness `0.68`, darker toward leading arm |
+| Horn Base -> Tip | Charcoal Brown -> Weathered Bronze | `#3D2C22` -> `#9B7857` | `(61,44,34)` -> `(155,120,87)` | Roughness `0.45`, heavy rings |
+| Claws | Dark Basalt Horn | `#2E241E` | `Color3.fromRGB(46, 36, 30)` | Roughness `0.40` |
+| Eye Glow | Warm Copper-Gold | `#E68A24` | `Color3.fromRGB(230, 138, 36)` | Emissive |
+
+#### 3. Dark Navy Blue — *Stormwing* (**T-026 FALLBACK — Quota Blocked `429`**)
+- **Target filename (once quota resets):** `art/concepts/dragon_04_dark_navy_blue_epic.png`
+- **Build & Size:** **Small & Quick** (`style-guide: 0.90x` / `ConfigDragon: 1.00`). Sleekest, most aerodynamic build of all six — narrow dart-like chest, slim athletic waist, long poised neck, nimble swift predator limbs built for high-speed dives.
+- **Horns & Head:** Angular narrow falcon-like skull; **twin long swept-back needle horns** angled straight along the neck line plus **swept horizontal cheek fins** behind the jaw (steel-silver horns fading from midnight-navy roots).
+- **Armor & Seat:** Tighter, sleeker overlapping scale plates (less blocky than Brown); smooth sculpted dark-indigo rider seat behind the neck. **High readability fix (from `docs/style-guide.md`):** Keep the overlapping chest and belly plates a bright **pale silver-ice** so the dragon never disappears against dark Woods foliage!
+- **Wings & Tail:** Long, sharply raked **falcon-profile speed wings** (`~2.1x` body length, narrow chord, swept wingtips) in matte-satin dark slate-navy leather — **strictly NO glowing cracks or neon veins on the membranes** (per Art Director review). Slender whip-like tail ending in **dual vertical rudder tail fins** (distinctive split-fin silhouette at 100 px).
+- **v2 Matte-Satin PBR Palette:**
+
+| Slot | Swatch | Hex | `Color3.fromRGB` | Blender PBR Hint |
+| --- | --- | --- | --- | --- |
+| Primary Scales | Midnight Storm Navy | `#233759` | `Color3.fromRGB(35, 55, 89)` | Roughness `0.46`, satin cool sheen so navy reads blue, never black |
+| Crevice / AO Shadow | Deep Abyss Indigo | `#111B2E` | `Color3.fromRGB(17, 27, 46)` | Crisp plate separation |
+| Scale Edge Highlight | Cool Steel Royal Blue | `#486A9C` | `Color3.fromRGB(72, 106, 156)` | Strong rim light on shoulder/neck curves |
+| Underbelly Plates | Bright Silver-Ice | `#C6D5E6` | `Color3.fromRGB(198, 213, 230)` | High contrast against Woods trees |
+| Wing Membrane | Matte Slate-Navy Leather | `#3F577A` | `Color3.fromRGB(63, 87, 122)` | Roughness `0.64`, natural leather only (no glow) |
+| Horn Base -> Tip | Deep Navy -> Polished Steel | `#202B3D` -> `#B4C2D1` | `(32,43,61)` -> `(180,194,209)` | Roughness `0.36`, sleek smooth taper |
+| Claws | Dark Iron | `#232933` | `Color3.fromRGB(35, 41, 51)` | Roughness `0.35` |
+| Eye Glow | Electric Cyan | `#38E4FF` | `Color3.fromRGB(56, 228, 255)` | Emissive focal point |
+
+#### 4. White with Blue Eyes — *Frostspire* (**T-026 FALLBACK — Quota Blocked `429`**)
+- **Target filename (once quota resets):** `art/concepts/dragon_05_white_blue_eyes_epic.png`
+- **Build & Size:** **Large & Regal** (`style-guide: 1.30x` / `ConfigDragon: 1.16`). Tallest, most majestic silhouette — long proud gracefully arched neck, tall noble chest, statuesque muscular limbs, expansive regal wingspan (`~2.2x` body length).
+- **Horns & Head:** Noble sculpted alpine skull with sharp frost-ridge brows; **sweeping branched antler-like crown horns** (2–3 clean thick tines per side, `>= 0.5 stud` thick) fading from **pearl-ivory at the base to cool glacier-blue at the tips** (per Art Director fix so it never reads as reserved `Gray`!).
+- **Armor & Seat:** Clean, smooth layered snow-white pearl armor plates with crisp cool sky-blue crevice shading (never muddy grey!); sculpted pale-blue/silver rider seat behind the neck.
+- **Wings & Tail:** Massive majestic scalloped wings with **clearly blue-tinted frost-glacier leather membranes** (high-readability blue contrast against both bright sky and white body!). Long sweeping tail lined with smooth crystalline dorsal ridges ending in a **distinctive sculpted crystal-forked tail tip** (two bold outward-swept ivory-and-glacier-blue prongs, per Art Director review).
+- **Signature Focal Detail (`docs/design.md`):** Piercing bright **sapphire-blue slitted eyes** framed by slightly deeper cool-blue brow-crevice shading so the eyes pop immediately!
+- **v2 Matte-Satin PBR Palette:**
+
+| Slot | Swatch | Hex | `Color3.fromRGB` | Blender PBR Hint |
+| --- | --- | --- | --- | --- |
+| Primary Scales | Luminous Pearl White | `#EDF4FA` | `Color3.fromRGB(237, 244, 250)` | Roughness `0.45`, warm-neutral pearl specular (never flat grey) |
+| Crevice / AO Shadow | Cool Sky Shadow | `#9EB8CF` | `Color3.fromRGB(158, 184, 207)` | Blue-tinted AO keeps white looking crisp, not dirty |
+| Scale Edge Highlight | Crisp Snow Specular | `#FFFFFF` | `Color3.fromRGB(255, 255, 255)` | Rim accents only (not flat fill) |
+| Underbelly Plates | Pale Glacier Ice | `#CFE6F7` | `Color3.fromRGB(207, 230, 247)` | Roughness `0.50` |
+| Wing Membrane | Frost Sky-Blue Leather | `#8DC0E3` | `Color3.fromRGB(141, 192, 227)` | Clearly blue-tinted so silhouette never vanishes in sky |
+| Horn Base -> Tip | Pearl Ivory -> Glacier Blue | `#DCE6F0` -> `#6FAEE0` | `(220,230,240)` -> `(111,174,224)` | Roughness `0.34`, subtle crystalline sheen |
+| Claws | Cool Silver-Blue Horn | `#8A9EB3` | `Color3.fromRGB(138, 158, 179)` | Roughness `0.36` |
+| Eye Glow | Piercing Sapphire Blue | `#1976FF` | `Color3.fromRGB(25, 118, 255)` | Bright emissive signature detail |
+
+#### 5. Black — *Nightwarden* (**T-026 FALLBACK — Quota Blocked `429`**)
+- **Target filename (once quota resets):** `art/concepts/dragon_06_black_epic.png`
+- **Build & Size:** **Large & Massive** (`style-guide: 1.35x` / `ConfigDragon: 1.24`). Largest, heaviest, most imposing apex war-dragon — broad muscular shoulders, deep heavy barrel chest, thick armored forearms and thighs, commanding predator presence (heroic & awe-inspiring, never horror/gore).
+- **Horns & Head:** Heavy armored skull with bold brow ridges and chin guard; **twin massive heavy curved obsidian bull-horns** sweeping wide and back plus shorter brow-spike pairs, fading from deep basalt-black at the base to weathered warm bronze-slate tips.
+- **Armor & Seat:** Thick overlapping sculpted obsidian-charcoal plates with lifted satin cool-steel/bronze highlights on every bevel (never flat pitch-black silhouette mush!); broad sculpted dark-charcoal rider seat behind the neck.
+- **Wings & Tail:** Colossal wide angular war-wings (`~2.2x` body length) with heavy wing-wrist thumb claws and matte-satin smoky dark-charcoal leather membranes carrying a subtle natural warm bronze-umber inner shading (no neon glow). Heavy muscular plated tail ending in a **blunt organic twin bone-flange tail tip** in dark horn/bone material (per Art Director review: strictly organic heavy bone flanges, **NO forged metal battle-axe blade**!).
+- **v2 Matte-Satin PBR Palette:**
+
+| Slot | Swatch | Hex | `Color3.fromRGB` | Blender PBR Hint |
+| --- | --- | --- | --- | --- |
+| Primary Scales | Lifted Obsidian Charcoal | `#2F323B` | `Color3.fromRGB(47, 50, 59)` | Roughness `0.48`, lifted value so scales read on mobile |
+| Crevice / AO Shadow | Deep Basalt | `#15171D` | `Color3.fromRGB(21, 23, 29)` | Crisp scale plate depth |
+| Scale Edge Highlight | Satin Gunmetal-Bronze | `#5D6270` | `Color3.fromRGB(93, 98, 112)` | Strong beveled rim highlight |
+| Underbelly Plates | Muted Slate-Plum | `#524857` | `Color3.fromRGB(82, 72, 87)` | Distinct chest plate value step |
+| Wing Membrane | Smoky Charcoal-Umber Leather | `#4F3C37` | `Color3.fromRGB(79, 60, 55)` | Roughness `0.66`, subtle warm natural leather warmth |
+| Horn Base -> Tip | Deep Basalt -> Weathered Slate-Bronze | `#1F2129` -> `#6E635C` | `(31,33,41)` -> `(110,99,92)` | Roughness `0.40`, organic heavy bone/horn |
+| Tail Bone Flanges | Weathered Dark Horn | `#4D484A` | `Color3.fromRGB(77, 72, 74)` | Natural organic bone flange (not metallic) |
+| Claws | Dark Graphite | `#1E2026` | `Color3.fromRGB(30, 32, 38)` | Roughness `0.36` |
+| Eye Glow | Fierce Amber-Gold | `#FFAA1D` | `Color3.fromRGB(255, 170, 29)` | High-contrast emissive |
+
+---
+
+### Ready-to-Run Nano Banana Prompts (for the 3 Remaining `*_epic.png` Renders After Quota Resets ~08:08)
+
+Pass `art/concepts/dragon_03_red_epic.png` as the style/lighting reference image for all three:
+
+1. **`dragon_04_dark_navy_blue_epic.png` (Stormwing — Dark Navy Blue):**
+   > Match the exact sculpted realistic-epic 3D game-asset studio render style, matte-satin overlapping scale armor, subtle dark contour/crevice shading, clear sculpted rider saddle behind the neck, seamless neutral light-grey cyclorama studio backdrop, soft grounded shadow, and single full-frame 3/4 hero standing pose (no corner inset, no text) of `dragon_03_red_epic.png`. Redesign as the **Dark Navy Blue ("Stormwing")** small/agile sky striker dragon: sleeker narrower streamlined dart-like body, long graceful neck, twin swept-back polished steel-silver needle horns + swept cheek fins, deep midnight-navy scales with cool royal-blue highlights, bright pale silver-ice chest/belly plates, glowing electric-cyan eyes, long raked falcon-like dark slate-navy leather wings (NO glowing cracks), and a slender tail ending in dual vertical rudder tail fins. 16:9.
+
+2. **`dragon_05_white_blue_eyes_epic.png` (Frostspire — White with Blue Eyes):**
+   > Match the exact sculpted realistic-epic 3D game-asset studio render style, matte-satin overlapping scale armor, subtle dark contour/crevice shading, clear sculpted rider saddle behind the neck, seamless medium-light cool-grey cyclorama studio backdrop (contrast for white scales), soft grounded shadow, and single full-frame 3/4 hero standing pose (no corner inset, no text) of `dragon_03_red_epic.png`. Redesign as the **White with Blue Eyes ("Frostspire")** large regal alpine dragon: taller grander majestic build, sweeping branched antler-like crown horns in pearl-ivory fading to glacier-blue tips, luminous snow-white pearl scales with cool sky-blue crevice shading (clearly white, NOT grey), pale glacier-blue chest/belly plates, striking bright piercing sapphire-blue eyes, massive sweeping cool frost-blue leather wings, and a long tail ending in a sculpted crystal-forked two-prong tip. 16:9.
+
+3. **`dragon_06_black_epic.png` (Nightwarden — Black):**
+   > Match the exact sculpted realistic-epic 3D game-asset studio render style, matte-satin overlapping scale armor, subtle dark contour/crevice shading, clear sculpted rider saddle behind the neck, seamless neutral light-grey cyclorama studio backdrop, soft grounded shadow, and single full-frame 3/4 hero standing pose (no corner inset, no text) of `dragon_03_red_epic.png`. Redesign as the **Black ("Nightwarden")** large massive apex war-dragon: broadest heaviest muscular build, deep chest, thick armored forearms, twin massive curved obsidian bull-horns + brow spikes, lifted obsidian-charcoal scales with crisp satin gunmetal-bronze rim highlights (never flat pitch-black), muted slate-plum chest/belly plates, fierce glowing amber-gold eyes, colossal smoky dark-charcoal leather wings with subtle warm umber inner shading (no neon glow), and a heavy tail ending in an organic blunt twin bone-flange tip in weathered dark horn (NO forged metal axe blade). 16:9.
+
+---
+
+## T-015 Archive: Stylized v1 Concepts & Slice Environments
+
+Original v1 stylized concept art sheets (T-015, preserved for environment layout, markers, and palette history).
+
+### v1 Asset Index
 
 | File | Subject | Used For (Tasks / Markers) | Body Type / Role | Key Silhouette & Readability Hook |
 | --- | --- | --- | --- | --- |
-| [dragon_01_green.jpg](dragon_01_green.jpg) | **Verdant Glider** (`Green`) | T-010 (`ConfigDragon`, `DragonRig`), T-012 (Small model), T-013 (`DragonSpot`) | Small & Quick · Diff 1 | Swept tan-ivory horns, slender agile body, swallow-tipped jade wings, diamond-spade whip tail |
-| [dragon_02_brown.jpg](dragon_02_brown.jpg) | **Canyon Ridgeback** (`Brown`) | T-010, T-012 (Medium model), T-013 (`DragonSpot`) | Medium · Diff 1 | Heavy ram-curved horns, chunky stone-plate shoulder armor, broad bronze wings, blunt rocky club tail |
-| [dragon_03_red.jpg](dragon_03_red.jpg) | **Ember Crest** (`Red`) | T-010, T-012 (Medium model), T-013 (`DragonSpot`) | Medium · Diff 2 | Flame-curved horns, jagged dorsal neck/spine crest, angular ember wings with thumb spurs, barbed arrow tail |
-| [dragon_04_dark_navy_blue.jpg](dragon_04_dark_navy_blue.jpg) | **Stormwing** (`DarkNavyBlue`) | T-010, T-012 (Small model), T-013 (`DragonSpot`) | Small & Quick · Diff 2 | Swept needle horns + cheek fins, narrow dart torso, long falcon-raked wings, dual vertical rudder tail fins |
-| [dragon_05_white_blue_eyes.jpg](dragon_05_white_blue_eyes.jpg) | **Frostspire** (`WhiteBlueEyes`) | T-010, T-012 (Large model), T-013 (`DragonSpot`) | Large · Diff 3 | Crystalline antler-crown horns, luminous pearl-white chest armor, piercing sapphire-blue eyes, huge frost-blue wings |
-| [dragon_06_black.jpg](dragon_06_black.jpg) | **Nightwarden** (`Black`) | T-010, T-012 (Large model), T-013 (`DragonSpot`) | Large · Diff 3 | Twin heavy curved horns, broad muscular shoulders, smoky wings with warm ember sheen, twin-flanged battle-axe tail |
-| [place_01_outpost.jpg](place_01_outpost.jpg) | **Highland Border Outpost** | T-011 (`WorldService`), T-013 (`OutpostLanding`, `RaiderSpawn1..4`, `CaptainSpawn`) | Slice Combat Destination (Required) | Cliffside circular landing pad with 4 glowing braziers & golden wing-compass inlay, open gate into flat courtyard arena, rear watchtower & captain's terrace |
-| [place_02_bonding_woods.jpg](place_02_bonding_woods.jpg) | **Bonding Woods Clearing** | T-011 (`WorldService`), T-013 (`WoodsEntrance`, `DragonSpot1..6`) | Slice Trial Arena (Bonus) | Rune standing-stone trail entrance opening onto a wide flat mossy clearing with a sunlit stepped boulder dragon perch |
-| [place_03_bridge_and_yard.jpg](place_03_bridge_and_yard.jpg) | **War College Bridge & Training Yard** | T-011 (`WorldService`), T-013 (`BridgeStart`, `BridgeCheckpoint1..3`, `BridgeEnd`, `YardCenter`) | Slice Start & Tutorial Hub (Bonus) | Narrow chasm suspension bridge with 3 lantern-lit stone-arch checkpoints leading straight into the cliffside college sparring yard |
-| [palettes.json](palettes.json) | **Machine-Readable Palettes** | T-010, T-011, T-012 | Reference Data | Hex and RGB `[r, g, b]` values for all 6 dragons and 3 environments |
-
----
-
-## Shared Art Direction & Style Anchor
-
-Use these rules across all WingBound concept art, 3D blockouts, and Roblox materials so the game reads cleanly on small phone screens:
-
-1. **Readability first (mobile scale):** Every dragon variant has a unique **horn shape**, **wing outline**, and **tail tip** so players (including colorblind players) can identify all 6 from 100+ studs away.
-2. **No muddy blacks or blown-out whites:**
-   - Dark dragons (`Black`, `DarkNavyBlue`) use lifted charcoal/indigo base values with crisp specular/rim highlights and glowing bright eyes (`Amber` / `Cyan`) so volume never collapses into a flat dark blob.
-   - `WhiteBlueEyes` pairs cool pearl-silver shading and glacier-blue membranes with high-contrast sapphire eyes.
-3. **Chunky, <10k-tri-friendly forms:** Large overlapping belly plates, clear primary wing fingers (3–4 spars), bold geometric horns/crests, and clean tail tips translate directly to both Roblox Part rigs (T-010) and low-poly Blender meshes (T-012).
-4. **Daylight landmark guidance:** Environments use warm fire/lantern light (`OutpostLanding` braziers, bridge checkpoint lanterns) and golden sunbeams (`DragonSpot` perch) as diegetic wayfinding beacons alongside the HUD compass.
-5. **Original IP strictly enforced:** No names, emblems, architecture, or terms from any third-party book or game. Banners use simple original geometric chevron/wing/diamond motifs.
-
----
-
-## Dragon Variant Sheets & Color Palettes
-
-> Machine-readable values are also stored in [palettes.json](palettes.json). Every `Color3` below is ready for Luau `Color3.fromRGB(r, g, b)`.
-
-### 1. Verdant Glider — `Green`
-- **File:** [dragon_01_green.jpg](dragon_01_green.jpg)
-- **Config key:** `Green` · **Body Type (T-012):** Small & Quick · **Suggested Difficulty:** 1
-- **Silhouette & 3D Shape Notes:**
-  - Compact, lean torso and nimble limbs built for tight gliding turns.
-  - Swept-back ridged tan-ivory horns + small cheek spikes.
-  - Broad swallow-curved wing tips with gentle scalloped trailing edges.
-  - Long whip-like tail ending in a clean flat **diamond spade fin**.
-  - Recommended Roblox scale multiplier: `~0.85x` medium baseline.
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Emerald Moss | `#4E9A4E` | `Color3.fromRGB(78, 154, 78)` |
-| Secondary / Ridge | Deep Pine | `#2D6636` | `Color3.fromRGB(45, 102, 54)` |
-| Underbelly Plates | Warm Cream-Gold | `#DDD19E` | `Color3.fromRGB(221, 209, 158)` |
-| Wing Membrane | Translucent Jade | `#8CC482` | `Color3.fromRGB(140, 196, 130)` |
-| Horns & Claws | Tan Ivory | `#CBB68A` | `Color3.fromRGB(203, 182, 138)` |
-| Eye Glow | Golden Amber | `#F5B731` | `Color3.fromRGB(245, 183, 49)` |
-
-### 2. Canyon Ridgeback — `Brown`
-- **File:** [dragon_02_brown.jpg](dragon_02_brown.jpg)
-- **Config key:** `Brown` · **Body Type (T-012):** Medium · **Suggested Difficulty:** 1
-- **Silhouette & 3D Shape Notes:**
-  - Thick, sturdy barrel chest with chunky stone-like overlapping shoulder and back plates.
-  - Heavy backward-curving **ram-style blunted horns**.
-  - Wide, steady soaring wings with sturdy wing-wrist claws.
-  - Thick armored tail ending in a heavy **blunt rock-club tip**.
-  - Recommended Roblox scale multiplier: `1.0x` medium baseline (stockier torso width).
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Terracotta Chestnut | `#9A603B` | `Color3.fromRGB(154, 96, 59)` |
-| Secondary / Ridge | Earthy Umber | `#633C24` | `Color3.fromRGB(99, 60, 36)` |
-| Underbelly Plates | Sandy Ochre | `#E0BE86` | `Color3.fromRGB(224, 190, 134)` |
-| Wing Membrane | Dusty Bronze-Tan | `#C48F5E` | `Color3.fromRGB(196, 143, 94)` |
-| Horns & Claws | Dark Espresso | `#4D382B` | `Color3.fromRGB(77, 56, 43)` |
-| Eye Glow | Warm Copper | `#E8922D` | `Color3.fromRGB(232, 146, 45)` |
-
-### 3. Ember Crest — `Red`
-- **File:** [dragon_03_red.jpg](dragon_03_red.jpg)
-- **Config key:** `Red` · **Body Type (T-012):** Medium · **Suggested Difficulty:** 2
-- **Silhouette & 3D Shape Notes:**
-  - Proud, muscular athletic build with an upright aggressive head carriage.
-  - Bold **flame-curved upward horns** + bright jagged dorsal fin-crest running down the neck and spine.
-  - Sharp angular bat-like wings with prominent wing-thumb spurs and warm backlit ember membrane gradient.
-  - Sweeping tail ending in a crisp **barbed arrow-head tip**.
-  - Recommended Roblox scale multiplier: `1.05x` medium baseline.
-  - *Visual note:* Upper-right flight reference rendered as a solid dark silhouette (ideal for silhouette checking alongside the full-color hero pose).
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Bright Scarlet | `#C93628` | `Color3.fromRGB(201, 54, 40)` |
-| Secondary / Ridge | Deep Crimson | `#8A1E1B` | `Color3.fromRGB(138, 30, 27)` |
-| Underbelly Plates | Burnished Gold-Orange | `#EAB159` | `Color3.fromRGB(234, 177, 89)` |
-| Wing Membrane | Ember Orange | `#E37C3A` | `Color3.fromRGB(227, 124, 58)` |
-| Horns & Claws | Charcoal Ash | `#3F3433` | `Color3.fromRGB(63, 52, 51)` |
-| Eye Glow | Molten Gold | `#FFD23F` | `Color3.fromRGB(255, 210, 63)` |
-
-### 4. Stormwing — `DarkNavyBlue`
-- **File:** [dragon_04_dark_navy_blue.jpg](dragon_04_dark_navy_blue.jpg)
-- **Config key:** `DarkNavyBlue` · **Body Type (T-012):** Small & Quick · **Suggested Difficulty:** 2
-- **Silhouette & 3D Shape Notes:**
-  - Sleek, aerodynamic dart-like body with a long graceful neck and crisp posture.
-  - Sharp twin swept-back **needle horns** + finned cheek crests.
-  - Long, narrow **falcon-raked wings** swept back for high-speed diving.
-  - Slender tail ending in **dual vertical rudder fins** (instantly distinct from every other tail).
-  - Recommended Roblox scale multiplier: `~0.90x` medium baseline (longer wingspan relative to torso).
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Midnight Navy | `#293C5C` | `Color3.fromRGB(41, 60, 92)` |
-| Secondary / Ridge | Deep Storm Indigo | `#18243A` | `Color3.fromRGB(24, 36, 58)` |
-| Underbelly Plates | Pale Silver-Ice | `#C8D6E5` | `Color3.fromRGB(200, 214, 229)` |
-| Wing Membrane | Slate Storm Blue | `#556F94` | `Color3.fromRGB(85, 111, 148)` |
-| Horns & Claws | Polished Steel | `#AEB8C4` | `Color3.fromRGB(174, 184, 196)` |
-| Eye Glow | Electric Cyan | `#38E4FF` | `Color3.fromRGB(56, 228, 255)` |
-
-### 5. Frostspire — `WhiteBlueEyes`
-- **File:** [dragon_05_white_blue_eyes.jpg](dragon_05_white_blue_eyes.jpg)
-- **Config key:** `WhiteBlueEyes` · **Body Type (T-012):** Large · **Suggested Difficulty:** 3
-- **Silhouette & 3D Shape Notes:**
-  - Tall, regal, broad-chested alpine powerhouse with layered smooth pearl armor plates.
-  - Sweeping **crystalline antler-like crown horns** framing the head.
-  - Signature **bright piercing sapphire-blue eyes** (directly from `docs/design.md`).
-  - Massive sweeping frost-blue wings and a long tapered tail lined with clean crystal dorsal spines.
-  - Recommended Roblox scale multiplier: `~1.30x` medium baseline.
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Snow Pearl White | `#EEF4F9` | `Color3.fromRGB(238, 244, 249)` |
-| Secondary / Ridge | Cool Silver Mist | `#B8CBD9` | `Color3.fromRGB(184, 203, 217)` |
-| Underbelly Plates | Pale Glacier Blue | `#D7ECF7` | `Color3.fromRGB(215, 236, 247)` |
-| Wing Membrane | Translucent Frost Blue | `#C2E2F2` | `Color3.fromRGB(194, 226, 242)` |
-| Horns & Claws | Pearl Ivory | `#DCE2E8` | `Color3.fromRGB(220, 226, 232)` |
-| Eye Glow | Piercing Sapphire | `#1D7BFF` | `Color3.fromRGB(29, 123, 255)` |
-
-### 6. Nightwarden — `Black`
-- **File:** [dragon_06_black.jpg](dragon_06_black.jpg)
-- **Config key:** `Black` · **Body Type (T-012):** Large · **Suggested Difficulty:** 3
-- **Silhouette & 3D Shape Notes:**
-  - Towering, broad-shouldered muscular apex war-dragon with heavy armored forearms.
-  - Twin massive curved **obsidian bull-horns** + thick brow ridge spikes.
-  - Colossal angular scalloped war-wings with smoky dark membranes and a subtle warm ember inner glow.
-  - Heavy muscular tail ending in a distinctive **twin-flanged battle-axe blade tip**.
-  - Recommended Roblox scale multiplier: `~1.35x` medium baseline.
-- **Color Palette:**
-
-| Slot | Swatch Name | Hex | Roblox `Color3.fromRGB` |
-| --- | --- | --- | --- |
-| Primary Scales | Obsidian Charcoal | `#32353D` | `Color3.fromRGB(50, 53, 61)` |
-| Secondary / Ridge | Deep Basalt | `#1D1F26` | `Color3.fromRGB(29, 31, 38)` |
-| Underbelly Plates | Muted Slate-Plum | `#564D59` | `Color3.fromRGB(86, 77, 89)` |
-| Wing Membrane | Smoky Ember Slate | `#6B4A41` | `Color3.fromRGB(107, 74, 65)` |
-| Horns & Claws | Gunmetal Graphite | `#646873` | `Color3.fromRGB(100, 104, 115)` |
-| Eye Glow | Fierce Amber-Gold | `#FFAE24` | `Color3.fromRGB(255, 174, 36)` |
+| [dragon_01_green.jpg](dragon_01_green.jpg) | **Verdant Glider** (`Green` — v1) | Historical v1 stylized sheet (superseded by `dragon_01_green_epic.png`) | Small & Quick · Diff 1 | Swept tan-ivory horns, slender agile body, swallow-tipped jade wings, diamond-spade whip tail |
+| [dragon_02_brown.jpg](dragon_02_brown.jpg) | **Canyon Ridgeback** (`Brown` — v1) | Historical v1 stylized sheet (superseded by `dragon_02_brown_epic.png`) | Medium · Diff 1 | Heavy ram-curved horns, chunky stone-plate shoulder armor, broad bronze wings, blunt rocky club tail |
+| [dragon_03_red.jpg](dragon_03_red.jpg) | **Ember Crest** (`Red` — v1) | Historical v1 stylized sheet (superseded by `dragon_03_red_epic.png`) | Medium · Diff 2 | Flame-curved horns, jagged dorsal neck/spine crest, angular ember wings with thumb spurs, barbed arrow tail |
+| [dragon_04_dark_navy_blue.jpg](dragon_04_dark_navy_blue.jpg) | **Stormwing** (`DarkNavyBlue` — v1) | Reference silhouette & hue until `dragon_04_dark_navy_blue_epic.png` renders | Small & Quick · Diff 2 | Swept needle horns + cheek fins, narrow dart torso, long falcon-raked wings, dual vertical rudder tail fins |
+| [dragon_05_white_blue_eyes.jpg](dragon_05_white_blue_eyes.jpg) | **Frostspire** (`WhiteBlueEyes` — v1) | Reference silhouette & hue until `dragon_05_white_blue_eyes_epic.png` renders | Large · Diff 3 | Crystalline antler-crown horns, luminous pearl-white chest armor, piercing sapphire-blue eyes, huge frost-blue wings |
+| [dragon_06_black.jpg](dragon_06_black.jpg) | **Nightwarden** (`Black` — v1) | Reference silhouette & hue until `dragon_06_black_epic.png` renders (note: replace axe tail with organic bone flange) | Large · Diff 3 | Twin heavy curved horns, broad muscular shoulders, smoky wings with warm ember sheen |
+| [place_01_outpost.jpg](place_01_outpost.jpg) | **Highland Border Outpost** | T-011 (`WorldService`), T-013 (`OutpostLanding`, `RaiderSpawn1..4`, `CaptainSpawn`), T-027 | Slice Combat Destination (Required) | Cliffside circular landing pad with 4 glowing braziers & golden wing-compass inlay, open gate into flat courtyard arena, rear watchtower & captain's terrace |
+| [place_02_bonding_woods.jpg](place_02_bonding_woods.jpg) | **Bonding Woods Clearing** | T-011 (`WorldService`), T-013 (`WoodsEntrance`, `DragonSpot1..6`), T-027 | Slice Trial Arena (Bonus) | Rune standing-stone trail entrance opening onto a wide flat mossy clearing with a sunlit stepped boulder dragon perch |
+| [place_03_bridge_and_yard.jpg](place_03_bridge_and_yard.jpg) | **War College Bridge & Training Yard** | T-011 (`WorldService`), T-013 (`BridgeStart`, `BridgeCheckpoint1..3`, `BridgeEnd`, `YardCenter`), T-027 | Slice Start & Tutorial Hub (Bonus) | Narrow chasm suspension bridge with 3 lantern-lit stone-arch checkpoints leading straight into the cliffside college sparring yard |
+| [palettes.json](palettes.json) | **Machine-Readable Palettes (v1 + v2)** | T-010, T-011, T-012, T-022, T-027 | Reference Data | Hex, RGB `[r, g, b]`, PBR roughness, and anatomy metadata for all 6 dragons and 3 environments |
 
 ---
 
 ## Place Concept Sheets (Vertical Slice World)
 
-### 7. Highland Border Outpost (Required)
+### Highland Border Outpost
 - **File:** [place_01_outpost.jpg](place_01_outpost.jpg)
 - **Contract markers:** `OutpostLanding`, `RaiderSpawn1..4`, `CaptainSpawn`
-- **WorldService / T-011 Notes:**
+- **WorldService / T-011 & T-027 Notes:**
   - Perched on a dramatic rocky mesa surrounded by misty sheer cliffs (~1200 studs from the Yard, flight-only access).
-  - **`OutpostLanding`:** Oversized circular stone platform jutting from the cliff edge with a flat readable golden-stone compass-wing floor emblem and **4 glowing warm fire braziers** around the rim. From 1200 studs away, the glowing circular rim + tall crimson-banner watchtower form an unmistakable fly-to beacon.
-  - **Courtyard (`RaiderSpawn1..4`):** Wide, flat cobblestone arena directly inside the open gatehouse — generous sightlines and uncluttered center for parry/dash combat; crates, barrels, and wooden palisades hug the outer walls so fighters never snag during dashes.
-  - **Rear Terrace & Watchtower (`CaptainSpawn`):** Elevated back bastion terrace + square stone watchtower flying crimson-and-gold chevron banners (contrasting with the College's royal-blue-and-gold banners so players instantly read friend vs foe architecture).
-  - **Roblox Materials:** `Cobblestone` / `Slate` floors, `Brick` / `Limestone` warm sandstone walls, `WoodPlanks` barricades, `Neon` / `Fire` braziers.
+  - **`OutpostLanding`:** Oversized circular stone platform jutting from the cliff edge with a flat readable golden-stone compass-wing floor emblem and **4 glowing warm fire braziers** around the rim.
+  - **Courtyard (`RaiderSpawn1..4`):** Wide, flat cobblestone arena directly inside the open gatehouse; crates and barricades hug the outer walls so fighters never snag during dashes.
+  - **Rear Terrace & Watchtower (`CaptainSpawn`):** Elevated back bastion terrace + square stone watchtower flying crimson-and-gold chevron banners (contrasting with the College's royal-blue-and-gold banners).
 
-### 8. Bonding Woods Clearing (Bonus)
+### Bonding Woods Clearing
 - **File:** [place_02_bonding_woods.jpg](place_02_bonding_woods.jpg)
 - **Contract markers:** `WoodsEntrance`, `DragonSpot1..6`
-- **WorldService / T-011 Notes:**
-  - **Trail entrance (`WoodsEntrance`):** Framed by two tall mossy carved standing stones with glowing cyan/gold geometric runes so players immediately know they are entering a bonding clearing.
-  - **Clearing floor:** Wide, flat, obstacle-free grass & mossy flagstone circle so players can stand their ground, read dragon swipe telegraphs, and parry/dodge cleanly on phones.
-  - **Roost (`DragonSpot1..6`):** Raised stepped mossy rock dais on the far side catching a warm shaft of sunlight so each roaming dragon's color and silhouette stand out clearly against the shaded pines.
+- **WorldService / T-011 & T-027 Notes:**
+  - Framed by mossy carved standing stones with glowing cyan/gold geometric runes (`WoodsEntrance`), opening onto a wide flat obstacle-free clearing with a raised stepped boulder dragon roost (`DragonSpot1..6`).
 
-### 9. War College Bridge & Training Yard (Bonus)
+### War College Bridge & Training Yard
 - **File:** [place_03_bridge_and_yard.jpg](place_03_bridge_and_yard.jpg)
 - **Contract markers:** `BridgeStart`, `BridgeCheckpoint1..3`, `BridgeEnd`, `YardCenter`
-- **WorldService / T-011 Notes:**
-  - **Bridge obby (`BridgeStart` -> `BridgeEnd`):** Narrow timber-and-stone suspension bridge spanning a misty chasm, with **3 solid stone-archway checkpoint platforms** lit by warm hanging lanterns (visually pacing the 60–90 s beginner obby).
-  - **Training Yard (`YardCenter`):** Sunlit cliffside stone courtyard immediately past the gatehouse, featuring circular sparring rings on the ground, wooden dummies/weapon racks along the edges, and royal-blue & gold college banners.
-
----
-
-## Reusable Prompt Templates (Art Director Reference)
-
-Keep new variants and locations visually locked to these 9 sheets by reusing the base templates below:
-
-### Dragon Sheet Template
-```text
-Stylized hand-painted 3D game concept art sheet for a kid-friendly, mobile-first Roblox fantasy action-adventure game called WingBound.
-Subject: "<WORKING_NAME>" — a <SIZE: SMALL agile | MEDIUM sturdy | LARGE towering> <ARCHETYPE> dragon (four legs + two wings).
-- Key silhouette & shapes: <BODY_BUILD>; <DISTINCT_HORNS>; <WING_SHAPE>; <DISTINCT_TAIL_TIP>.
-- Color palette: <PRIMARY_SCALES>, <UNDERBELLY_PLATES>, <EYE_COLOR> eyes, <WING_MEMBRANE>, <HORN_CLAW_COLOR>.
-- Composition: Hero 3/4 full-body standing pose in the center showing full wingspan, head, and tail clearly, plus a smaller clean flying reference view in the upper-right corner.
-- Style & lighting: Appealing heroic chunky readable shapes (Breath of the Wild / modern stylized Roblox fantasy), bright crisp studio lighting with clear rim light on a clean neutral warm-grey backdrop (use medium slate-grey for white dragons) with soft ground shadow. Kid-friendly, no gore, no text, no letters, no watermark, no labels. Aspect ratio 16:9.
-```
-
-### Environment Sheet Template
-```text
-Stylized hand-painted 3D game environment concept art for a kid-friendly, mobile-first Roblox fantasy action-adventure game called WingBound.
-Subject: "<LOCATION_NAME>" — <ONE_LINE_SETTING>.
-- Key gameplay & spatial landmarks: <LANDMARK_1_WAYFINDING>, <LANDMARK_2_PLAYABLE_SPACE>, <LANDMARK_3_FOCAL_STRUCTURE>.
-- Style & lighting: Chunky readable Roblox-friendly architectural shapes (Breath of the Wild / modern stylized Roblox fantasy), vibrant sunlit daylight sky with crisp clouds and clear depth mist, strong figure-ground readability for mobile screens. Kid-friendly, no gore, no text, no letters, no watermark, no UI.
-- Camera: <Elevated 3/4 establishing view | Ground-level 3/4 approach view>. Aspect ratio 16:9.
-```
+- **WorldService / T-011 & T-027 Notes:**
+  - Narrow open-edge timber-and-stone suspension bridge spanning a misty chasm with 3 lantern-lit stone archway checkpoints leading into the cliffside Training Yard (`YardCenter`) with circular sparring rings and royal-blue & gold banners.
