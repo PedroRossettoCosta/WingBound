@@ -182,3 +182,34 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
   - [ ] Results added to `docs/qa/2026-12-26.md`
 - Needs Studio: yes
 - Fallback task: none
+
+### T-022: Dragons v2, realistic and epic  [M3]
+- Status: in progress
+- Owner: 3D Artist
+- Owned directory: `art/models/dragons/`
+- Reference: `art/concepts/dragon_03_red_epic.png`. Pedro, 2026-12-26: "thats how i like it, adapt the dragons to look more similar to that using our sources". This replaces the chunky look and the flat-color, no-texture rule in `docs/style-guide.md` for dragons.
+- Spec: Blender only, our own work. No ForgeGUI, no paid tools, no downloaded models.
+  1. Red first. Match the picture: long arched neck, deep chest, muscular shoulders and thighs, slim waist, small noble head with brow ridge and closed mouth, three pairs of flame-curved horns fading from dark to orange, large overlapping belly and shoulder scales, back spikes down to a barbed tail, clawed toes, wings about twice the body length with an arm, a thumb claw, finger bones and scalloped membrane. Clear seat behind the neck.
+  2. One continuous organic body (for example skin modifier or metaballs, remesh, sculpted detail), not stacked balls and cylinders. Bake scale detail, shading and color to textures (1024 px at most) on a low version.
+  3. Game mesh: at most 20,000 triangles for the whole dragon. Bones named like the current pivots (Root, Body, Neck, Head, Jaw, Tail1..3, WingL/R_Shoulder, WingL/R_Outer, LegFL/FR/BL/BR). Smooth wing membranes, closed joints.
+  4. Render from the same angle as the picture, put both side by side, list the differences and fix the biggest ones. At least three rounds.
+  5. Stop after Red and report. The Art Director compares it with the picture. Only after a PASS make the other five, each keeping its own horns, tail, size and colors.
+- Acceptance criteria:
+  - [ ] Side by side render against the picture, plus front, side, flying and 100 px views
+  - [ ] Triangle count, texture sizes and what was not tested, in `REPORT.md`
+  - [ ] New files named `WB_DragonV2_*`; the v1 files stay
+- Needs Studio: no
+- Fallback task: improve the wing membranes and horns
+
+### T-023: Polish walking, punching and sword swings  [M2]
+- Status: waiting for the ChatGPT limit (07:23), stays with the Animator
+- Owner: Animator, reviewed by the Lead Animator
+- Owned directory: animation modules in `src/Shared/Mocap`, `src/Shared/Modules` (Poses, AnimClips, FootLock, ArmIK, MocapPlayer) and `AnimController`
+- Spec: Pedro, 2026-12-26: "not change them but polish them to look cool and satisfying". Same moves and same combat timings: the hit moments, windups and lengths in Config stay. Improve anticipation, easing, follow-through, hip and shoulder weight, foot planting, blends between moves, and a short hold on impact.
+- ForgeGUI: allowed for this task only. Read the balance on forgegui.com/plans before and after every paid call. It must never go below 80,000 (134,842 at 03:59 on 2026-12-26). First check with free calls whether it can really help: its animation tool makes new clips for its own skeleton from a fixed list, and nothing seen so far edits our clips. If it cannot polish ours, do not spend.
+- Acceptance criteria:
+  - [ ] Before and after captures of walk, punches and sword swings
+  - [ ] Combat timings unchanged, console clean
+  - [ ] Credits before and after, in the report
+- Needs Studio: yes, after QA finishes T-021
+- Fallback task: none
