@@ -344,7 +344,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local recovering = strong and t < target.knockdownReadyAt
 	local down = not recovering and strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
 	fx(Net.FX.Hit, target.model, attacker.model, {
-		attack = attackName, strong = strong, finisher = finisher, down = down,
+		attack = attackName, strong = strong, finisher = finisher, down = down, interrupt = interrupt,
 		side = if attacker.comboIndex % 2 == 0 then -1 else 1,
 	})
 	-- Keep damage and the visual stagger, but give the NPC a turn to act.
