@@ -18,6 +18,19 @@ from ue_math import quat_to_mat  # noqa: E402
 FPS = 60
 LIGHT, HEAVY = (0.25, 0.32, 1.5), (0.63, 0.58, 4.0)
 BOXES = {p: np.array(h) for p, h in rt.BODY_BOXES.items()}
+# arms and legs as drawn by the renderer, slightly shrunk (the sword arm itself is left out: the hand holds the blade)
+LIMBS = {"LeftUpperArm": (0.36, 0.53, 0.36), "LeftLowerArm": (0.34, 0.5, 0.34), "LeftHand": (0.34, 0.15, 0.34), "RightUpperArm": (0.36, 0.53, 0.36),
+         "LeftUpperLeg": (0.4, 0.58, 0.4), "LeftLowerLeg": (0.38, 0.55, 0.38), "RightUpperLeg": (0.4, 0.58, 0.4), "RightLowerLeg": (0.38, 0.55, 0.38)}
+SOLID = {"UpperTorso": (0.95, 0.82, 0.48), "LowerTorso": (0.95, 0.22, 0.48), "Head": (0.55, 0.57, 0.55), **LIMBS, "RightLowerArm": (0.37, 0.55, 0.37)}
+CAMERA = np.array([2.2, 3.2, 11.0])  # the renderer's "game" view, behind and above
+
+
+def shown_from_behind(w, a, b):
+    """How long the blade looks from the game camera, in degrees of view, counting only what the body does not hide."""
+    pts = [a + (b - a) * k for k in np.linspace(0, 1, 21)]
+    ok = [not any(rt.seg_box_hits(CAMERA, p, w[n], np.array(h)) for n, h in SOLID.items()) for p in pts]
+    d = [(p - CAMERA) / np.linalg.norm(p - CAMERA) for p in pts]
+    return sum(np.degrees(np.arccos(np.clip(x @ y, -1, 1))) for x, y, i, j in zip(d, d[1:], ok, ok[1:]) if i and j)
 
 
 def load_clip(name):
@@ -122,12 +135,25 @@ def measure(rows, zs, ev, grip):
         a, b = (s.p - s.r[:, 1] * g for g in rt.GAME_BLADE)
         blade.append((a, b))
     bad = [i for i, (a, b) in enumerate(blade) if any(rt.seg_box_hits(a, b, W[i][p], h) for p, h in BOXES.items())]
+    for p, h in LIMBS.items():
+        cut = [i for i, (a, b) in enumerate(blade) if rt.seg_box_hits(a, b, W[i][p], np.array(h))]
+        if cut:
+            print("blade in %s: %d frames at %s s" % (p, len(cut), ", ".join("%.2f" % (i / FPS) for i in cut[:10])))
     yaw = [np.degrees(np.arctan2(w["UpperTorso"].r[0, 2], w["UpperTorso"].r[2, 2])) for w in W]
     head = [np.degrees(np.arctan2(w["Head"].r[0, 2], w["Head"].r[2, 2])) for w in W]
     print("blade in torso/head: %d of %d frames %s" % (len(bad), len(W), bad[:12]))
     print("chest yaw %.0f..%.0f, head yaw %.0f..%.0f, hip height range %.2f..%.2f" % (min(yaw), max(yaw), min(head), max(head), min(rows[:, 61]), max(rows[:, 61])))
     for f, n in ev:
-        print("  contact %s: tip %s, front foot %.2f ahead" % (n, np.round(blade[f][1], 2), -W[f]["RightFoot"].p[2]))
+        print("  contact %s: tip %s, front foot %.2f ahead, blade seen from behind %.1f degrees" % (
+            n, np.round(blade[f][1], 2), -W[f]["RightFoot"].p[2], shown_from_behind(W[f], *blade[f])))
+    hips = np.array([np.degrees(np.arctan2(w["LowerTorso"].r[0, 2], w["LowerTorso"].r[2, 2])) for w in W])
+    for (f, n), nxt in zip(ev, ev[1:]):
+        v = np.maximum(np.abs(np.diff(hips[f:nxt[0]])), np.abs(np.diff(np.array(yaw)[f:nxt[0]])))
+        run = best = 0
+        for x in v:
+            run = run + 1 if x < 0.5 else 0
+            best = max(best, run)
+        print("  after hit %s hips and chest both stand still for at most %d frames" % (n, best))
     for s in ("Right", "Left"):
         p = np.array([w[s + "LowerLeg"].point(rt.att(s + "LowerLeg", s + "Ankle")) + [0, 0, z] for w, z in zip(W, zs)])
         d = [np.hypot(*(p[i + 1] - p[i])[[0, 2]]) for i in range(len(p) - 1) if max(p[i][1], p[i + 1][1]) < -2.86]

@@ -133,14 +133,14 @@ def lean(m, limit):
 # src, coil / contact / end time in the recording; chest and hips yaw and hip height at coil / contact / end;
 # reach = how far the hand path is stretched; left = (source, coil, contact, end) for the free arm
 STRIKES = [
-    dict(src="mx", t=(0.42, 0.73, 0.92), chest=(-18, 22, 66), hips=(12, 48, 70), y=(-0.10, -0.50, -0.60), lean=22, reach=0.78, lift=0.35),
-    dict(src="mx", t=(1.10, 1.27, 1.50), chest=(66, 42, -8), hips=(56, 24, 14), y=(-0.68, -0.40, -0.22), lean=22, reach=0.72),
+    dict(src="mx", t=(0.42, 0.73, 0.92), chest=(-18, 22, 66), hips=(12, 48, 70), y=(-0.10, -0.50, -0.60), lean=22, reach=0.78, lift=0.35, arm=(30, -10, -38), side=0.45),
+    dict(src="mx", t=(1.10, 1.27, 1.50), chest=(66, 42, -8), hips=(56, 24, 14), y=(-0.68, -0.40, -0.22), lean=22, reach=0.72, arm=(-38, 0, 30), side=0.6, back=0.75, **{"raise": 0.15}),
     dict(src="tcm", t=(1.42, 1.58, 1.71), chest=(-18, 20, 68), hips=(12, 46, 70), y=(-0.28, -0.62, -0.66), lean=22, reach=1.15,
-         left=("mx", 0.42, 0.69, 0.86)),
-    dict(src="tc", t=(3.80, 4.03, 4.14), chest=(38, 12, 14), hips=(52, 34, 38), y=(0.0, -0.62, -0.85), lean=48, reach=0.95,
-         left=("mx", 2.20, 2.44, 2.53)),
+         left=("mx", 0.42, 0.69, 0.86), arm=(30, -10, -38), side=-0.5),
+    dict(src="tc", t=(3.80, 4.02, 4.14), chest=(38, 12, 14), hips=(52, 34, 38), y=(0.0, -0.62, -0.85), lean=48, reach=0.95,
+         left=("mx", 2.20, 2.44, 2.53), arm=(38, -15, -32), side=0.55),
     dict(src="ch", t=(0.93, 1.13, 1.22), chest=(-24, 56, 62), hips=(20, 66, 70), y=(-0.50, -0.78, -0.82), lean=20, reach=1.0,
-         thrust=True),
+         thrust=True, arm=(28, -30, -36), side=0.75, back=0.8),
 ]
 HEAVY = dict(src="mx", t=(2.20, 2.46, 2.60), chest=(42, 8, 2), hips=(54, 32, 36), y=(0.45, -0.75, -1.0), lean=50, reach=1.05)
 
@@ -150,6 +150,7 @@ GUARD = dict(hips=70.0, chest=50.0, hl=np.zeros(3), cl=np.zeros(3), y=-0.12,
              lua=rot_exp(np.array([0, 0, -np.radians(8)])), lla=rx(10))
 GUARD["hand"] = ry(50) @ (rt.att("UpperTorso", "RightShoulder") + unit(np.array([0.75, -1.1, -1.05])) * 1.75)
 
+SWAY = -0.20  # how far the hips ride forward of the root at contact
 FRONT, REAR, GATHER = -1.30, 1.35, -0.10  # foot z, character space
 GUARD_FEET = (-1.24, 0.95)
 
@@ -172,6 +173,11 @@ def off_face(h):
     """Keep the sword hand at least 1.45 studs out from the spine, so it never folds up against the face."""
     d = np.hypot(h[0], h[2])
     return h if d >= 1.45 else np.array([h[0] * 1.45 / d, h[1], h[2] * 1.45 / d])
+
+
+def free_arm(lua, lla, swing):
+    """The recording's free arm brought down to the side, swinging forward (+) or back (-) by `swing` degrees."""
+    return rot_exp(rot_vec(lua) * 0.25 + np.array([np.radians(swing), 0, -np.radians(16)])), rot_exp(rot_vec(lla) * 0.6)
 
 
 def swing_frames(S, src, swing, follow):
@@ -199,15 +205,14 @@ def swing_frames(S, src, swing, follow):
         # the lean turns with the body, so a bow stays a bow when the turn is made smaller
         o["hl"] = ry(o["hips"] - yaw_of(f["hips"])) @ lean(f["hips"], 12)
         o["cl"] = ry(o["chest"] - yaw_of(f["chest"])) @ lean(f["chest"], S["lean"])
+        if "arm" in S:
+            o["lua"], o["lla"] = free_arm(la["lua"], la["lla"], three(q, S["arm"]))
         if S.get("thrust"):
             # pulled back low beside the hip -> straight out in front of the shoulder
             e = q if q <= 1 else 1
-            o["hand"] = np.array([1.05, -0.75, 0.95]) * (1 - e) + np.array([0.95, 0.72, -2.2]) * e
-            o["blade"] = unit(np.array([-0.22, 0.10 * (1 - e) - 0.02, -1.0]))
-            o["cl"] = rot_vec(rx(-4 - 16 * e))
-            # free arm thrown back along the lunge
-            o["lua"] = lerp_rot(la["lua"], rot_exp(np.array([0, 0, -np.radians(62)])), smooth(e))
-            o["lla"] = lerp_rot(la["lla"], rx(14), smooth(e))
+            o["hand"] = np.array([1.05, -0.75, 0.95]) * (1 - e) + np.array([1.45, 0.95, -1.9]) * e
+            o["blade"] = unit(np.array([-0.20 + 0.06 * e, 0.10 + 0.03 * e, -1.0]))
+            o["cl"] = rot_vec(rx(-4 - 11 * e))
         else:
             o["hand"] = off_face(o["hand"])
             # "lift": hand held higher in the wind-up, so the blade passes over the head and not through it
@@ -248,6 +253,113 @@ VIA = {
 }
 
 
+BODY = ("hips", "chest", "hl", "cl", "y", "lua", "lla")
+EARLY, EARLY_HAND = 7, 4  # frames before the 50% mark where body / sword start toward the next wind-up
+
+
+def join(prev, coil, n, via):
+    """Follow-through -> next coil. prev = the follow-through frames; the last EARLY of them already turn back.
+    Returns (new follow-through frames, transition frames); the transition runs on without stopping."""
+    def ease(i, early):  # i = frames after the 50% mark; starts gently, never rests
+        u = np.clip((i + early) / (n + early), 0, 1)
+        return 1 - (1 - u) ** 1.9 if u > 0 else 0.0
+
+    def at(base, i):
+        b, h = mix(base, coil, ease(i, EARLY)), mix(base, coil, ease(i, EARLY_HAND), via)
+        return dict(h, **{k: b[k] for k in BODY})
+    m = len(prev)
+    tail = [at(f, j - m + 1) if j - m + 1 > -EARLY else f for j, f in enumerate(prev)]
+    return tail, [at(prev[-1], k + 1) for k in range(n)]
+
+
+def even_out(T, feet, lo, hi, amount=0.85):
+    """Re-space frames lo..hi so the sword arm turns by about the same angle in each (no snap when played fast)."""
+    for _ in range(4):
+        _roll.clear()
+        mats = []
+        for i in range(max(0, lo - 4), hi + 1):
+            r, _r = solve(dict(T[i], rate=30), *feet[i])
+            if i >= lo:
+                mats.append([r["UpperTorso"].T @ r["RightUpperArm"], r["RightUpperArm"].T @ r["RightLowerArm"], r["RightLowerArm"].T @ r["RightHand"]])
+        cost = [max(np.linalg.norm(rot_vec(a.T @ b)) for a, b in zip(x, y)) + 0.02 for x, y in zip(mats, mats[1:])]
+        c = np.r_[0, np.cumsum(cost)] / sum(cost)
+        c = amount * c + (1 - amount) * np.linspace(0, 1, len(c))
+        old = [dict(T[i]) for i in range(lo, hi + 1)]
+        for j in range(1, len(c) - 1):
+            x = np.interp(j / (len(c) - 1), c, np.arange(len(c)))
+            a = int(min(x, len(old) - 2))
+            m = mix(old[a], old[a + 1], x - a)
+            T[lo + j] = dict(T[lo + j], hand=m["hand"], blade=m["blade"])
+
+
+ARM = [("UpperTorso", "RightUpperArm"), ("RightUpperArm", "RightLowerArm"), ("RightLowerArm", "RightHand")]
+
+
+def glide(sols, a, c):
+    """Sword arm from frame a to frame c by its joints, the short way at an even speed. Goes straight if the blade
+    stays clear of the body, else past the pose the hand path has on the way (the first one that is clear)."""
+    def joints(i):
+        return [sols[i][0][p].T @ sols[i][0][q] for p, q in ARM]
+    A, C = joints(a), joints(c)
+    best = None
+    for mid in [None] + [a + round((c - a) * f) for f in (0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8)]:
+        keys = [A, C] if mid is None else [A, joints(mid), C]
+        size = [max(np.linalg.norm(rot_vec(x.T @ y)) for x, y in zip(k0, k1)) for k0, k1 in zip(keys, keys[1:])]
+        at = np.r_[0, np.cumsum(size)] / sum(size)
+        poses, bad = [], 0
+        for i in range(a, c + 1):
+            u = (i - a) / (c - a)
+            j = min(int(np.searchsorted(at, u, side="right")) - 1, len(keys) - 2)
+            k = (u - at[j]) / (at[j + 1] - at[j])
+            r = dict(sols[i][0])
+            for (p, q), x, y in zip(ARM, keys[j], keys[j + 1]):
+                r[q] = r[p] @ lerp_rot(x, y, k)
+            w = rt.fk(r, sols[i][1])
+            bad += bool(inside(w, w["RightHand"].point(GRIP.p), w["RightHand"].r @ BLADE_IN_HAND))
+            poses.append(r)
+        score = (bad, sum(size))
+        if best is None or score < best[0]:
+            best = (score, poses, mid)
+    print("join %d-%d: %d frames touch the body, arm turns %.0f degrees%s" % (a, c, best[0][0], np.degrees(best[0][1]), "" if best[2] is None else " (by way of %d)" % best[2]))
+    for i, r in zip(range(a, c + 1), best[1]):
+        sols[i] = (r, sols[i][1])
+
+
+def clear_hands(sols):
+    """Last pass on the finished poses: turn the hand the least amount that keeps the blade off the body, also
+    halfway between two frames, and ease that turn in and out over the neighbours. Returns frames still touching."""
+    cone = np.random.default_rng(2).normal(size=(40, 3))
+
+    def hits(i, turn):
+        r, root = sols[i]
+        w = rt.fk(r, root)
+        h = rot_exp(turn) @ r["RightHand"]
+        wrist = w["RightHand"].point(rt.att("RightHand", "RightWrist"))
+        return bool(inside(w, wrist + h @ GRIP_FROM_WRIST, h @ BLADE_IN_HAND))
+
+    def between_hits(i):
+        r0, r1 = sols[i][0], sols[i + 1][0]
+        w = rt.fk({k: lerp_rot(r0[k], r1[k], 0.5) for k in r0}, (sols[i][1] + sols[i + 1][1]) / 2)
+        return bool(inside(w, w["RightHand"].point(GRIP.p), w["RightHand"].r @ BLADE_IN_HAND))
+    n = len(sols)
+    for _ in range(10):
+        bad = {i for i in range(n) if hits(i, np.zeros(3))}
+        for i in range(n - 1):
+            if between_hits(i):
+                bad |= {i, i + 1}
+        if not bad:
+            return 0
+        fix = np.zeros((n, 3))
+        for i in bad:
+            fix[i] = next((unit(c) * np.radians(a + 4) for a in range(0, 80, 4) for c in cone if not hits(i, unit(c) * np.radians(a + 4))), np.zeros(3))
+        for i in range(n):
+            k = np.exp(-((np.arange(n) - i) / 3.0) ** 2) * (np.linalg.norm(fix, axis=1) > 0)
+            if k.max() > 0.02:
+                turn = (fix * k[:, None]).sum(0) / k.sum() * k.max()
+                sols[i] = (dict(sols[i][0], RightHand=rot_exp(turn) @ sols[i][0]["RightHand"]), sols[i][1])
+    return len(bad)
+
+
 def feet_track(n, events, start):
     """Foot z/lift per frame from (frame0, frame1, z, lift) moves."""
     z, h = np.full(n, float(start)), np.zeros(n)
@@ -283,6 +395,7 @@ def limb_rot(part, up_joint, low_joint, a, b, zhint):
     return fy @ ly.T
 
 
+NEAR = 1.0  # studs, closest the wrist comes to the shoulder (full reach is 1.73)
 LIMIT = 95  # degrees the wrist may turn the blade away from where a straight wrist holds it
 _roll = {}
 
@@ -335,6 +448,9 @@ def solve(t, fz, fh, rz, rh, sway):
         pole = unit(_roll["elbow"] + 0.22 * rest)
     for _ in range(6):
         wrist = grip - hand_r @ GRIP_FROM_WRIST
+        away = wrist - sh  # never folded up tight: the elbow would have to spin
+        if np.linalg.norm(away) < NEAR:
+            wrist = sh + unit(away) * NEAR
         elbow, wrist = rt.two_bone(sh, wrist, pole, ARM1, ARM2)
         ua = limb_rot("RightUpperArm", "RightShoulder", "RightElbow", sh, elbow, r["UpperTorso"][:, 2])
         la = limb_rot("RightLowerArm", "RightElbow", "RightWrist", elbow, wrist, ua[:, 2])
@@ -344,7 +460,7 @@ def solve(t, fz, fh, rz, rh, sway):
     side_dir = (elbow - sh) - axis * ((elbow - sh) @ axis)
     if np.linalg.norm(side_dir) > 0.05:
         _roll["elbow"] = unit(side_dir)
-    ua, la = carried("ua", ua, 0.35, t["rate"]), carried("la", la, 0.9 * min(1, side * 1.5), t["rate"])
+    ua, la = carried("ua", ua, 0.35, t["rate"]), carried("la", la, 0.9 * np.clip((side - 0.3) * 1.7, 0, 1), t["rate"])
     # re-seat the elbow for the rolled upper arm (its shoulder joint sits beside the bone)
     for _ in range(4):
         sh_off = rt.att("RightUpperArm", "RightShoulder")
@@ -379,6 +495,9 @@ def solve(t, fz, fh, rz, rh, sway):
 
 
 BOXES = {p: np.array(h) * 1.12 for p, h in rt.BODY_BOXES.items()}
+for _s in ("Left", "Right"):
+    BOXES[_s + "UpperArm"] = np.array([0.40, 0.56, 0.40])
+BOXES["LeftLowerArm"], BOXES["LeftHand"] = np.array([0.38, 0.54, 0.38]), np.array([0.38, 0.18, 0.38])
 BOXES["LeftUpperLeg"] = BOXES["RightUpperLeg"] = np.array([0.42, 0.55, 0.42])
 BOXES["LeftLowerLeg"] = BOXES["RightLowerLeg"] = np.array([0.4, 0.55, 0.4])
 
@@ -426,12 +545,38 @@ def clear_blade(targets, feet):
     return bad
 
 
+TIP = 5.85  # studs in front at contact
+
+
+def set_reach(frames, n1, side, back, raise_max):
+    """Bring the tip to TIP studs ahead and `side` studs to the right (seen past the shoulder) at contact: first by
+    pulling the hand back at most `back` studs, the rest by raising the point, as if the cut landed a moment earlier."""
+    base = [(f["hand"], f["blade"]) for f in frames]
+    pull = turn = pitch = 0.0
+    for _ in range(25):
+        t = dict(frames[n1], rate=180)
+        _roll.clear()
+        r, root = solve(t, FRONT, 0, REAR, 0, SWAY)
+        w = rt.fk(r, root)
+        tip = w["RightHand"].point(GRIP.p) + t["held"] * rt.GAME_BLADE[1]
+        over = -TIP - tip[2]  # > 0: too far
+        new = np.clip(pull + 0.5 * over, 0, back)
+        pitch = np.clip(pitch + 0.12 * (over - (new - pull)), 0, raise_max)
+        pull = new
+        turn -= 0.5 * np.arctan2(side - tip[0], -tip[2])
+        for i, (f, (h, d)) in enumerate(zip(frames, base)):
+            k = np.exp(-((i - n1) / (4.0 if i < n1 else 5.0)) ** 2)
+            right = unit(np.array([-d[2], 0, d[0]]))
+            f["hand"] = ry(np.degrees(turn) * k * 0.5) @ h + np.array([0, 0, pull * k])
+            f["blade"] = rot_exp(right * pitch * k) @ ry(np.degrees(turn) * k) @ d
+
+
 def aim(frames, n1, yaw_fix=True):
     """Turn the whole sword path about the vertical so the tip is in front of the body at contact."""
     for _ in range(4):
         t = dict(frames[n1], rate=180)
         _roll.clear()
-        r, root = solve(t, FRONT, 0, REAR, 0, -0.25)
+        r, root = solve(t, FRONT, 0, REAR, 0, SWAY)
         w = rt.fk(r, root)
         g = w["RightHand"].point(GRIP.p)
         tip = g + t["blade"] * rt.GAME_BLADE[1]
@@ -453,9 +598,15 @@ def main():
         sw, n1 = swing_frames(S, src, SWING, CANCEL)
         if not S.get("thrust"):
             aim(sw, n1)
+        set_reach(sw, n1, S.get("side", 0.0), S.get("back", 0.45), S.get("raise", 0.6))
         f0 = len(T)
-        for k in range(ntr):
-            T.append(mix(prev, sw[0], 1 - (1 - k / ntr) ** 1.3 if i == 0 else 1 - (1 - k / ntr) ** 1.6, VIA[i]))
+        if i == 0:
+            T += [mix(prev, sw[0], k / ntr, VIA[i]) for k in range(ntr)]
+        else:
+            c = marks[-1]["contact"]
+            tail, go = join(T[c + 1:], sw[0], ntr, VIA[i])
+            T[c + 1:] = tail
+            T += go
         coil = len(T)
         T += sw
         contact, end = coil + n1, len(T) - 1
@@ -477,6 +628,7 @@ def main():
     follow = 0.24
     hs, n1 = swing_frames(HEAVY, src, 0.23, follow)
     aim(hs, n1)
+    h_sway = len(T)
     nw = int(round((HEAVY_W - 0.23) * FPS))
     for k in range(nw):
         o = mix(GUARD, hs[0], smooth(k / nw), VIA["H"])
@@ -498,18 +650,39 @@ def main():
     rz, rh = feet_track(n, re_, GUARD_FEET[1])
     # hips ride between the feet, a little toward the front one
     sway = 0.55 * fz + 0.45 * rz
-    sway = np.convolve(np.pad(np.clip(sway, -0.28, 0.2), 4, mode="edge"), np.ones(9) / 9, mode="valid")
+    sway = np.where(np.arange(n) < h_sway, np.clip(sway, SWAY, 0.2), np.clip(sway, -0.28, 0.2))
+    sway = np.convolve(np.pad(sway, 4, mode="edge"), np.ones(9) / 9, mode="valid")
     feet = [(fz[i], fh[i], rz[i], rh[i], sway[i]) for i in range(n)]
     # degrees per frame an arm may roll: slow between hits, because a combo plays those frames about 3 times faster
     marks.append(heavy)
+    if "--debug" in sys.argv:
+        _roll.clear()
+        for i in range(n):
+            r, root = solve(dict(T[i], rate=28), *feet[i])
+            w = rt.fk(r, root)
+            if 24 <= i <= 36 or 110 <= i <= 120:
+                d = r["UpperTorso"].T @ (w["RightHand"].point(rt.att("RightHand", "RightWrist")) - w["UpperTorso"].point(rt.att("UpperTorso", "RightShoulder")))
+                print(i, "wrist from shoulder", np.round(d, 2), "%.2f" % np.linalg.norm(d), "elbow side", np.round(r["UpperTorso"].T @ _roll["elbow"], 2))
     for i in range(n):
         near = any(m["coil"] - 2 <= i <= m["end"] for m in marks)
-        T[i] = dict(T[i], rate=28 if near else 11)
+        T[i] = dict(T[i], rate=28 if near else 12)
+    for m in marks[:5]:
+        even_out(T, feet, m["start"], m["coil"])
+        even_out(T, feet, m["coil"], m["contact"])
+        even_out(T, feet, m["contact"], m["end"], 0.6)
     left = clear_blade(T, feet)
     rows, info = [], []
     _roll.clear()
+    sols = []
     for i in range(n):
-        r, root = solve(T[i], *feet[i])
+        if i in [m["coil"] for m in marks[:5]]:
+            _roll.clear()  # each cut starts from the arm's natural roll, not from what the last cut left behind
+        sols.append(solve(T[i], *feet[i]))
+    for m in marks[:5]:
+        glide(sols, m["start"] - 1 if m["start"] else 0, m["coil"])
+    left = clear_hands(sols)
+    for i in range(n):
+        r, root = sols[i]
         w = rt.fk(r, root)
         rows.append(rt.joint_row(w, root))
         g = w["RightHand"].point(GRIP.p)
