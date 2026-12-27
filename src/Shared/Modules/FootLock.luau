@@ -38,6 +38,9 @@ type Leg = {
 	pin: Vector3?, -- the spot this foot is held on while the clip has it on the ground
 	off: Vector3?, -- shown minus clip, eased out while the foot is in the air
 	offT: number,
+	shownRot: CFrame?, -- how the foot was turned last frame (world)
+	rotFrom: CFrame?, -- foot turn when the clip's steps took over, eased out
+	rotT: number,
 	hop: boolean, -- in a short extra step to the clip's spot
 	lift: number, -- height left over from the way of standing before, eased out
 }
@@ -96,6 +99,9 @@ local function getRig(model: Model): Rig?
 				pin = nil,
 				off = nil,
 				offT = 0,
+				shownRot = nil,
+				rotFrom = nil,
+				rotT = 0,
 				hop = false,
 				lift = 0,
 			}
@@ -132,9 +138,9 @@ function FootLock.reset(model: Model)
 			leg.lock, leg.releaseFrom = nil, nil
 			leg.planted, leg.stepFrom, leg.stepTo = nil, nil, nil
 			leg.plantedRot, leg.stepFromRot = nil, nil
-			leg.shown, leg.pin, leg.off, leg.lift = nil, nil, nil, 0
+			leg.shown, leg.shownRot, leg.pin, leg.off, leg.lift = nil, nil, nil, nil, 0
 		end
-		(rig :: any).mode = "step"
+		(rig :: any).mode, (rig :: any).look = "step", nil
 	end
 end
 
@@ -273,6 +279,8 @@ end
 -- The clip's own steps without sliding: a foot the clip has on the ground is held where it landed, a foot in the
 -- air follows the clip. When the body does not travel the way the clip expects (short or no lunge, walking), the
 -- held foot ends up too far from the clip's spot, and the rest of the swing uses the planted feet below.
+-- Except in a spin or a leap: planted feet would twist the legs or hold them down, so there the feet stay with
+-- the clip and a foot that is too far off takes a quick step.
 -- Works from the body's real movement, so it is the same for your own character, other players and NPCs.
 -- Returns ankle targets and foot rotations, or nil when this swing uses planted feet.
 local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, speed: number, dt: number): { [string]: { target: Vector3, ft: CFrame } }?
@@ -283,13 +291,24 @@ local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, 
 	if swing.phase ~= "lunge" and speed > CLIP.WALK_SPEED then
 		state.gaveUp = true
 	end
-	if state.gaveUp then
-		return nil
+	-- how fast the clip turns the hips
+	local look = flat(pose.Root.LookVector)
+	local before = state.look :: Vector3?
+	local spinning = false
+	if look.Magnitude > 0.1 then
+		look = look.Unit
+		if before and dt > 0 then
+			local rate = math.deg(math.acos(math.clamp(look:Dot(before), -1, 1))) / dt
+			spinning = rate > CLIP.SPIN_SPEED
+		end
+		state.look = look
 	end
 	-- the clip's feet, before the sink and lean that step() adds to the body
 	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
 	local ground = hrp.Position.Y + rig.restY
 	local result: { [string]: { target: Vector3, ft: CFrame } } = {}
+	local clip: { [string]: { c: Vector3, ft: CFrame } } = {}
+	local lowest = math.huge
 	for side, leg in rig.legs do
 		local hipT, kneeT, ankleT = pose[side .. "Hip"], pose[side .. "Knee"], pose[side .. "Ankle"]
 		if not (hipT and kneeT and ankleT) then
@@ -298,9 +317,27 @@ local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, 
 		local ll = lt * leg.hip0 * hipT * leg.hip1:Inverse() * leg.knee0 * kneeT * leg.knee1:Inverse()
 		local ft = ll * leg.ankle0 * ankleT * leg.ankle1:Inverse()
 		local c = (ll * leg.ankle0).Position
+		clip[side] = { c = c, ft = ft }
+		lowest = math.min(lowest, c.Y - ground)
+	end
+	local follow = spinning or lowest > CLIP.DOWN_HEIGHT
+	if state.gaveUp and not follow then
+		return nil
+	end
+	for side, leg in rig.legs do
+		local c, ft = clip[side].c, clip[side].ft
 		if not leg.off then
 			leg.off = if leg.shown then leg.shown - c else Vector3.zero
 			leg.offT, leg.pin, leg.hop = 0, nil, false
+			leg.rotFrom, leg.rotT = leg.shownRot, 0
+		end
+		if leg.rotFrom then
+			leg.rotT += dt
+			local k = smooth(leg.rotT / CLIP.BLEND)
+			ft = CFrame.new(ft.Position) * leg.rotFrom:Lerp(ft.Rotation, k)
+			if k >= 1 then
+				leg.rotFrom = nil
+			end
 		end
 		leg.offT += dt
 		if leg.offT >= CLIP.BLEND then
@@ -318,8 +355,8 @@ local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, 
 			target = Vector3.new(pin.X, c.Y + left.Y, pin.Z)
 			local miss = pin - flat(c)
 			if miss.Magnitude > swing.limit then
-				if swing.phase == "before" then
-					-- the clip moved this foot, not the body: take a quick step to the new spot
+				if swing.phase == "before" or follow then
+					-- the clip moved this foot, or the clip leads: take a quick step to the new spot
 					leg.off, leg.offT, leg.hop, leg.pin = miss + Vector3.new(0, left.Y, 0), 0, true, nil
 				else
 					state.gaveUp = true
@@ -340,7 +377,7 @@ local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, 
 		leg.stepFrom, leg.stepTo, leg.stepFromRot = nil, nil, nil
 		result[side] = { target = target, ft = ft }
 	end
-	return if state.gaveUp then nil else result
+	return if state.gaveUp and not follow then nil else result
 end
 
 function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?, rootDrop: number?, swing: ClipSwing?): Pose
@@ -356,10 +393,13 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 	-- Knees: a straight-legged stance has no reach to spare, so a planted foot gets dragged. Sink the hips
 	-- a little while moving (smoothed) so the legs can bend and actually hold the feet in place.
 	local rigState = rig :: any
+	if not swing then
+		rigState.look = nil
+	end
 	local clipFeet = if swing then clipSteps(rig, hrp, pose, swing, speed, dt) else nil
 	if not clipFeet then
 		for _, leg in rig.legs do
-			leg.pin, leg.off = nil, nil
+			leg.pin, leg.off, leg.rotFrom = nil, nil, nil
 		end
 	end
 	-- with the clip's own steps the clip bends the knees itself, so the sink eases out
@@ -407,7 +447,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		if free and free[side] then
 			leg.planted = (ll * leg.ankle0).Position
 			leg.plantedRot = ft.Rotation
-			leg.shown = leg.planted
+			leg.shown, leg.shownRot = leg.planted, leg.plantedRot
 		end
 		fk[side] = { ul = ul, ll = ll, ft = ft, hip = (lt * leg.hip0).Position, knee = (ul * leg.knee0).Position, ankle = (ll * leg.ankle0).Position }
 	end
@@ -426,6 +466,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		for side, leg in rig.legs do
 			local f, want = fk[side], clipFeet[side]
 			leg.lift = 0
+			leg.shownRot = want.ft.Rotation
 			leg.shown = solveLeg(leg, lt, f.ul, f.ll, want.ft, f.hip, f.knee, want.target, out, side)
 		end
 		return out
@@ -554,6 +595,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			kneeHint = f.hip + (f.knee - f.hip) * 0.5 + toes.Unit * 0.6
 		end
 		local ftPlanted = CFrame.new(f.ft.Position) * footRot
+		leg.shownRot = footRot
 		leg.shown = solveLeg(leg, lt, f.ul, f.ll, ftPlanted, f.hip, kneeHint, target, out, side)
 	end
 	return out
