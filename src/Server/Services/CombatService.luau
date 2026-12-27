@@ -332,6 +332,10 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	-- Clean hit
+	if target.isNpc then
+		local lunge = target.root:FindFirstChild("WB_Lunge")
+		if lunge and lunge:IsA("Attachment") then lunge:Destroy() end
+	end
 	local counterHit = target.phase == "Windup" -- caught winding up: staggered (before lockAttacks cancels it)
 	local damage = def.damage
 	if isBroken(target) then
@@ -614,6 +618,7 @@ local function lungeNpc(e: Entity, def: Config.AttackDef, token: number)
 		end
 		local duration = def.windup * (1 - LUNGE_START)
 		local attachment = Instance.new("Attachment")
+		attachment.Name = "WB_Lunge"
 		attachment.Parent = root
 		local velocity = Instance.new("LinearVelocity")
 		velocity.Attachment0 = attachment
@@ -623,9 +628,8 @@ local function lungeNpc(e: Entity, def: Config.AttackDef, token: number)
 		velocity.PlaneVelocity = Vector2.new(look.Unit.X, look.Unit.Z) * (travel / duration)
 		velocity.MaxForce = math.huge
 		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-		velocity.Parent = root
+		velocity.Parent = attachment
 		task.delay(duration, function()
-			velocity:Destroy()
 			attachment:Destroy()
 		end)
 	end)
