@@ -77,7 +77,8 @@ local function curveAt(curve: Curve, u: number, start: number?): number
 	for i = 2, #curve do
 		local a, b = curve[i - 1], curve[i]
 		if u <= b[1] then
-			local t = if i == 2 and start then start else a[2]
+			-- a chained start may have drifted past the second key: never play backwards to it
+			local t = if i == 2 and start then math.min(start, b[2]) else a[2]
 			return t + (b[2] - t) * math.clamp((u - a[1]) / (b[1] - a[1]), 0, 1)
 		end
 	end
