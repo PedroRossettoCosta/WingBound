@@ -1113,10 +1113,24 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		s.mocapFrom = table.clone(state.lastWritten)
 		s.mocapFadeStart = now
 		s.mocapFadeDur = fade
+		s.mocapTurn = {}
+		s.mocapTurnSpin = if math.abs(s.mocapSpin or 0) > Config.ClipFeet.SPIN_SPEED then s.mocapSpin else 0
 	end
 	local k = math.clamp((now - (s.mocapFadeStart or 0)) / math.max(s.mocapFadeDur or fade, 1e-3), 0, 1)
 	k = k * k * (3 - 2 * k) -- smoothstep
 	local pose = if s.mocapFrom and k < 1 then MocapPlayer.blend(s.mocapFrom, target, k) else target
+	if k < 1 and s.mocapFrom and s.mocapFrom.Root and target.Root then
+		pose = table.clone(pose)
+		pose.Root = MocapPlayer.blendTurn(s.mocapFrom.Root, target.Root, k, s.mocapTurnSpin, s.mocapTurn)
+	end
+	-- how fast the hips turn right now, for the next crossfade
+	if pose.Root and dt > 0 then
+		local look = pose.Root.LookVector
+		local yaw = math.atan2(-look.X, -look.Z)
+		local last = s.mocapYaw or yaw
+		s.mocapSpin = math.deg((yaw - last + math.pi) % (2 * math.pi) - math.pi) / dt
+		s.mocapYaw = yaw
+	end
 
 	-- Feet: pin planted feet to the ground while standing/walking on the ground (not attacking, sprinting
 	-- or in the air), so the walk doesn't glide.
