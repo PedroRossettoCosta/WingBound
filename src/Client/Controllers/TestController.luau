@@ -51,6 +51,18 @@ function TestController:Start()
 	end
 	label.Activated:Connect(toggleLighting)
 
+	local trial = label:Clone()
+	trial.Name = "TrialShortcut"
+	trial.Position = b.Position + UDim2.fromOffset(0, 46)
+	trial.Size = UDim2.fromOffset(150, 36)
+	trial.Text = "Dragon trials (O)"
+	trial.Parent = gui
+	local function goTrial()
+		local remote = ReplicatedStorage:FindFirstChild("QuestInput")
+		if remote and remote:IsA("RemoteEvent") then remote:FireServer("TestTrial") end
+	end
+	trial.Activated:Connect(goTrial)
+
 	local index = 1
 	local function show()
 		local set = SwordSets.sets[SwordSets.order[index]]
@@ -66,6 +78,8 @@ function TestController:Start()
 		if processed or UserInputService:GetFocusedTextBox() then return end
 		if input.KeyCode == Enum.KeyCode.L then
 			toggleLighting()
+		elseif input.KeyCode == Enum.KeyCode.O then
+			goTrial()
 		elseif input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
 			nextSet()
 		end

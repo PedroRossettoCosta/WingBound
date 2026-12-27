@@ -20,7 +20,31 @@ return table.freeze({
 	SwipeDelay = 0.3, -- let a press at zero reach the server
 	DefenseWindow = 1.0, -- accepted input starts before actual impact
 	Rest = 1.5,
-	Swipes = {2, 3, 4},
+	-- One trial per dragon, easiest first. chance = how likely the dragon is in the woods after each roll.
+	-- Kinds: Attacks (count, windup, dash = share of dash-only sweeps), Sneak, Fire (extra = extra circles), Stones.
+	Trials = table.freeze({
+		Brown = {title = "Stand your ground", hearts = 3, chance = 1, tasks = {{kind = "Attacks", count = 3, windup = 1.6}}},
+		Green = {title = "Quiet steps", hearts = 3, chance = 0.9, tasks = {{kind = "Sneak", count = 3}}},
+		Navy = {title = "Claw and tail", hearts = 3, chance = 0.6, tasks = {{kind = "Attacks", count = 5, windup = 1.4, dash = 0.4}}},
+		Red = {title = "Dance with fire", hearts = 3, chance = 0.45, tasks = {
+			{kind = "Fire", count = 5, windup = 1.4}, {kind = "Attacks", count = 2, windup = 1.3},
+		}},
+		White = {title = "The singing stones", hearts = 2, chance = 0.2, tasks = {
+			{kind = "Stones", count = 4}, {kind = "Attacks", count = 3, windup = 1.2, dash = 0.34},
+		}},
+		Black = {title = "The long night", hearts = 2, chance = 0.05, tasks = {
+			{kind = "Sneak", count = 4}, {kind = "Fire", count = 6, windup = 1.2, extra = 1},
+			{kind = "Attacks", count = 7, windup = 1.05, dash = 0.45},
+		}},
+	}),
+	DragonRoll = 300, -- seconds between rolls for which dragons are in the woods
+	ShowAllInStudio = true, -- testing: every dragon is there
+	ApproachTimeout = 120, -- a picked dragon is free again after this long
+	FreezeGrace = 0.7, -- seconds to stop moving once the dragon wakes
+	FreezeSlack = 1.5, -- studs you may still slide
+	FireRadius = 7,
+	FireDelay = 0.15, -- lets the last step reach the server
+	EarlyPressPenalty = 0.45, -- pressing too early delays the accepted window, so mashing never works
 	BondSeconds = 2,
 	LandingRadius = 25,
 	FlightMinSeconds = 20,

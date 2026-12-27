@@ -98,6 +98,52 @@ local function faceTowards(root: BasePart, position: Vector3)
 	end
 end
 
+-- One queue per character root. Queue order is arrival order, independent of AI tick order.
+type Queue = {waiting: {Model}, owner: Model?, expires: number, ready: number}
+local queues: {[BasePart]: Queue} = setmetatable({}, {__mode = "k"}) :: any
+
+local function leave(q: Queue, model: Model, resolved: boolean)
+	if q.owner == model then
+		q.owner = nil
+		if resolved then q.ready = os.clock() + NPC.TURN_GAP end
+	end
+	local i = table.find(q.waiting, model)
+	if i then table.remove(q.waiting, i) end
+end
+
+local function request(target: BasePart, model: Model): Queue
+	local q: Queue = queues[target] or {waiting = {}, owner = nil, expires = 0, ready = 0}
+	queues[target] = q
+	if q.owner ~= model and not table.find(q.waiting, model) then table.insert(q.waiting, model) end
+	if not q.owner then
+		local first = 1
+		for i, candidate in q.waiting do
+			if candidate:GetAttribute("Behavior") == "Captain" then first = i break end
+		end
+		q.owner = table.remove(q.waiting, first)
+		q.expires = os.clock() + NPC.TURN_TIMEOUT
+	end
+	return q
+end
+
+local function orbit(q: Queue, model: Model, root: BasePart, hum: Humanoid, target: BasePart)
+	local radius = (NPC.ORBIT_MIN + NPC.ORBIT_MAX) / 2
+	local slot = table.find(q.waiting, model) or 1
+	local angle = os.clock() * NPC.ORBIT_SPEED / radius + NPC.ORBIT_LEAD
+		+ (slot - 1) * math.pi * 2 / math.max(1, #q.waiting)
+	-- Limit each waypoint to a short arc so changing slots never cuts through the player.
+	local offset = (root.Position - target.Position) * Vector3.new(1, 0, 1)
+	local bearing = math.atan2(offset.Z, offset.X)
+	local errorAngle = (angle - bearing + math.pi) % (2 * math.pi) - math.pi
+	angle = bearing + math.clamp(errorAngle, -NPC.ORBIT_LEAD, NPC.ORBIT_LEAD)
+	local goal = target.Position + Vector3.new(math.cos(angle), 0, math.sin(angle)) * radius
+	hum.AutoRotate = false
+	hum.WalkSpeed = if offset.Magnitude < NPC.ORBIT_MIN or offset.Magnitude > NPC.ORBIT_MAX
+		then NPC.ORBIT_APPROACH_SPEED else NPC.ORBIT_SPEED
+	faceTowards(root, target.Position)
+	hum:MoveTo(goal)
+end
+
 local function runBrain(model: Model)
 	local entity = CombatService.register(model, nil)
 	if not entity then
@@ -123,6 +169,17 @@ local function runBrain(model: Model)
 	local leash = if yardHome then NPC.SPARRING_HOME_RADIUS else NPC.LEASH_RANGE
 	local turnTarget: BasePart? = nil
 	local turnStarted = os.clock()
+	local queuedFor: BasePart? = nil
+	local speed, autoRotate = humanoid.WalkSpeed, humanoid.AutoRotate
+	local function withdraw()
+		local q = queuedFor and queues[queuedFor]
+		if q then
+			CombatService.cancelNpcSwing(entity)
+			leave(q, model, false)
+		end
+		queuedFor = nil
+		humanoid.WalkSpeed, humanoid.AutoRotate = speed, autoRotate
+	end
 
 	while model.Parent and humanoid.Health > 0 do
 		task.wait(NPC.THINK_INTERVAL)
@@ -134,11 +191,11 @@ local function runBrain(model: Model)
 		local engagedHumanoid = engaged and engaged.Parent and engaged.Parent:FindFirstChildOfClass("Humanoid")
 		if
 			engaged
-			and (not engagedHumanoid or engagedHumanoid.Health <= 0 or (engaged.Position - home).Magnitude > leash)
+			and (not engaged:IsDescendantOf(workspace) or not engagedHumanoid or engagedHumanoid.Health <= 0 or (engaged.Position - home).Magnitude > leash)
 		then
 			engaged = nil
 		end
-		if yardHome then
+		if yardHome and entity.phase ~= "Windup" then
 			if engaged and engaged == turnTarget and os.clock() - turnStarted >= NPC.SPARRING_TURN_TIMEOUT then
 				local char = engaged.Parent
 				local student = if char and char:IsA("Model") then Players:GetPlayerFromCharacter(char) else nil
@@ -155,6 +212,7 @@ local function runBrain(model: Model)
 			turnTarget, turnStarted = engaged, os.clock()
 		end
 		local target = engaged
+		if queuedFor ~= target then withdraw() end
 		if not target then
 			if behavior == "Sparring" and entity.phase == "Idle" and humanoid.Health < humanoid.MaxHealth then
 				humanoid.Health = humanoid.MaxHealth
@@ -164,10 +222,24 @@ local function runBrain(model: Model)
 			end
 			continue
 		end
+		local q = queues[target]
+		if q and q.owner == model and os.clock() >= q.expires then
+			withdraw()
+			humanoid:MoveTo(root.Position)
+			continue
+		end
 		if CombatService.isBusy(entity) then
+			if entity.phase ~= "Windup" and queuedFor then withdraw() end
 			humanoid:MoveTo(root.Position) -- stand still while attacking or stunned
 			continue
 		end
+		queuedFor = target
+		local turn = request(target, model)
+		if turn.owner ~= model then
+			orbit(turn, model, root, humanoid, target)
+			continue
+		end
+		humanoid.WalkSpeed, humanoid.AutoRotate = speed, autoRotate
 		local dist = (target.Position - root.Position).Magnitude
 		if dist > NPC.ATTACK_RANGE then
 			humanoid:MoveTo(target.Position)
@@ -175,9 +247,12 @@ local function runBrain(model: Model)
 		end
 		humanoid:MoveTo(root.Position)
 		faceTowards(root, target.Position)
-		if os.clock() - lastAttack >= NPC.MIN_ATTACK_GAP then
+		if os.clock() >= turn.ready and os.clock() - lastAttack >= NPC.MIN_ATTACK_GAP then
 			local attackName = if sequence then sequence[index] else pickAttack(pattern)
-			if attackName and CombatService.startAttack(entity, attackName) then
+			if attackName and CombatService.startAttack(entity, attackName, target, function(resolved)
+				leave(turn, model, resolved)
+			end) then
+				turn.expires = os.clock() + NPC.TURN_TIMEOUT
 				lastAttack = os.clock()
 				turnStarted = lastAttack
 				if sequence then
@@ -193,6 +268,7 @@ local function runBrain(model: Model)
 			end
 		end
 	end
+	withdraw()
 end
 
 local function onTagged(instance: Instance)
