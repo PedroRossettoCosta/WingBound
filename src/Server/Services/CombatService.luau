@@ -81,7 +81,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {opens: number, deadline: number, avoided: boolean}?,
+	swipe: {opens: number, deadline: number, avoided: boolean, dashOnly: boolean}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -145,10 +145,14 @@ end
 
 -- Record only accepted input starts. A tap counts even if guard or dash
 -- expires before impact. Normal combat windows and cooldowns stay separate.
-local function recordTrialDefense(e: Entity, t: number)
+-- Pressing too early pushes the start of the window back, so mashing does not work.
+local function recordTrialDefense(e: Entity, t: number, dashed: boolean)
 	local swipe = e.swipe
-	if swipe and t >= swipe.opens and t <= swipe.deadline then
+	if not swipe or t > swipe.deadline or (swipe.dashOnly and not dashed) then return end
+	if t >= swipe.opens then
 		swipe.avoided = true
+	else
+		swipe.opens = math.max(swipe.opens, t + QuestConfig.EarlyPressPenalty)
 	end
 end
 
@@ -656,10 +660,10 @@ function CombatService.stagger(e: Entity, duration: number): boolean
 	return true
 end
 
-function CombatService.armTrialSwipe(model: Model, deadline: number, window: number)
+function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dashOnly: boolean)
 	local e = _entities[model]
 	if e and current(e) then
-		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false}
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dashOnly = dashOnly}
 	end
 end
 
@@ -1043,7 +1047,7 @@ local function onAction(player: Player, action: unknown)
 			if swipe and t < swipe.opens then
 				player:SetAttribute("QuestText", "Wait a moment, then press once!")
 			end
-			if e.lessonPressAt then recordTrialDefense(e, t) end
+			if e.lessonPressAt then recordTrialDefense(e, t, false) end
 		elseif step == "Yard" and not e.defendPressAt then
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
 		end
@@ -1089,7 +1093,7 @@ local function onAction(player: Player, action: unknown)
 		e.dashReadyAt = t + MOVE.DASH_COOLDOWN
 		-- The client already started moving before this arrived, so extend i-frames by its ping.
 		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
-		recordTrialDefense(e, t)
+		recordTrialDefense(e, t, true)
 		fx(Net.FX.Dash, e.model)
 	end
 end
