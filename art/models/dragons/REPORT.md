@@ -1,5 +1,17 @@
 # Dragon Models Report (3D Artist)
 
+## Review 3 & 4 final fixes (Navy, Black, Brown): DONE
+
+- **Status:** `DONE` (applied all four non-blocking fixes from `docs/T-030-review-3.md` and `docs/T-030-review-4.md` in `art/models/dragons/build_dragon_v2.py` and re-exported **Navy, Black, and Brown** under the exact same filenames, keeping 17 bones, scale, pivot `minZ = 0.00`, and `<= 20,000` tris; **Red, Green, and White 100% untouched**).
+- **Exact changes & visual checks (`r4_fix` compare, side, silhouette, and refreshed `WB_DragonV2_s7_silhouettes_6.png`):**
+  1. **Navy horns:** Base diameter `0.6` (`r_start = 0.30`) tapering evenly (`power = 1.0`) to `0.08` (`r_end = 0.04`), raised to `20°` up, length `4.2` (`19,246` tris, `17` bones, `24.9W × 19.4L × 14.5H`, `minZ = -0.00`, `34.5 px/stud`). Checked by eye: reads as two solid blade horns even at small thumbnail scale.
+  2. **Navy & Black saddle:** Seat `#4A2E22`, lip `#5E3D2D` (`Black`: `19,246` tris, `17` bones, `41.5W × 26.1L × 24.9H`, `minZ = 0.00`, `31.8 px/stud`). Checked by eye: renders rich dark brown leather (no terracotta orange) and stays cleanly readable against both dark navy and obsidian scales.
+  3. **Brown ram horn:** Raised 2nd point `z: 0.34 -> 0.70` and 3rd point `z: -0.18 -> 0.20` (`19,244` tris, `17` bones, `27.9W × 18.2L × 16.4H`, `minZ = -0.00`, `31.4 px/stud`, `82.1%` muzzle depth). Checked by eye: the ram curl arches cleanly `>0.4` stud above the skull in `WB_DragonV2_Medium_Brown_side.png` and `WB_DragonV2_s7_silhouettes_6.png`, still ending behind the jaw hinge.
+  4. **Brown wing `f2` tip:** Raised from `(6.8, 12.2)` to `(7.0, 13.2)` with `f2_mid` automatically shifted by half (`+0.10 Y, +0.50 Z`). Checked by eye: forms a broad flat top edge from `f1` to `f2` in side view and the 6-dragon silhouette sheet.
+- **Not tested:** Studio import, live Roblox lighting/skyboxes, runtime animation, and rider seat fit.
+
+---
+
 ## S7 dragons (Navy, White, Black): DONE
 
 - **Status:** `DONE` (Demo 2 Swarm task S7: built Dark Navy Blue, White with Blue Eyes, and Black v2 dragons from `art/concepts/dragon_04_dark_navy_blue_epic.png`, `dragon_05_white_blue_eyes_epic.png`, `dragon_06_black_epic.png`, and the Art Director specs in `docs/T-030-review-1.md` + `docs/T-030-review-2.md`; committed and pushed in small steps on `agent/artist-3d`; Red, Green, and Brown files and all 17 bone names left 100% untouched).

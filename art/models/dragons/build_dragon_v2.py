@@ -162,10 +162,10 @@ VARIANTS = {
         "neck_z_offset": -0.90,       # Review 1 Item 4 exact: neck and head 0.9 lower!
         "head_y_offset": -0.35,       # Sturdy forward-thrust charging neck silhouette
         "heavy_head": True,           # Review 2 Change 2: thick boxy muzzle (rx*1.25, rz*1.35), heavy brow (rz*1.3), +0.14 nostrils, jaw+chin spikes!
-        # Review 2 Change 1 EXACT broad squared fan tips + sag 0.22!
+        # Review 2 Change 1 + Review 3 Fix 2 EXACT broad squared fan tips (f2=(7.0, 13.2) for flat top edge!) + sag 0.22!
         "wing": {
             "span": 0.90, "height": 0.82, "chord": 1.20, "sag": 0.22, "f1_extra_x": 0.0,
-            "tips_yz": [(0.50, 13.40), (6.80, 12.20), (7.80, 9.20), (7.20, 7.20)],
+            "tips_yz": [(0.50, 13.40), (7.00, 13.20), (7.80, 9.20), (7.20, 7.20)],
         },
         "horn_style": "ram_curl",     # Review 2 Change 2: backward/downward ram curl ending behind jaw hinge, base 1.1!
         "tail_style": "rock_club",    # Faceted armored rock club 1.8 across!
@@ -216,8 +216,8 @@ VARIANTS = {
             "chest_groove": "#28374E",
             "membrane": "#364B6B",    # Matte slate-navy leather (NO glowing cracks!)
             "mem_edge": "#1B283D",
-            "saddle_seat": "#643E2D", # Warm brown leather (>60% lighter & warm contrast vs dark navy body, matches concept!)
-            "saddle_lip": "#7B4F3B",
+            "saddle_seat": "#4A2E22", # Review 4 Fix 2 exact dark brown leather (avoids terracotta orange, stands out from dark navy!)
+            "saddle_lip": "#5E3D2D",
             "horn_base": "#202B3D",
             "horn_ridge": "#4D5E78",
             "horn_tip": "#C2D0DE",    # Polished steel-silver tips!
@@ -294,8 +294,8 @@ VARIANTS = {
             "chest_groove": "#1E1922",
             "membrane": "#523D37",    # Smoky dark charcoal-umber leather (NO neon glow!)
             "mem_edge": "#261F1F",
-            "saddle_seat": "#643E2D", # Warm brown leather (>100% lighter than obsidian body, matches concept & >=30% contrast rule!)
-            "saddle_lip": "#7B4F3B",
+            "saddle_seat": "#4A2E22", # Review 4 Fix 2 exact dark brown leather (avoids terracotta orange, stands out from obsidian body!)
+            "saddle_lip": "#5E3D2D",
             "horn_base": "#262426",   # Deep basalt base fading to weathered warm horn/bone tips!
             "horn_ridge": "#5E5248",
             "horn_tip": "#9A8570",
@@ -1069,12 +1069,12 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
             add_tube(bm_he, h2, 0.26, 0.012, n_sides=8, segs=4, smooth=False, ridge_depth=0.044, ridge_count=5, power=1.15, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
         elif horn_style == "ram_curl":
-            # BROWN (Review 2 Change 2 EXACT!): thick ram curl ending BEHIND jaw hinge, base diameter 1.1 (r_start=0.55)!
+            # BROWN (Review 2 Change 2 + Review 3 Fix 1 EXACT!): thick ram curl ending BEHIND jaw hinge, arched >=0.4 above skull, base 1.1!
             h1_p0 = A.p_head + Vector((sgn * 0.42, 0.14, 0.60))
             h1 = [
                 h1_p0,
-                h1_p0 + Vector((sgn * 0.56, 0.82, 0.34)),
-                h1_p0 + Vector((sgn * 1.04, 1.48, -0.18)),
+                h1_p0 + Vector((sgn * 0.56, 0.82, 0.70)),
+                h1_p0 + Vector((sgn * 1.04, 1.48, 0.20)),
                 h1_p0 + Vector((sgn * 1.14, 1.25, -0.95)),
                 h1_p0 + Vector((sgn * 1.20, 0.70, -1.15)),
             ]
@@ -1090,16 +1090,20 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
             add_tube(bm_he, h2, 0.24, 0.025, n_sides=8, segs=3, smooth=False, ridge_depth=0.030, ridge_count=3, power=1.10, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
         elif horn_style == "needle_cheek_fins":
-            # NAVY (Review 1 table + Review 2 exact!): 2 straight needle horns 4.2 long, 5 deg up + cheek fins 1.6 x 0.9!
+            # NAVY (Review 4 Fix 1 EXACT!): 2 solid horns 4.2 long, 20 deg up, base diameter 0.6 (r=0.30) tapering evenly to 0.08 (r=0.04) + cheek fins 1.6 x 0.9!
             h1_p0 = A.p_head + Vector((sgn * 0.36 * hs_x, 0.16, 0.66))
-            nd_dir = Vector((sgn * 0.24, 0.967, math.sin(math.radians(5.0)))).normalized()
+            nd_z = math.sin(math.radians(20.0))
+            nd_h = math.cos(math.radians(20.0))
+            nd_x = 0.24
+            nd_y = math.sqrt(max(1e-6, nd_h * nd_h - nd_x * nd_x))
+            nd_dir = Vector((sgn * nd_x, nd_y, nd_z)).normalized()
             h1 = [
                 h1_p0,
                 h1_p0 + nd_dir * 1.40,
-                h1_p0 + nd_dir * 2.85,
+                h1_p0 + nd_dir * 2.80,
                 h1_p0 + nd_dir * 4.20,
             ]
-            add_tube(bm_he, h1, 0.34, 0.012, n_sides=10, segs=4, smooth=False, ridge_depth=0.036, ridge_count=6, power=1.15, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+            add_tube(bm_he, h1, 0.30, 0.04, n_sides=10, segs=4, smooth=False, ridge_depth=0.036, ridge_count=6, power=1.0, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
             # Swept aerodynamic cheek fins (1.6 long x 0.9 tall) flaring clearly behind jaw in 3/4 & side!
             cf_base = A.p_head + Vector((sgn * 0.64 * hs_x, 0.04, -0.04))
