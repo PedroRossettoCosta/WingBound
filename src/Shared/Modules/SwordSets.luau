@@ -14,6 +14,7 @@ export type SwordSet = {
 	heavyStrike: number?, -- nil = same table as the lights (combo 0)
 	finisherStrike: number?, -- nil = the procedural thrust
 	chains: { [number]: boolean }, -- strikes that continue from the clip time where the previous one stopped
+	clipFeet: boolean?, -- true = the clip's own footwork during a swing; nil = planted feet with procedural steps
 	attackFade: number,
 	chainFade: number,
 }
