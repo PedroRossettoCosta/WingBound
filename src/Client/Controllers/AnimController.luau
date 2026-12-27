@@ -73,6 +73,8 @@ local FIST_TIMING: { [string]: Timing } = {
 	UnarmedCharged = { wind = { {0, 0}, {0.22, 0.30}, {0.72, 0.85}, {0.88, 1.00}, {1, 1.13} }, rec = { {0, 1.13}, {0.2, 1.20}, {1, 1.83} } },
 }
 
+local _missingClips: { [string]: boolean } = {}
+
 local function curveAt(curve: Curve, u: number, start: number?): number
 	for i = 2, #curve do
 		local a, b = curve[i - 1], curve[i]
@@ -979,6 +981,10 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	elseif action then
 		-- (NPC light counters keep counting up, so wrap them onto the table too)
 		local hit = SwordSets.strikeFor(set, action.attackName, action.combo)
+		if swing.name ~= set.clip and not _missingClips[set.clip] then
+			_missingClips[set.clip] = true
+			warn(`[AnimController] sword style {set.label}: clip {set.clip} is missing in Shared/Mocap, showing {swing.name} instead`)
+		end
 		local w, r = action.windup or 0.3, action.recovery or 0.3
 		if action ~= previous then
 			local chained = set.chains[hit] == true and s.lastStrike == hit - 1 and s.mocapSwing == swing
