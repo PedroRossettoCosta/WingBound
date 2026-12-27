@@ -248,11 +248,11 @@ VARIANTS = {
         "tail_belly_stripe": False,
         "colors": {
             # Luminous pearl-white + crisp frost sky-blue membranes + sapphire eyes (dragon_05_white_blue_eyes_epic.png!)
-            "base": "#DCE7F0",
-            "lip": "#F2F7FC",
-            "groove": "#89A4BE",
+            "base": "#D2E0EC",
+            "lip": "#EBF3FA",
+            "groove": "#7896B5",
             "chest": "#C7DDF0",
-            "chest_groove": "#6E8CA8",
+            "chest_groove": "#6382A0",
             "membrane": "#8EC0E3",    # Clearly blue-tinted frost leather so White stays readable against bright sky!
             "mem_edge": "#5B8DB5",
             "saddle_seat": "#643E2D", # Warm brown leather (>70% darker than white body, exact Review 1 Item 3 & concept!)
@@ -260,7 +260,7 @@ VARIANTS = {
             "horn_base": "#D6CCBC",   # Pearl-ivory antler base fading to glacier-blue tips (never plain gray!)
             "horn_ridge": "#E6E2D8",
             "horn_tip": "#6FAEE0",
-            "horn_tip_start": 0.56,
+            "horn_tip_start": 0.48,
             "claw": "#6F88A0",
             "eye": "#1274FF",         # Piercing bright sapphire blue!
             "spike": "#B5D4EC",       # Frosted pearl-blue dorsal crystals
@@ -1122,32 +1122,31 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
                      col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["lip"]), rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.65))
 
         elif horn_style == "antler_crown":
-            # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): antlers 3.8 up at 60 deg, 2 tines (1.4, 1.0), base 0.8!
+            # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): regal wide-splayed antlers 3.8 up at ~60 deg, 2 bold curved tines (1.4, 1.0), base 0.8!
             h1_p0 = A.p_head + Vector((sgn * 0.38, 0.16, 0.66))
-            # Main antler beam rising 3.8 studs at ~60 deg elevation (cos 60=0.50 back, sin 60=0.866 up) splayed gracefully out!
-            b_dir = Vector((sgn * 0.34, 0.48, 0.81)).normalized()
-            p_m1 = h1_p0 + Vector((sgn * 0.36, 0.56, 0.72))
-            p_m2 = h1_p0 + Vector((sgn * 0.76, 1.06, 1.62))
-            p_m3 = h1_p0 + Vector((sgn * 1.06, 1.48, 2.52))
-            p_tip = h1_p0 + b_dir * 3.80 + Vector((sgn * 0.08, -0.05, 0.15))
+            # Wide regal lyre sweep outward & upward (~3.8 studs along curve, ~60 deg elevation in side view!)
+            p_m1 = h1_p0 + Vector((sgn * 0.48, 0.52, 0.62))
+            p_m2 = h1_p0 + Vector((sgn * 1.08, 1.04, 1.48))
+            p_m3 = h1_p0 + Vector((sgn * 1.54, 1.44, 2.38))
+            p_tip = h1_p0 + Vector((sgn * 1.66, 1.48, 3.30))
             add_tube(bm_he, [h1_p0, p_m1, p_m2, p_m3, p_tip], 0.40, 0.018, n_sides=10, segs=4, smooth=False,
                      ridge_depth=0.032, ridge_count=5, power=1.08, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
-            # Tine 1 (1.4 long): sweeping forward-up brow tine branching near p_m1!
-            t1_dir = Vector((sgn * 0.24, -0.42, 0.87)).normalized()
-            t1_pts = [p_m1, p_m1 + t1_dir * 0.72, p_m1 + t1_dir * 1.40 + Vector((0, 0.08, 0.06))]
-            add_tube(bm_he, t1_pts, 0.21, 0.016, n_sides=8, segs=3, smooth=False, power=1.10,
+            # Tine 1 (1.4 long): bold forward-sweeping curved brow tine clearly separated in side, 3/4, and front!
+            t1_p1 = p_m1 + Vector((sgn * 0.16, -0.56, 0.52))
+            t1_p2 = t1_p1 + Vector((sgn * 0.04, -0.22, 0.72))
+            add_tube(bm_he, [p_m1, t1_p1, t1_p2], 0.23, 0.016, n_sides=8, segs=3, smooth=False, power=1.08,
                      up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
-            # Tine 2 (1.0 long): graceful outer-upper crown tine branching near p_m2!
-            t2_dir = Vector((sgn * 0.58, 0.18, 0.79)).normalized()
-            t2_pts = [p_m2, p_m2 + t2_dir * 0.52, p_m2 + t2_dir * 1.00]
-            add_tube(bm_he, t2_pts, 0.17, 0.015, n_sides=8, segs=3, smooth=False, power=1.10,
+            # Tine 2 (1.0 long): bold outer-back crown fork clearly separating from main beam in 3/4 & silhouette!
+            t2_p1 = p_m2 + Vector((sgn * 0.42, 0.36, 0.30))
+            t2_p2 = t2_p1 + Vector((sgn * 0.28, 0.26, 0.48))
+            add_tube(bm_he, [p_m2, t2_p1, t2_p2], 0.19, 0.015, n_sides=8, segs=3, smooth=False, power=1.08,
                      up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
             # Small frost crown cheek/brow finlets matching dragon_05_white_blue_eyes_epic.png
             fr_p0 = A.p_head + Vector((sgn * 0.64, 0.14, 0.22))
-            add_tube(bm_he, [fr_p0, fr_p0 + Vector((sgn * 0.48, 0.82, 0.36))], 0.18, 0.016, n_sides=6, segs=2, smooth=False,
+            add_tube(bm_he, [fr_p0, fr_p0 + Vector((sgn * 0.52, 0.86, 0.38))], 0.19, 0.016, n_sides=6, segs=2, smooth=False,
                      col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["spike"]), rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.55))
 
         elif horn_style == "bull_brow":
@@ -1885,27 +1884,27 @@ def build_claws_and_variant_tail_details(A: DragonAnatomyV2):
                      col_layer=col_l, rough_layer=rgh_l, col=col_lip, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.65))
 
     elif tail_style == "crystal_fork":
-        # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): two 2.2-stud curved crystal prongs, 40 deg apart!
+        # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): two 2.2-stud faceted crescent crystal prongs, 40 deg apart!
         col_tip = hex_col(cols["horn_tip"])
         # Central faceted crystal collar at tail fork base
-        base_c = A.p_tail_tip - t_dir * 0.20
-        add_tube(bm, [base_c, base_c + t_dir * 0.55], 0.28, 0.18, n_sides=6, segs=2, smooth=False,
+        base_c = A.p_tail_tip - t_dir * 0.25
+        add_tube(bm, [base_c, base_c + t_dir * 0.60], 0.32, 0.22, n_sides=6, segs=2, smooth=False,
                  col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.55))
 
-        # Two dramatic 2.2-stud crystal prongs split 40 deg apart in vertical/side plane (unmistakable fork in side silhouette!)
+        # Two dramatic 2.2-stud faceted crystal prongs split ~40 deg apart in side silhouette, arcing gently like frost crescent blades!
         for sgn_f in (-1.0, 1.0):
-            ang = math.radians(24.0 * sgn_f)   # Spreads ~48 deg initially then arcs gracefully to ~40 deg fork!
-            d0 = (t_dir * math.cos(ang) + t_up * math.sin(ang) + t_right * (sgn_f * 0.14)).normalized()
-            d1 = (t_dir * math.cos(ang * 0.72) + t_up * math.sin(ang * 0.72) + t_right * (sgn_f * 0.10)).normalized()
+            ang = math.radians(26.0 * sgn_f)
+            d0 = (t_dir * math.cos(ang) + t_up * math.sin(ang) + t_right * (sgn_f * 0.12)).normalized()
+            d1 = (t_dir * math.cos(ang * 0.68) + t_up * math.sin(ang * 0.68) + t_right * (sgn_f * 0.08)).normalized()
             p0 = A.p_tail_tip + t_dir * 0.15
-            p1 = p0 + d0 * 1.10
-            p2 = p1 + d1 * 1.12
-            add_tube(bm, [p0, p1, p2], 0.24, 0.020, n_sides=6, segs=3, smooth=False, power=1.08,
-                     col_layer=col_l, rough_layer=rgh_l, col=col_tip, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.50))
+            p1 = p0 + d0 * 1.12
+            p2 = p1 + d1 * 1.15
+            add_tube(bm, [p0, p1, p2], 0.29, 0.022, n_sides=6, segs=3, smooth=False, power=1.06,
+                     col_layer=col_l, rough_layer=rgh_l, col=col_tip, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.48))
 
         # Small central frost crystal barb nestled at the crotch of the fork
-        add_tube(bm, [A.p_tail_tip + t_dir * 0.25, A.p_tail_tip + t_dir * 0.95], 0.15, 0.020, n_sides=5, segs=2, smooth=False,
-                 col_layer=col_l, rough_layer=rgh_l, col=col_spike, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.55))
+        add_tube(bm, [A.p_tail_tip + t_dir * 0.25, A.p_tail_tip + t_dir * 1.02], 0.17, 0.020, n_sides=5, segs=2, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_spike, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.52))
 
     elif tail_style == "twin_bone_flange":
         # BLACK (Review 1 table exact + dragon_06_black_epic.png): organic blunt TWIN BONE FLANGES 1.8 x 1.2 x 0.35 (NO metal axe!)
@@ -2421,11 +2420,11 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
 
     ao_factor = (1.0 - 0.55 * ao_mult_tag * (1.0 - ao_val)) * (1.0 - under_boost * ao_mult_tag)
     if A.cfg.get("cool_white_ao", False):
-        # White Frostspire: keep shadows crisp cool frost-blue rather than muddy grey so white stays luminous against sky!
-        ao_factor = np.clip(ao_factor, 0.54, 1.0)
-        shad = np.clip(1.0 - ao_factor, 0.0, 0.50)[:, None]
-        cool_tint = np.array([0.84, 0.92, 1.04], dtype=np.float32)[None, :]
-        out_col = np.where(valid[:, None], out_col * (ao_factor[:, None] * (1.0 - 0.55 * shad) + (ao_factor[:, None] * cool_tint) * (0.55 * shad)), 0.0)
+        # White Frostspire: keep shadows crisp cool frost-blue rather than muddy grey so white stays luminous & sculpted against sky!
+        ao_factor = np.clip(ao_factor, 0.48, 1.0)
+        shad = np.clip(1.0 - ao_factor, 0.0, 0.55)[:, None]
+        cool_tint = np.array([0.80, 0.90, 1.06], dtype=np.float32)[None, :]
+        out_col = np.where(valid[:, None], out_col * (ao_factor[:, None] * (1.0 - 0.62 * shad) + (ao_factor[:, None] * cool_tint) * (0.62 * shad)), 0.0)
     else:
         ao_factor = np.clip(ao_factor, 0.26, 1.0)
         out_col = np.where(valid[:, None], out_col * ao_factor[:, None], 0.0)
@@ -2902,7 +2901,7 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
     set_world_rot("WingR_Outer", -2, -2, 8)
     set_world_rot("WingL_Shoulder", 4, 8, -16)
     set_world_rot("WingL_Outer", -2, 2, -8)
-    t1_stand = -16 if A.cfg["tail_style"] in ("rock_club", "spined_vertical_fin", "twin_bone_flange") else -10
+    t1_stand = -16 if A.cfg["tail_style"] in ("rock_club", "spined_vertical_fin", "crystal_fork", "twin_bone_flange") else -10
     set_world_rot("Tail1", t1_stand, 0, 0)
     set_world_rot("Tail2", 44, 0, 0)
     set_world_rot("Tail3", 58, 0, 0)
