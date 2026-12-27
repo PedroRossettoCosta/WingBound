@@ -44,13 +44,6 @@ def key(t0, dt, **ch):
 # hips/chest/head: (lean forward, tilt right, yaw left) degrees. blade: (yaw left, up) degrees; past 90 up = over the top.
 exec(open(os.path.join(HERE, "handmade_sword_keys.py")).read())
 
-CHANNELS = {  # name -> (default, kind)
-    "hips": (0, 0, 2.02), "hipsR": (4, 0, 68), "chestR": (6, 0, 48), "headR": (0, 0, 8), "hand": (0.55, 1.75, 3.0),
-    "blade": (-15, 28), "lhand": (-0.15, 0.15, -1.45), "two": (0,), "footR": (0.25, 1.15, 0), "footRR": (0, 25),
-    "footL": (-0.25, -0.95, 0), "footLR": (0, 75),
-}
-
-
 def rad(v):
     return [math.radians(a) for a in v]
 
@@ -61,7 +54,7 @@ def build():
     sc.render.fps = FPS
     sc.frame_start, sc.frame_end = 0, round(LENGTH * FPS)
     objs = {}
-    for name in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "FootR", "FootL"):
+    for name in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Elbow", "FootR", "FootL"):
         o = bpy.data.objects.new("CTRL_" + name, None)
         o.empty_display_size = 0.4
         o.rotation_mode = "ZYX"  # yaw first, then tilt in character space
@@ -86,6 +79,8 @@ def build():
                 put(objs["SwordHand"], "rotation_euler", t, rad((v[1], 0, v[0])))
             elif name == "lhand":
                 put(objs["FreeHand"], "location", t, v)
+            elif name == "elbow":
+                put(objs["Elbow"], "location", t, v)
             elif name == "two":
                 put(objs["TwoHands"], "location", t, (v, 0, 0))
             elif name in ("footR", "footL"):
@@ -140,7 +135,7 @@ def pos(v):
 def sample_controls():
     out = []
     curves = {}
-    for n in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "FootR", "FootL"):
+    for n in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Elbow", "FootR", "FootL"):
         curves[n] = {(fc.data_path, fc.array_index): fc for fc in fcurves(bpy.data.objects["CTRL_" + n])}
     for f in range(round(LENGTH * FPS) + 1):
         c = {}
@@ -165,11 +160,21 @@ def limb(root, target, pole, v1, L2):
     return mid, end, up, z
 
 
+def fore_rot(mid, end, up):
+    """Forearm on the same elbow axis as the upper arm, so a deep bend never flips it."""
+    y = unit(mid - end)
+    x = up[:, 0]
+    return frame_y_z(y, np.cross(x, y))
+
+
 ARM1 = {s: R.att(s + "UpperArm", s + "Elbow") - R.att(s + "UpperArm", s + "Shoulder") for s in ("Right", "Left")}
 ARM2 = np.linalg.norm(R.att("RightLowerArm", "RightWrist") - R.att("RightLowerArm", "RightElbow"))
 LEG1 = np.linalg.norm(R.att("RightUpperLeg", "RightKnee") - R.att("RightUpperLeg", "RightHip"))
 LEG2 = np.linalg.norm(R.att("RightLowerLeg", "RightAnkle") - R.att("RightLowerLeg", "RightKnee"))
 BLADE_IN_HAND = -GRIP.r[:, 1]
+
+
+ANG = []  # sword arm: angle between arm and elbow direction (near 0 or 180 the elbow flips)
 
 
 def solve(ctrls):
@@ -193,15 +198,16 @@ def solve(ctrls):
             toes = -foot[:, 2] * np.array([1, 0, 1])
             pole = unit(unit(toes) + 0.35 * -rots["LowerTorso"][:, 2])
             knee, ank = R.two_bone(hip, ankle, pole, LEG1, LEG2)
-            rots[s + "UpperLeg"] = frame_y_z(hip - knee, -pole)
-            rots[s + "LowerLeg"] = frame_y_z(knee - ank, -pole)
+            hinge = unit(np.cross(ank - hip, pole))  # knee axis: the same for thigh and shin
+            rots[s + "UpperLeg"] = frame_y_z(hip - knee, np.cross(hinge, hip - knee))
+            rots[s + "LowerLeg"] = frame_y_z(knee - ank, np.cross(hinge, knee - ank))
             rots[s + "Foot"] = foot
         # sword arm
         hp, he = c["SwordHand"]
         blade = M @ rz(he[2]) @ rx(he[0]) @ np.array([0, 1.0, 0])
         grip = pos(hp)
         sh = w["UpperTorso"].point(R.att("UpperTorso", "RightShoulder"))
-        pole = w["UpperTorso"].r @ unit(np.array([0.7, -0.65, 0.5]))
+        pole = w["UpperTorso"].r @ unit(c["Elbow"][0])
         wrist = grip
         for _ in range(4):
             mid, end, up, z = limb(sh, wrist, pole, ARM1["Right"], ARM2)
@@ -217,9 +223,10 @@ def solve(ctrls):
             wrist = grip - rh @ (GRIP.p - R.att("RightHand", "RightWrist"))
         prev_down = down
         gap = np.linalg.norm(wrist - end)
+        ANG.append(math.degrees(math.acos(float(np.clip(unit(wrist - sh) @ pole, -1, 1)))))
         if gap > 0.03:
             short["SwordArm"] = gap
-        rots["RightUpperArm"], rots["RightLowerArm"], rots["RightHand"] = up, frame_y_z(mid - end, z), rh
+        rots["RightUpperArm"], rots["RightLowerArm"], rots["RightHand"] = up, fore_rot(mid, end, up), rh
         # free arm: hand given from the left shoulder in chest space; "two" pulls it onto the handle
         ls = w["UpperTorso"].point(R.att("UpperTorso", "LeftShoulder"))
         lt = ls + w["UpperTorso"].r @ (M @ c["FreeHand"][0])
@@ -227,7 +234,7 @@ def solve(ctrls):
         lp = w["UpperTorso"].r @ unit(np.array([-0.7, -0.65, 0.5]))
         lt = lt * (1 - two) + (end + (grip - wrist) - blade * 0.55 + np.array([-0.1, -0.1, 0])) * two
         lmid, lend, lup, lz = limb(ls, lt, lp, ARM1["Left"], ARM2)
-        rots["LeftUpperArm"], rots["LeftLowerArm"] = lup, frame_y_z(lmid - lend, lz)
+        rots["LeftUpperArm"], rots["LeftLowerArm"] = lup, fore_rot(lmid, lend, lup)
         rots["LeftHand"] = rots["LeftLowerArm"]
         w = R.fk(rots, off)
         rows.append(R.joint_row(w, off))
@@ -300,7 +307,7 @@ class Feet:
                 if s["lock"] is None or np.linalg.norm(s["lock"] - a) > 1.8:
                     s["lock"] = a
                 s["from"] = None
-                target = s["lock"]
+                target = np.array([s["lock"][0], a[1], s["lock"][2]])
             else:
                 if s["lock"] is not None:
                     s["from"], s["t"], s["lock"] = s["lock"], 0, None
@@ -387,9 +394,12 @@ def measure(rows, notes):
         for k, v in n.items():
             if v > bad.get(k, (0, 0))[0]:
                 bad[k] = (round(float(v), 2), round(i / FPS, 2))
+    k = [int(i) for i in np.argsort(ANG)[:3]] + [int(np.argmax(ANG))]
+    print("  arm/elbow angle, extremes:", [(round(i / FPS, 2), round(ANG[i])) for i in k])
     print("  out of reach (worst studs, time):", bad)
     for mode in ("fast", "slow", "heavy"):
         fr = play(rows, mode)
+        SL = []
         hits, legs, floor, jump, slide, prevw = [], [], [], (0, 0, ""), {}, None
         run = {"Right": 0.0, "Left": 0.0}
         for i, (w, lab) in enumerate(fr):
@@ -412,10 +422,13 @@ def measure(rows, notes):
                     y0 = prevw[s + "Foot"].p[1] - GROUND
                     if y < 0.27 and y0 < 0.27:
                         slide.setdefault(s, 0.0)
-                        slide[s] += float(np.linalg.norm((w[s + "Foot"].p - prevw[s + "Foot"].p)[[0, 2]]))
+                        d = float(np.linalg.norm((w[s + "Foot"].p - prevw[s + "Foot"].p)[[0, 2]]))
+                        slide[s] += d
+                        if d > 0.05:
+                            SL.append((s[0], i, lab, round(d, 2)))
             prevw = w
         print("== %s: %d frames | blade in body %s | through legs/free arm %s | tip in floor %s" % (mode, len(fr), hits[:6] or 0, legs[:4] or 0, floor[:4] or 0))
-        print("   biggest joint step per 1/60 s: %.0f deg (frame %d, %s) | foot slide while down, studs in total: %s" % (*jump, {k: round(v, 2) for k, v in slide.items()}))
+        print("   biggest joint step per 1/60 s: %.0f deg (frame %d, %s) | foot slide while down, studs in total: %s" % (*jump, {k: round(v, 2) for k, v in slide.items()}), SL[:12])
 
 
 def export(rows):
