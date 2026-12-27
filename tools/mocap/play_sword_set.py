@@ -1,9 +1,9 @@
 """Play a sword set offline the way AnimController.stepMocap does (curves, chains, crossfades, the player's lunge)
 with the clip's own feet, print the swarm's measurements and save the frames for tools/blender/render_set.py.
 
-    python tools/mocap/play_sword_set.py <SetName> <out.npz> [fast|slow|heavy|all] [slow-motion factor]
+    python tools/mocap/play_sword_set.py <SetName> <out.npz> [fast|slow|heavy|all] [slow-motion factor] [--no-lunge]
 
-fast = clicks at 50% of recovery, slow = a click every 0.9 s. Not simulated: hit stop, edge roll, FootLock, walking.
+fast = clicks as early as a cancel allows (25 frames apart), slow = a click every 0.9 s. Not simulated: hit stop, edge roll, FootLock, walking.
 """
 import os
 import re
@@ -128,28 +128,31 @@ def measure(rows, zs, ev, grip):
     print("chest yaw %.0f..%.0f, head yaw %.0f..%.0f, hip height range %.2f..%.2f" % (min(yaw), max(yaw), min(head), max(head), min(rows[:, 61]), max(rows[:, 61])))
     for f, n in ev:
         print("  contact %s: tip %s, front foot %.2f ahead" % (n, np.round(blade[f][1], 2), -W[f]["RightFoot"].p[2]))
-    slide = {}
     for s in ("Right", "Left"):
         p = np.array([w[s + "LowerLeg"].point(rt.att(s + "LowerLeg", s + "Ankle")) + [0, 0, z] for w, z in zip(W, zs)])
         d = [np.hypot(*(p[i + 1] - p[i])[[0, 2]]) for i in range(len(p) - 1) if max(p[i][1], p[i + 1][1]) < -2.86]
-        slide[s] = sum(d)
-        print("  %s foot slides %.2f studs in total while down (body travels %.1f), fastest %.1f studs/s" % (s, sum(d), -zs[-1], max(d) * FPS))
+        worst = ["%.2f s" % (i / FPS) for i in range(len(p) - 1) if max(p[i][1], p[i + 1][1]) < -2.86 and np.hypot(*(p[i + 1] - p[i])[[0, 2]]) > 0.08]
+        print("  %s foot slides %.2f studs in total while down (body travels %.1f), fastest %.1f studs/s, over 5 studs/s at %s" % (s, sum(d), -zs[-1], max(d) * FPS, " ".join(worst)))
     q = rows[:, :60].reshape(len(rows), 15, 4)
     ang = 2 * np.degrees(np.arccos(np.clip(np.abs((q[1:] * q[:-1]).sum(2)), 0, 1)))
-    i, j = np.unravel_index(ang.argmax(), ang.shape)
-    print("  fastest joint: %s %.0f degrees in one 1/60 s frame at %.2f s" % (rt.JOINT_ORDER[j], ang[i, j], i / FPS))
+    for k in np.argsort(-ang.ravel())[:3]:
+        i, j = np.unravel_index(k, ang.shape)
+        print("  fast joint: %s %.0f degrees in one 1/60 s frame at %.2f s" % (rt.JOINT_ORDER[j], ang[i, j], i / FPS))
     return W
 
 
 def main():
     name, out = sys.argv[1:3]
     mode = sys.argv[3] if len(sys.argv) > 3 else "all"
-    slow = int(sys.argv[4]) if len(sys.argv) > 4 else 1
+    slow = next((int(a) for a in sys.argv[4:] if a.isdigit()), 1)
+    if "--no-lunge" in sys.argv:  # an enemy is already in reach: the game skips the lunge
+        global LIGHT, HEAVY
+        LIGHT, HEAVY = (*LIGHT[:2], 0.0), (*HEAVY[:2], 0.0)
     S = load_set(name)
     rows, fps = load_clip(S["clip"])
     grip = rt.grip_from_module(S["clip"])
     guard = rows[0]
-    plans = {"fast": [(0.3 + i * 0.41, "light", i + 1) for i in range(5)], "slow": [(0.3 + i * 0.9, "light", i + 1) for i in range(5)], "heavy": [(0.3, "heavy", 0)]}
+    plans = {"fast": [(0.3 + i * 25 / 60, "light", i + 1) for i in range(5)], "slow": [(0.3 + i * 0.9, "light", i + 1) for i in range(5)], "heavy": [(0.3, "heavy", 0)]}
     P, R, Z, L = [], [], [], []
     for m in (["fast", "heavy"] if mode == "all" else [mode]):
         r, z, ev = play(S, rows, fps, plans[m], guard)

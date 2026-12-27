@@ -24,7 +24,7 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current" }
+SwordSets.order = { "Current", "Mocap" }
 SwordSets.sets = {
 	Current = {
 		label = "Current",
@@ -39,6 +39,27 @@ SwordSets.sets = {
 		chains = { [2] = true, [3] = true },
 		attackFade = 0.12,
 		chainFade = 0.05,
+	},
+	-- Kestrel: cuts from recordings (T.C. Sword, Mixamo one-handed, Unreal punch); steps, hip height and turn limits by hand, near
+	-- recorded speed. Built by tools/mocap/build_sword_mocap.py; clip seconds = game seconds from coil to end of cut.
+	Mocap = {
+		label = "Mocap",
+		clip = "TCSwordMocap",
+		timing = {
+			{ wind = { {0, 0.030}, {0.45, 0.400}, {1, 0.533} }, rec = { {0, 0.533}, {0.5, 0.700}, {1, 0.800} } },
+			{ wind = { {0, 0.967}, {0.45, 1.117}, {1, 1.250} }, rec = { {0, 1.250}, {0.5, 1.417}, {1, 1.517} } },
+			{ wind = { {0, 1.683}, {0.45, 1.833}, {1, 1.967} }, rec = { {0, 1.967}, {0.5, 2.133}, {1, 2.233} } },
+			{ wind = { {0, 2.400}, {0.45, 2.550}, {1, 2.683} }, rec = { {0, 2.683}, {0.5, 2.850}, {1, 2.950} } },
+			{ wind = { {0, 3.117}, {0.45, 3.267}, {1, 3.400} }, rec = { {0, 3.400}, {0.5, 3.567}, {1, 3.867} } },
+			{ wind = { {0, 4.167}, {1, 4.800} }, rec = { {0, 4.800}, {0.4, 5.033}, {1, 5.450} } }, -- heavy: leaping overhead
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		heavyStrike = 6,
+		finisherStrike = 5,
+		chains = { [2] = true, [3] = true, [4] = true, [5] = true },
+		attackFade = 0.08,
+		chainFade = 0.03,
+		clipFeet = true,
 	},
 } :: { [string]: SwordSet }
 
