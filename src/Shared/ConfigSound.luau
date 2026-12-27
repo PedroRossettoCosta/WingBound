@@ -8,6 +8,8 @@ Sound.Far = 90
 Sound.Pitch = {Min = 0.95, Max = 1.05}
 -- Two alternating pitch bands for the single approved heavy impact recording.
 Sound.HeavyPitchBands = {{Min = 0.95, Max = 0.99}, {Min = 1.01, Max = 1.05}}
+-- Seconds of near silence before the strike in the recording. Skipped so the sound starts on the hit.
+Sound.Skip = {["9119747138"] = 0.065, ["9119747163"] = 0.035, ["9116197252"] = 0.05} :: {[string]: number}
 Sound.Wind = {Bridge = "9113286969", Woods = "", Outpost = "9113286969"}
 Sound.WindDb = -6
 Sound.Crossfade = 1.25
@@ -28,8 +30,10 @@ Sound.Cues = {
 	LightHit = {ids = {"9117969717", "9117969687"}, volume = 0.63},
 	HeavyHit = {ids = {"9117969717"}, volume = 0.8, pitch = 0.8},
 	HeavyLayer = {ids = {"9113552058"}, volume = 0.19},
-	Parry = {ids = {"9119747138", "9119747163", "9119747120"}, volume = 1},
-	Ring = {ids = {"9119072674"}, volume = 0.28},
+	-- Pedro wants the parry sharp: raised pitch, a hard blade click on top, a bright ring under it.
+	Parry = {ids = {"9119747138", "9119747163", "9119747120"}, volume = 1, pitch = 1.15},
+	ParryClick = {ids = {"9113449585"}, volume = 0.8, pitch = 1.1},
+	Ring = {ids = {"9113134222", "9116197252"}, volume = 0.45, pitch = 1.1},
 	Block = {ids = {"9119072660"}, volume = 0.54},
 	PostureBreak = {ids = {"9113224751"}, volume = 0.72},
 	Hurt = {ids = {""}, volume = 0.36},

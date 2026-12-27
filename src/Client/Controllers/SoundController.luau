@@ -117,7 +117,7 @@ local function play(name: string, source: Source?, contact: number?)
 		-- Another swing can start while this one is waiting for its cue.
 		if last[name] == id and #options > 1 then id = choose() end
 		local audio = warm[id]
-		local offset = if contact then math.max(0, audio.TimeLength - (contact - workspace:GetServerTimeNow()) * pitch) else 0
+		local offset = if contact then math.max(0, audio.TimeLength - (contact - workspace:GetServerTimeNow()) * pitch) else S.Skip[id] or 0
 		if offset >= audio.TimeLength or not audio.IsReady then return end
 		release(slot)
 		-- Overlapping copies use the slot's own reusable player.
@@ -316,6 +316,7 @@ local function onCue(kind: string, a: Instance?, _b: Instance?, extra: any)
 	elseif kind == Net.FX.Parry then
 		duck(a)
 		play("Parry", a)
+		play("ParryClick", a)
 		play("Ring", a)
 	elseif kind == Net.FX.Block then
 		play("Block", a)
