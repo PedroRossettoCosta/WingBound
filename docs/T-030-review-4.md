@@ -16,3 +16,6 @@ Reviewed `agent/artist-3d` at `c0f2e41`. Seen by eye: compare and side views of 
 
 ## Next
 No blocker for a Studio import test. Still untested there: colours under both light presets (White against a bright sky most of all), animation on the 17 bones, rider seat position.
+
+## Re-check of the fixes (`d9d0e42`)
+Side views of Navy, Black and Brown and the silhouette sheet, by eye: **all four fixes PASS.** Navy horns are raised and solid. The Navy and Black saddles are darker (sampled pixel about 20% darker) and no longer orange. The Brown ram curl shows above the skull and the wing top is flatter. Nothing seen in Studio. Ready to upload.
