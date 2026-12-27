@@ -42,11 +42,17 @@ local function step()
 		return
 	end
 
+	local mounted = _player:GetAttribute("Mounted") == true
 	if not cardOpen() and (not UserInputService.TouchEnabled or UserInputService.MouseEnabled) then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
 	humanoid.AutoRotate = false
-	humanoid.CameraOffset = Config.Camera.SHIFT_LOCK_OFFSET
+	-- In the saddle the rider faces where the dragon flies (FlightController places both). Turning the rider to the
+	-- camera here would fight that every frame, and a shoulder offset would swing the camera around in turns.
+	humanoid.CameraOffset = if mounted then Vector3.zero else Config.Camera.SHIFT_LOCK_OFFSET
+	if mounted then
+		return
+	end
 
 	local look = Workspace.CurrentCamera.CFrame.LookVector
 	local flat = Vector3.new(look.X, 0, look.Z)
