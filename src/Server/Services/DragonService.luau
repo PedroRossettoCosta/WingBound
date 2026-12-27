@@ -53,7 +53,7 @@ moveRemote.Name = "DragonMove"
 type Ride = {
 	root: BasePart, hum: Humanoid, dragon: Model, params: RaycastParams,
 	pos: Vector3, facing: Vector3, input: Vector3, velocity: Vector3,
-	last: number, mode: string, offset: number, altitude: number,
+	last: number, mode: string, offset: number, forward: number, altitude: number,
 	climb: number, floor: number?, -- vertical speed, smoothed ground height
 	clock: number, unsent: number, -- seconds of flight simulated, seconds since the last position was sent
 	death: RBXScriptConnection?, rotate: boolean,
@@ -125,7 +125,7 @@ end
 local function place(r: Ride)
 	local cf = CFrame.lookAt(r.pos, r.pos + r.facing)
 	r.dragon:PivotTo(cf)
-	r.root.CFrame = cf + Vector3.yAxis * r.offset
+	r.root.CFrame = cf * CFrame.new(0, r.offset, -r.forward)
 end
 
 local function publish(r: Ride)
@@ -169,7 +169,9 @@ function Service.mount(player: Player): boolean
 	local r: Ride = {
 		root = root, hum = hum, dragon = dragon, params = params,
 		pos = hit.Position, facing = facing.Unit, input = Vector3.zero, velocity = Vector3.zero,
-		last = -math.huge, mode = "Ground", offset = height,
+		last = -math.huge, mode = "Ground",
+		offset = (dragon:GetAttribute("RiderHeight") or height) :: number,
+		forward = (dragon:GetAttribute("RiderForward") or 0) :: number,
 		altitude = hit.Position.Y + C.Clearance, rotate = hum.AutoRotate, death = nil,
 		climb = 0, floor = nil, clock = 0, unsent = 0,
 	}
@@ -287,7 +289,7 @@ end
 local function step(player: Player, r: Ride, dt: number)
 	if constrain(r.pos) ~= r.pos or not r.root.Anchored or not r.root:IsDescendantOf(workspace) or r.root.Parent ~= player.Character
 		or not r.dragon.Parent or r.hum.Health <= 0 or not r.hum.Parent
-		or (r.root.Position - r.pos - Vector3.yAxis * r.offset).Magnitude > 2 then
+		or (r.root.Position - r.pos - Vector3.yAxis * r.offset).Magnitude > 2 + r.forward then
 		Service.dismount(player)
 		return
 	end

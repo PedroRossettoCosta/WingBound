@@ -9,7 +9,8 @@ Sound.Pitch = {Min = 0.95, Max = 1.05}
 -- Two alternating pitch bands for the single approved heavy impact recording.
 Sound.HeavyPitchBands = {{Min = 0.95, Max = 0.99}, {Min = 1.01, Max = 1.05}}
 -- Seconds of near silence before the strike in the recording. Skipped so the sound starts on the hit.
-Sound.Skip = {["9119747138"] = 0.065, ["9119747163"] = 0.035, ["9116197252"] = 0.05} :: {[string]: number}
+Sound.Skip = {["9119747138"] = 0.065, ["9119747163"] = 0.035, ["9116197252"] = 0.05,
+	["9116197520"] = 0.015, ["9116197517"] = 0.015, ["9116197790"] = 0.028, ["9113836102"] = 0.08} :: {[string]: number}
 Sound.Wind = {Bridge = "9113286969", Woods = "", Outpost = "9113286969"}
 Sound.WindDb = -6
 Sound.Crossfade = 1.25
@@ -29,6 +30,11 @@ Sound.Cues = {
 	HeavySwing = {ids = {"9119749145", "9119749263"}, volume = 0.47},
 	LightHit = {ids = {"9117969717", "9117969687"}, volume = 0.63},
 	HeavyHit = {ids = {"9117969717"}, volume = 0.8, pitch = 0.8},
+	-- Sword on a body: the stab, a wet slap and a short tear. Fists keep LightHit and HeavyHit.
+	BladeHit = {ids = {"9116197520", "9116197517", "9116197790"}, volume = 1},
+	BladeWet = {ids = {"9120640372", "9120644322", "9120643834"}, volume = 0.5, pitch = 0.85},
+	BladeRip = {ids = {"9113836102", "9113836527"}, volume = 0.4, pitch = 1.25},
+	BladeRipHeavy = {ids = {"9113836102", "9113836182"}, volume = 0.65, pitch = 0.9},
 	HeavyLayer = {ids = {"9113552058"}, volume = 0.19},
 	-- Pedro wants the parry sharp: raised pitch, a hard blade click on top, a bright ring under it.
 	Parry = {ids = {"9119747138", "9119747163", "9119747120"}, volume = 1, pitch = 1.15},

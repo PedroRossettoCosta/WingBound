@@ -10,6 +10,9 @@ return {
 		{ id = "Black", size = 1.24, color = Color3.fromRGB(28, 20, 39), difficulty = 3 },
 	},
 	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
+	-- Rider's root on the uploaded models, measured from their backs: height and studs toward the head.
+	SeatForward = 0.8,
+	SeatHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
 	PoseDistance = 240,
 	Speed = 36,
 	Climb = 18,

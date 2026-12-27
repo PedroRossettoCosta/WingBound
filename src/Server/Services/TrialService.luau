@@ -280,7 +280,7 @@ local function fireball(a: Attempt, target: Vector3, windup: number)
 	task.delay(windup - flight, function()
 		local head = a.dragon:FindFirstChild("Head", true)
 		if not a.dragon.Parent or not stillActive(a) then return end
-		local from = if head and head:IsA("BasePart") then head.Position else a.dragon:GetPivot().Position + Vector3.yAxis * 5
+		local from = if head and head:IsA("BasePart") then head.Position elseif head and head:IsA("Bone") then head.WorldPosition else a.dragon:GetPivot().Position + Vector3.yAxis * 5
 		local ball = effectPart(Vector3.one * 2.4, CFrame.new(from), Color3.fromRGB(255, 120, 20))
 		ball.Shape = Enum.PartType.Ball
 		local flame = Instance.new("Fire")
@@ -303,7 +303,7 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	local character = a.character
 	if feint then
 		local stop = os.clock() + windup * 0.55
-		if character then Combat.armTrialSwipe(character, stop, windup, dash) end
+		if character then Combat.armTrialSwipe(character, stop, windup, nil) end
 		repeat coroutine.yield() until os.clock() >= stop
 		cancelled = true
 		glow(a, nil)

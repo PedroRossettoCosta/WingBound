@@ -36,7 +36,7 @@ local function showRides(dt: number)
 		local seat = rider and rider:GetAttribute("Mounted") == true and rider.Character
 			and rider.Character:FindFirstChild("HumanoidRootPart")
 		if seat and seat:IsA("BasePart") and seat.Anchored then
-			seat.CFrame = cf + Vector3.yAxis * ((dragon:GetAttribute("RiderHeight") or C.Saddle) :: number)
+			seat.CFrame = cf * CFrame.new(0, (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number, -((dragon:GetAttribute("RiderForward") or 0) :: number))
 		end
 	end
 end

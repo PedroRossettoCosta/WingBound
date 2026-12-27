@@ -56,18 +56,27 @@ local function buildFromModel(template: Model, id: string, scale: number): Model
 	local model = Instance.new("Model")
 	model.Name = "Dragon"
 	model:SetAttribute("DragonScale", scale)
-	model:SetAttribute("RiderHeight", 5 * scale)
+	model:SetAttribute("RiderHeight", ConfigDragon.SeatHeight[id] or 5 * scale)
+	model:SetAttribute("RiderForward", ConfigDragon.SeatForward)
 	local root = newPart(model, "Root", Vector3.new(0.5, 0.5, 0.5) * scale, Color3.new())
 	root.Transparency = 1
 	root.Anchored = true
 	model.PrimaryPart = root
+	-- The bones sit in a separate root part that the meshes hang on by Motor6Ds; keep those joints.
+	local bone = source:FindFirstChildWhichIsA("Bone", true)
+	local boneRoot = bone and bone:FindFirstAncestorWhichIsA("BasePart")
 	for _, part in source:GetDescendants() do
-		if part:IsA("MeshPart") then
+		if part:IsA("BasePart") then
 			part.Anchored = false
 			part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
 			local offset = part.CFrame
+			local jointed = part ~= boneRoot and part:FindFirstChildWhichIsA("Motor6D") ~= nil
+			if part == boneRoot then
+				part.Name = "BoneRoot"
+				part.Transparency = 1
+			end
 			part.Parent = model
-			weld(root, part, part.Name .. "Weld", offset)
+			if not jointed then weld(root, part, part.Name .. "Weld", offset) end
 		end
 	end
 	source:Destroy()

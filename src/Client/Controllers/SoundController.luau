@@ -290,7 +290,7 @@ local function bindInterface()
 	end)
 end
 
-local function onCue(kind: string, a: Instance?, _b: Instance?, extra: any)
+local function onCue(kind: string, a: Instance?, b: Instance?, extra: any)
 	if not a then return end
 	if kind == Net.FX.Windup then
 		local def = (Config.Attacks :: any)[extra.attack]
@@ -299,7 +299,15 @@ local function onCue(kind: string, a: Instance?, _b: Instance?, extra: any)
 			play(if heavy then "HeavySwing" else "Swing", a, extra.t + def.windup)
 		end
 	elseif kind == Net.FX.Hit then
-		if extra.strong then
+		if b and b:FindFirstChild("WB_Sword") and not string.find(extra.attack, "Fist") then
+			play("BladeHit", a)
+			play("BladeWet", a)
+			play(if extra.strong then "BladeRipHeavy" else "BladeRip", a)
+			if extra.strong then
+				play("HeavyLayer", a)
+				duck(a)
+			end
+		elseif extra.strong then
 			play("HeavyHit", a)
 			play("HeavyLayer", a)
 			duck(a)

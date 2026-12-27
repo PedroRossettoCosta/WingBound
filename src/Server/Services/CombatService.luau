@@ -85,7 +85,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {opens: number, deadline: number, avoided: boolean, dashOnly: boolean}?,
+	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -152,7 +152,7 @@ end
 -- Pressing too early pushes the start of the window back, so mashing does not work.
 local function recordTrialDefense(e: Entity, t: number, dashed: boolean)
 	local swipe = e.swipe
-	if not swipe or t > swipe.deadline or (swipe.dashOnly and not dashed) then return end
+	if not swipe or t > swipe.deadline or (swipe.dash ~= nil and swipe.dash ~= dashed) then return end
 	if t >= swipe.opens then
 		swipe.avoided = true
 	else
@@ -690,10 +690,11 @@ function CombatService.stagger(e: Entity, duration: number): boolean
 	return true
 end
 
-function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dashOnly: boolean)
+-- dash: true = only a dash counts, false = only a block, nil = either (fake-outs).
+function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dash: boolean?)
 	local e = _entities[model]
 	if e and current(e) then
-		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dashOnly = dashOnly}
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash}
 	end
 end
 

@@ -9,6 +9,7 @@ Do not use other uploaders: many store sounds are copied from other games.
 | Swing heavy | 9119749145, 9119749263 |
 | Hit light | 9117969717, 9117969687 |
 | Hit heavy | 9117969717 pitched to 0.8 + 9113552058 quiet underneath |
+| Sword on a body | stab 9116197520, 9116197517, 9116197790 + wet 9120640372, 9120644322, 9120643834 + tear 9113836102, 9113836527 (heavy: 9113836182) |
 | Parry (sharp, pitch 1.15) | 9119747138, 9119747163, 9119747120 + click 9113449585 + ring 9113134222, 9116197252 |
 | Block | 9119072660 |
 | Posture break | 9113224751 |
