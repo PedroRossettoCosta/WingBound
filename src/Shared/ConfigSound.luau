@@ -6,6 +6,8 @@ Sound.MaxShots = 12
 Sound.Near = 10
 Sound.Far = 90
 Sound.Pitch = {Min = 0.95, Max = 1.05}
+-- Two alternating pitch bands for the single approved heavy impact recording.
+Sound.HeavyPitchBands = {{Min = 0.95, Max = 0.99}, {Min = 1.01, Max = 1.05}}
 Sound.Wind = {Bridge = "9113286969", Woods = "", Outpost = "9113286969"}
 Sound.WindDb = -6
 Sound.Crossfade = 1.25

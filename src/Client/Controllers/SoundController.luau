@@ -20,6 +20,7 @@ local output = Instance.new("AudioDeviceOutput")
 output.Parent = folder
 local warm: {[string]: AudioPlayer} = {}
 local last: {[string]: string} = {}
+local heavyBand = 0
 local generation = 0
 local duckUntil = 0
 type Source = Instance | Vector3
@@ -92,10 +93,18 @@ local function play(name: string, source: Source?, contact: number?)
 		if audio and audio.IsReady and audio.TimeLength > 0 then table.insert(options, id) end
 	end
 	if #options == 0 then return end
-	local previous = table.find(options, last[name])
-	if #options > 1 and previous then table.remove(options, previous) end
-	local id = options[rng:NextInteger(1, #options)]
-	local pitch = (cue.pitch or 1) * rng:NextNumber(S.Pitch.Min, S.Pitch.Max)
+	local function choose(): string
+		local index = rng:NextInteger(1, #options)
+		if options[index] == last[name] then index = index % #options + 1 end
+		return options[index]
+	end
+	local id = choose()
+	local band = S.Pitch
+	if name == "HeavyHit" then
+		heavyBand = heavyBand % #S.HeavyPitchBands + 1
+		band = S.HeavyPitchBands[heavyBand]
+	end
+	local pitch = (cue.pitch or 1) * rng:NextNumber(band.Min, band.Max)
 	local token = generation
 	local function start()
 		if token ~= generation then return end
@@ -105,6 +114,8 @@ local function play(name: string, source: Source?, contact: number?)
 		if volume <= 0 then return end
 		local slot = reserve(volume)
 		if not slot then return end
+		-- Another swing can start while this one is waiting for its cue.
+		if last[name] == id and #options > 1 then id = choose() end
 		local audio = warm[id]
 		local offset = if contact then math.max(0, audio.TimeLength - (contact - workspace:GetServerTimeNow()) * pitch) else 0
 		if offset >= audio.TimeLength or not audio.IsReady then return end
