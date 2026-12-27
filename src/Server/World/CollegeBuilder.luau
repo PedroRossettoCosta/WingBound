@@ -8,11 +8,42 @@ local Workspace = game:GetService("Workspace")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
 local WorldParts = require(script.Parent:WaitForChild("WorldParts"))
+local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 
 local PALETTE = ConfigWorld.Palette
 local COLLEGE = ConfigWorld.College
 
 local CollegeBuilder = {}
+
+-- Meadow outside the North Gate: a dirt road through the raider field, with pines and rocks around it.
+-- The fighting area itself (X -65..65, Z -195..-95) stays free of props.
+local function buildNorthMeadow(ctx: WorldParts.BuilderContext, parent: Instance)
+	local meadow = COLLEGE.NORTH_MEADOW
+	local folder = Instance.new("Folder")
+	folder.Name = "NorthMeadow"
+	folder.Parent = parent
+	WorldTerrain.forestFloor(meadow.LOW, meadow.HIGH, meadow.TOP, {
+		{ a = Vector2.new(0, -78), b = Vector2.new(-6, -150), width = 13 },
+		{ a = Vector2.new(-6, -150), b = Vector2.new(10, -260), width = 11 },
+		{ a = Vector2.new(10, -260), b = Vector2.new(-10, -400), width = 9 },
+	}, {})
+	local rng = Random.new(1227)
+	for i = 1, meadow.TREES do
+		local x = rng:NextNumber(meadow.LOW.X + 12, meadow.HIGH.X - 12)
+		local z = rng:NextNumber(meadow.LOW.Y + 12, -100)
+		local scale, yaw = rng:NextNumber(0.9, 1.7), rng:NextNumber(0, 360)
+		if math.abs(x) < 74 and z > -210 or math.abs(x) < 16 then
+			continue
+		end
+		WorldParts.pineTree(ctx, folder, `MeadowPine_{i}`, Vector3.new(x, meadow.TOP, z), scale, yaw, PALETTE.PineMid)
+	end
+	for i, spot in meadow.ROCKS do
+		WorldParts.rockCluster(ctx, folder, `MeadowRock_{i}`, Vector3.new(spot.X, meadow.TOP, spot.Y), 1.1 + (i % 3) * 0.4, i * 67, PALETTE.StoneMid, true)
+	end
+	for i, spot in { Vector2.new(-50, -230), Vector2.new(50, -250), Vector2.new(0, -330) } do
+		WorldTerrain.fogBank(folder, `MeadowFog_{i}`, Vector3.new(spot.X, 3, spot.Y), Vector3.new(90, 3, 50), ConfigWorld.Fog.WOODS_SIZE, ConfigWorld.Fog.WOODS_RATE)
+	end
+end
 
 local function detectYardCenter(): Vector3
 	local yard = Workspace:FindFirstChild("TrainingYard")
@@ -363,6 +394,8 @@ function CollegeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 	for _, z in { -40, -10, 20 } do
 		WorldParts.bannerPole(ctx, collegeFolder, `WestCourtyardBanner_{z}`, Vector3.new(-halfX + 5, 0, z), 90, PALETTE.BannerBlue, 13)
 	end
+
+	buildNorthMeadow(ctx, collegeFolder)
 
 	-- Register YardCenter at the real TrainingYard center (or fallback near origin).
 	local yardPos = detectYardCenter()

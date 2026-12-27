@@ -92,6 +92,7 @@ ConfigWorld.Palette = table.freeze({
 	CliffSlate = Color3.fromRGB(84, 80, 84),
 	CliffGrass = Color3.fromRGB(84, 100, 52),
 	ObsidianRock = Color3.fromRGB(36, 38, 48),
+	CharredEarth = Color3.fromRGB(74, 62, 60),
 	RoofSlate = Color3.fromRGB(58, 62, 74),
 	TimberDark = Color3.fromRGB(78, 54, 38),
 	TimberWarm = Color3.fromRGB(128, 88, 54),
@@ -260,6 +261,13 @@ ConfigWorld.College = table.freeze({
 	SOUTH_GATE_HALF_WIDTH = 12,
 	EAST_GATE_HALF_WIDTH = 12,
 	NORTH_OVERLOOK_CENTER = Vector3.new(0, 0.25, -74),
+	NORTH_MEADOW = {
+		LOW = Vector2.new(-180, -420),
+		HIGH = Vector2.new(112, -80),
+		TOP = 0.23,
+		TREES = 46,
+		ROCKS = { Vector2.new(-72, -120), Vector2.new(74, -112), Vector2.new(-70, -188), Vector2.new(70, -205), Vector2.new(-24, -240), Vector2.new(34, -300) },
+	},
 })
 
 -- Stormspan Bridge: beginner obby running South (+Z) -> North (-Z) into Highspire Citadel.

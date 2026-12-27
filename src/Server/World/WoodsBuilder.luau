@@ -30,7 +30,24 @@ local function pointToSegmentDist(p: Vector2, seg: Segment2D): number
 	return (p - proj).Magnitude
 end
 
+local LANTERN_HEIGHT = 9
+local LANTERN_LAMP = Vector3.new(1.45, 0.6, 0)
+
 local function buildTrailLantern(ctx: WorldParts.BuilderContext, parent: Instance, name: string, pos: Vector3)
+	-- The model's lamp hangs from an arm: this is where its glass is when the post is LANTERN_HEIGHT tall.
+	local post = WorldParts.prop(ctx, parent, name .. "_Post", "Lantern", CFrame.new(pos), LANTERN_HEIGHT, true)
+	if post then
+		local lampAt = Instance.new("Attachment")
+		lampAt.Position = LANTERN_LAMP
+		lampAt.Parent = post
+		local light = Instance.new("PointLight")
+		light.Color = PALETTE.FlameAmber
+		light.Brightness = 1.8
+		light.Range = 24
+		light.Shadows = false
+		light.Parent = lampAt
+		return
+	end
 	WorldParts.part(ctx, {
 		name = name .. "_Post",
 		size = Vector3.new(0.9, 7.5, 0.9),
@@ -126,6 +143,10 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 			local angle = math.rad(i * 60 + 15)
 			local pos = c + Vector3.new(math.cos(angle) * ringR, 0, math.sin(angle) * ringR)
 			local stoneH = 12 + (i % 3) * 4
+			local face = CFrame.lookAt(pos, Vector3.new(c.X, pos.Y, c.Z))
+			if WorldParts.prop(ctx, parent, `{clearing.name}_Monolith{i}`, "Monolith", face * CFrame.new(0, -0.6, 0), stoneH, true) then
+				continue
+			end
 			WorldParts.part(ctx, {
 				name = `{clearing.name}_Monolith{i}`,
 				size = Vector3.new(3.4, stoneH, 2.4),

@@ -45,7 +45,7 @@ local function wire(target: Instance): Wire
 end
 
 type Slot = {point: Attachment, emitter: AudioEmitter, link: Wire, spare: AudioPlayer,
-	audio: AudioPlayer?, source: Source?, cue: S.Cue?}
+	audio: AudioPlayer?, source: Source?, cue: S.Cue?, boost: number}
 local slots: {Slot} = {}
 
 local function position(source: Source?): Vector3?
@@ -132,8 +132,8 @@ local function play(name: string, source: Source?, contact: number?)
 		if here then slot.point.WorldPosition = here end
 		slot.link.TargetInstance = if here then slot.emitter else output
 		slot.link.SourceInstance = audio
-		slot.audio, slot.source, slot.cue = audio, source, cue
-		audio.Volume, audio.PlaybackSpeed, audio.TimePosition = gain(cue), pitch, offset
+		slot.audio, slot.source, slot.cue, slot.boost = audio, source, cue, S.Gain[id] or 1
+		audio.Volume, audio.PlaybackSpeed, audio.TimePosition = gain(cue) * slot.boost, pitch, offset
 		audio:Play()
 		last[name] = id
 	end
@@ -157,6 +157,8 @@ local function area(pos: Vector3): string?
 		return S.Wind.Woods
 	end
 	if (pos - World.Outpost.COURTYARD_CENTER).Magnitude <= S.OutpostRadius then return S.Wind.Outpost end
+	local c = World.College
+	if math.abs(pos.X) <= c.WALL_HALF_X and pos.Z <= c.WALL_SOUTH_Z and pos.Z >= c.WALL_NORTH_Z then return S.Wind.Yard end
 	return nil
 end
 
@@ -170,7 +172,7 @@ local function updateWind(dt: number)
 		local delta = if id == active then dt else -dt
 		loop.weight = math.clamp(loop.weight + delta / S.Crossfade, 0, 1)
 		if loop.weight > 0 and audio.IsReady then
-			audio.Volume = mix * loop.weight
+			audio.Volume = mix * loop.weight * (S.Gain[id] or 1)
 			if not audio.IsPlaying then pcall(function() audio:Play() end) end
 		elseif audio.IsPlaying then
 			audio:Stop()
@@ -193,6 +195,8 @@ local function startWind()
 end
 
 -- Observe the final animated soles after simulation, including remote rigs.
+local SOFT = {[Enum.Material.Grass] = true, [Enum.Material.LeafyGrass] = true, [Enum.Material.Ground] = true,
+	[Enum.Material.Mud] = true, [Enum.Material.Snow] = true, [Enum.Material.Sand] = true}
 type Feet = {left: boolean, right: boolean, airborne: number?}
 local feet: {[Instance]: Feet} = setmetatable({}, {__mode = "k"}) :: any
 local beats: {[Instance]: number} = setmetatable({}, {__mode = "k"}) :: any
@@ -222,7 +226,8 @@ local function movement(model: Instance, now: number)
 		state.left, state.right = false, false
 		return
 	end
-	local style = if speed > Config.Movement.WALK_SPEED + S.MinStepSpeed then "Run" else "Walk"
+	local style = (if speed > Config.Movement.WALK_SPEED + S.MinStepSpeed then "Run" else "Walk")
+		.. (if SOFT[hum.FloorMaterial] then "Soft" else "")
 	local dy = left.Position.Y - right.Position.Y
 	if state.left and dy <= S.FootDown then
 		state.left = false
@@ -242,15 +247,27 @@ local function configured(name: string): boolean
 	return false
 end
 
+-- A trial dragon's strikes are announced ahead of time (ActAt = server time of the hit).
+local acts: {[Instance]: number} = setmetatable({}, {__mode = "k"}) :: any
+local function dragonAct(dragon: Instance, now: number)
+	local at = dragon:GetAttribute("ActAt")
+	local names = S.Acts[tostring(dragon:GetAttribute("Act"))]
+	if typeof(at) ~= "number" or acts[dragon] == at or now < at - S.ActLead then return end
+	acts[dragon] = at
+	if not names or now > at + 0.3 then return end
+	for _, name in names do play(name, dragon) end
+end
+
 local function updateMotion()
 	local now = workspace:GetServerTimeNow()
-	if configured("Walk") or configured("Run") or configured("Land") then
+	if configured("Walk") or configured("WalkSoft") or configured("Land") then
 		for _, other in Players:GetPlayers() do
 			if other.Character and not other:GetAttribute("Mounted") then movement(other.Character, now) end
 		end
 		for _, npc in Tags:GetTagged("CombatNPC") do movement(npc, now) end
 	end
 	for _, dragon in Tags:GetTagged("WingDragon") do
+		dragonAct(dragon, now)
 		if dragon:GetAttribute("Airborne") then
 			local rate = if dragon:GetAttribute("HasDragonBones") then S.BoneBeat else S.MotorBeat
 			local beat = math.floor((now * rate - math.pi / 2) / (2 * math.pi))
@@ -356,7 +373,7 @@ function SoundController:Start()
 		emitter.Parent = point
 		local spare = Instance.new("AudioPlayer")
 		spare.Parent = folder
-		table.insert(slots, {point = point, emitter = emitter, link = wire(emitter), spare = spare})
+		table.insert(slots, {point = point, emitter = emitter, link = wire(emitter), spare = spare, boost = 1})
 	end
 	startWind()
 	FX.SoundCue:Connect(onCue)
@@ -382,7 +399,7 @@ function SoundController:Start()
 					release(slot)
 				else
 					if pos then slot.point.WorldPosition = pos end
-					audio.Volume = gain(cue)
+					audio.Volume = gain(cue) * slot.boost
 				end
 			end
 		end

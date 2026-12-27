@@ -134,7 +134,8 @@ export type Glade = { center: Vector2, radius: number, burnt: boolean }
 function WorldTerrain.forestFloor(low: Vector2, high: Vector2, top: number, trails: { Trail }, glades: { Glade })
 	local FLOOR, PATH, NEEDLES, GLADE, BURNT = 30, 31, 32, 33, 34
 	terrain:SetMaterialSlot(GLADE, Enum.Material.LeafyGrass, "", PALETTE.ForestMoss)
-	terrain:SetMaterialSlot(BURNT, Enum.Material.Basalt, "", PALETTE.ObsidianRock)
+	-- Not Basalt: its surface is bumpy (1.4 studs) and pokes through the fire marks.
+	terrain:SetMaterialSlot(BURNT, Enum.Material.Ground, "", PALETTE.CharredEarth)
 	terrain:SetMaterialSlot(FLOOR, Enum.Material.Grass, "WB_ForestFloor", Color3.fromRGB(226, 220, 196))
 	terrain:SetMaterialSlot(PATH, Enum.Material.Ground, "", PALETTE.ForestPath)
 	terrain:SetMaterialSlot(NEEDLES, Enum.Material.Mud, "", Color3.fromRGB(96, 72, 50))
