@@ -3,7 +3,11 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-26, 22:55)
+## Current state (updated 2026-12-26, 23:30)
+- **Newest, 23:30 (wins over the lines below):** the demo now STARTS on the sword style "Wild" (first name in `SwordSets.order` is the default; P switches, the oldest is called "Old"). In and checked in Play by the Producer: Wild round 3 (Kestrel, combo and heavy, standing), walking-attack foot fix (Engineer, checked with Wild round 1), sharper parry sound (plays in sync, nobody confirmed it by ear), gold parry (T-041, 8 of 8 parries in a row against the Sparring Partner), light switch L between golden and "Bright" (T-042). Handmade round 2 is merged but not looked at in Studio.
+- **Open:** Wild heavy hides the blade from behind for about 4 pictures at contact (Kestrel + Engineer); parry burst is too white (Developer, T-041b); front foot dips into the floor in the normal walk (Engineer).
+- **All six dragons passed the Art Director** (docs/T-030-review-3.md, -4.md). The 3D Artist makes four small fixes on Navy, Black and Brown. Not uploaded: Studio still has no access to the dragon folder.
+- **Waiting for Pedro:** dragon folder access; is the parry sharp enough; verdict on Wild; golden or Bright light.
 - **Team is back on for the demo 2 swarm** (`docs/demo2-swarm.md`): better sword fighting (Animator "Weight", Kestrel "Mocap", Rook "Handmade", judged by the Lead Animator), heavier hits (Developer), light and effect values (Art Director), Navy/White/Black dragons (3D Artist), review (Engineer).
 - **Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`.** Rebuild it with `tools/dev_sync/patch_place.py` (place closed in Studio). Tested in Play: Caps Lock frees and locks the camera, 5 light attacks and a heavy give no errors, the mouse is free while `QuestModal` is set (set by hand, not by clicking real cards).
 - **In the demo now:** sword style "Mocap" (P switches, scored 64/100, round 2 running) and the Developer's hit impact (S5) plus fast tapping (T-037). Checked in Play by the Producer: thin trail, red flash, flinch, heavy knocks an enemy down 3.4 studs back and it gets up, no console errors. Not checked: walls and cliff edge, Captain, two players, phones, T-037, how the freeze feels.
