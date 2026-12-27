@@ -333,7 +333,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local strong = finisher or def == ATTACKS.PlayerHeavy or def == ATTACKS.FistHeavy or def == ATTACKS.NpcHeavy
 	local interrupt = canInterrupt(attacker, target)
 	local behavior = target.model:GetAttribute("Behavior")
-	local down = strong and interrupt and target.isNpc and behavior == "Raider" and isAlive(target)
+	local down = strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
 	fx(Net.FX.Hit, target.model, attacker.model, {
 		attack = attackName, strong = strong, finisher = finisher, down = down,
 		side = if attacker.comboIndex % 2 == 0 then -1 else 1,

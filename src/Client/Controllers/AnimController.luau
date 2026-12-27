@@ -729,7 +729,7 @@ local applySwordArms: (state: State, actionPose: Compiled?, actionW: number, toT
 local function impactOffset(state: State, dt: number): number
 	local action = state.action :: any
 	-- Two cycles need at least four samples. Skip the nudge on slower frames.
-	if not action or not action.stopDuration or dt * 4 > action.stopDuration then return 0 end
+	if Impact.ReducedMotion or not action or not action.stopDuration or dt * 4 > action.stopDuration then return 0 end
 	local u = 1 - (action.frozenUntil - os.clock()) / action.stopDuration
 	if u <= 0 or u >= 1 then return 0 end
 	return 0.04 * math.sin(4 * math.pi * u) * (1 - u)
@@ -1959,7 +1959,10 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		if kind == Net.FX.Hit and state and type(extra) == "table" then
 			local prior = state.impact
 			if not prior or not prior.down or extra.down then
-				state.impact = {release = release, down = extra.down, strong = strong, side = extra.side}
+				local root = state.model:FindFirstChild("HumanoidRootPart")
+				local cut = CombatFX.direction(b, extra)
+				local side = if root and root:IsA("BasePart") and cut:Dot(root.CFrame.RightVector) > 0 then -1 else 1
+				state.impact = {release = release, down = extra.down, strong = strong, side = side}
 			end
 		end
 	elseif kind == Net.FX.Stagger then

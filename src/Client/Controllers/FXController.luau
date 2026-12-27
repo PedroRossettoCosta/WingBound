@@ -1,14 +1,12 @@
 --!strict
 -- World effects for combat events from the server, plus health/posture bars over NPCs.
 -- Windup flash = the telegraph: white = parry it, red = unparryable, dodge it.
--- Placeholder visuals (neon parts + highlights) until real animations, VFX and sounds exist.
+-- Fixed effect pools and one render step for all overlapping impacts.
 
 local CollectionService = game:GetService("CollectionService")
-local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -18,8 +16,8 @@ local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 local NPC_TAG = "CombatNPC"
 local COLORS = {
 	Windup = Color3.fromRGB(255, 255, 255),
-	Unparryable = Color3.fromRGB(255, 40, 40),
-	Swing = Color3.fromRGB(230, 230, 255),
+	Unparryable = Color3.fromRGB(255, 91, 16),
+	Sparks = Color3.fromRGB(255, 202, 99),
 	Hit = Color3.fromRGB(255, 60, 60),
 	Block = Color3.fromRGB(120, 170, 255),
 	Parry = Color3.fromRGB(255, 225, 70),
@@ -74,160 +72,220 @@ local function rootOf(model: Instance?): BasePart?
 	return if root and root:IsA("BasePart") then root else nil
 end
 
-local function flash(model: Instance?, color: Color3, duration: number, startTransparency: number)
-	if not model or not model:IsA("Model") then
-		return
-	end
-	local highlight = Instance.new("Highlight")
-	highlight.FillColor = color
-	highlight.OutlineColor = color
-	highlight.FillTransparency = startTransparency
-	highlight.OutlineTransparency = 0
-	highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-	highlight.Adornee = model
-	highlight.Parent = _fxFolder
-	TweenService:Create(highlight, TweenInfo.new(duration), { FillTransparency = 1, OutlineTransparency = 1 }):Play()
-	Debris:AddItem(highlight, duration + 0.05)
-end
+-- The first argument is an existing Net.FX key. No audio asset is needed.
+local soundCue = Instance.new("BindableEvent")
+FXController.SoundCue = soundCue.Event
 
--- Pooled particle bursts (one emitter per color, moved to the hit point, then :Emit()).
--- Recipe from the roblox-game skill's hit-effect system: omnidirectional, drag, fade, light emission.
-local _emitters: { [Color3]: ParticleEmitter } = {}
-local _burstAnchor: Attachment
+type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number}
+type Burst = {anchor: Attachment, light: PointLight, sparks: ParticleEmitter,
+	dust: ParticleEmitter, lines: {Part}, start: number, direction: Vector3}
+local flashes: {Flash} = {}
+local bursts: {Burst} = {}
+local cursor = 0
+local kickStart = -math.huge
+local kickOffset = Vector3.zero
+local previousCamera: CFrame? = nil
+local previousBase = CFrame.identity
 
-local function getEmitter(color: Color3): ParticleEmitter
-	local emitter = _emitters[color]
-	if emitter then
-		return emitter
-	end
-	emitter = Instance.new("ParticleEmitter")
-	emitter.Rate = 0
-	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	emitter.Lifetime = NumberRange.new(0.15, 0.4)
-	emitter.SpreadAngle = Vector2.new(180, 180)
-	emitter.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) })
-	emitter.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
-	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0),
-		NumberSequenceKeypoint.new(0.7, 0.3),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	emitter.LightEmission = 1
-	emitter.Drag = 6
-	emitter.RotSpeed = NumberRange.new(-180, 180)
-	emitter.Parent = _burstAnchor
-	_emitters[color] = emitter
-	return emitter
-end
-
-local function spark(position: Vector3, color: Color3, size: number)
-	_burstAnchor.WorldPosition = position
-	local emitter = getEmitter(color)
-	emitter.Speed = NumberRange.new(6 * size, 12 * size)
-	emitter:Emit(math.floor(8 * size))
-end
-
-local function slash(attacker: Instance?, attackName: string)
-	local root = rootOf(attacker)
-	local def = (Config.Attacks :: any)[attackName] :: Config.AttackDef?
-	if not root or not def then
-		return
-	end
-	local part = Instance.new("Part")
-	part.Material = Enum.Material.Neon
-	part.Color = if def.unparryable then COLORS.Unparryable else COLORS.Swing
-	part.Size = Vector3.new(def.width, 0.15, 0.6)
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Transparency = 0.2
-	part.CFrame = root.CFrame * CFrame.new(0, 0.5, -def.range * 0.6) * CFrame.Angles(0, 0, math.rad(-20))
-	part.Parent = _fxFolder
-	TweenService:Create(part, TweenInfo.new(0.15), { Transparency = 1 }):Play()
-	Debris:AddItem(part, 0.2)
-end
-
-local function between(a: Instance?, b: Instance?): Vector3?
-	local ra, rb = rootOf(a), rootOf(b)
-	if ra and rb then
-		return ra.Position:Lerp(rb.Position, 0.5) + Vector3.new(0, 1, 0)
-	end
-	local r = ra or rb
-	return r and (r.Position + Vector3.new(0, 1, 0))
-end
-
--- Decaying shake (strongest on the first frame, fades to nothing).
-local function shakeCamera(intensity: number, duration: number?)
-	local camera = Workspace.CurrentCamera
-	local length = duration or 0.2
-	local elapsed = 0
-	local connection: RBXScriptConnection
-	connection = RunService.RenderStepped:Connect(function(dt)
-		elapsed += dt
-		if elapsed >= length then
-			connection:Disconnect()
-			return
+local function flash(model: Instance?, color: Color3, duration: number, fill: number)
+	if not model or not model:IsA("Model") then return end
+	local now = os.clock()
+	local slot = flashes[1]
+	for _, candidate in flashes do
+		if candidate.highlight.Adornee == model then
+			if color == COLORS.Break and candidate.highlight.FillColor == COLORS.Hit then
+				candidate.highlight.OutlineColor = color
+				candidate.rim = 0
+				return
+			end
+			slot = candidate
+			break
 		end
-		local decay = 1 - elapsed / length
-		camera.CFrame *= CFrame.new((math.random() - 0.5) * 2 * intensity * decay, (math.random() - 0.5) * 2 * intensity * decay, 0)
-	end)
+		if candidate.started < slot.started then slot = candidate end
+	end
+	-- Sweep warning = orange-red rim. Damage = saturated red fill with no rim.
+	local h = slot.highlight
+	slot.started, slot.duration, slot.fill = now, duration, fill
+	slot.rim = if color == COLORS.Hit then 1 else 0
+	h.FillColor, h.OutlineColor = color, color
+	h.FillTransparency, h.OutlineTransparency = fill, slot.rim
+	h.Adornee, h.Enabled = model, true
 end
 
--- Quick zoom-in punch on a parry (snap in, ease back).
-local function fovPunch(amount: number)
+local function createBurst(): Burst
+	local anchor = Instance.new("Attachment")
+	anchor.Name = "WB_Burst"
+	anchor.Parent = Workspace.Terrain
+	local light = Instance.new("PointLight")
+	light.Range, light.Enabled, light.Shadows = Impact.LightRange, false, false
+	light.Parent = anchor
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Rate = 0
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.EmissionDirection = Enum.NormalId.Front
+	sparks.SpreadAngle = Vector2.new(30,30)
+	sparks.Lifetime = NumberRange.new(0.09, 0.23)
+	sparks.Size = NumberSequence.new(0.38,0)
+	sparks.LightEmission = 1
+	sparks.Drag = 5
+	sparks.Acceleration = Vector3.new(0,-36,0)
+	sparks.Parent = anchor
+	local foot = Instance.new("Attachment")
+	foot.Name = "WB_Dust"
+	foot.Parent = Workspace.Terrain
+	local dust = Instance.new("ParticleEmitter")
+	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	dust.Rate = 0
+	dust.Color = ColorSequence.new(Color3.fromRGB(196,175,145))
+	dust.Lifetime = NumberRange.new(0.22,0.38)
+	dust.Speed = NumberRange.new(3,7)
+	dust.Drag = 6
+	dust.SpreadAngle = Vector2.new(75,75)
+	dust.Size = NumberSequence.new(0.42,1.5)
+	dust.Transparency = NumberSequence.new(0.53,1)
+	dust.Parent = foot
+	local lines: {Part} = {}
+	for i=1,Impact.SpeedLines do
+		local line = Instance.new("Part")
+		line.Name = "CutLine"
+		line.CanTouch, line.CanQuery, line.CanCollide = false,false,false
+		line.CastShadow, line.Anchored = false,true
+		line.Material = Enum.Material.Neon
+		line.Size = Vector3.new(0.032,0.032,1.6/i)
+		line.Transparency = 1
+		line.Parent = _fxFolder
+		table.insert(lines,line)
+	end
+	return {anchor=anchor,light=light,sparks=sparks,dust=dust,lines=lines,start=-math.huge,direction=Vector3.zero}
+end
+
+local function burst(target: BasePart, cut: Vector3, color: Color3, strong: boolean)
+	cursor = cursor % #bursts + 1
+	local slot = bursts[cursor]
+	local point = target.Position + Vector3.yAxis * 0.7
+	local up = if math.abs(cut.Y) > 0.98 then Vector3.xAxis else Vector3.yAxis
+	slot.anchor.WorldCFrame = CFrame.lookAt(point, point + cut, up)
+	slot.start = os.clock()
+	slot.direction = if strong and not Impact.ReducedMotion then cut else Vector3.zero
+	slot.sparks.Color = ColorSequence.new(Color3.new(1,1,1),color)
+	slot.sparks.Speed = if strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
+	slot.sparks:Emit(if strong then Impact.HeavySparks else Impact.Sparks)
+	slot.light.Enabled = not Impact.ReducedMotion
+	slot.light.Color, slot.light.Brightness = color, Impact.Brightness
+	if strong then
+		local feet = slot.dust.Parent :: Attachment
+		local hum = target.Parent and target.Parent:FindFirstChildOfClass("Humanoid")
+		feet.WorldPosition = target.Position - Vector3.yAxis * (target.Size.Y/2 + (if hum then hum.HipHeight else 0))
+		slot.dust:Emit(Impact.DustCount)
+	end
+	for i,line in slot.lines do
+		line.Transparency = 1
+		if slot.direction ~= Vector3.zero then
+			line.Color = color
+			line.CFrame = slot.anchor.WorldCFrame * CFrame.new(0,(i-2)*0.32,-0.6)
+		end
+	end
+end
+
+-- Measure the blade locally so a different sword set can reverse a cut.
+-- This affects presentation only. Damage and displacement never use it.
+type Cut = {tip: Attachment, last: Vector3, untilTime: number, vector: Vector3?}
+local cuts: {[Instance]: Cut} = {}
+function FXController.direction(source: Instance?, info: any): Vector3
+	local root = rootOf(source)
+	local frame = if root then root.CFrame else CFrame.identity
+	if type(info) == "table" and info.finisher then return frame.LookVector end
+	local cut = source and cuts[source]
+	if cut and cut.vector then return cut.vector end
+	local side = if type(info) == "table" and info.side == -1 then -1 else 1
+	return (frame.RightVector * side + frame.LookVector * 0.4 - Vector3.yAxis * 0.24).Unit
+end
+
+local function render(dt: number)
+	local now = os.clock()
+	for actor, cut in cuts do
+		if now > cut.untilTime or not actor.Parent or not cut.tip.Parent then
+			cuts[actor] = nil
+		else
+			local point = cut.tip.WorldPosition
+			local delta = point - cut.last
+			cut.last = point
+			if delta.Magnitude > Impact.MinCutSpeed * dt then cut.vector = delta.Unit end
+		end
+	end
+	for _, slot in flashes do
+		local h = slot.highlight
+		if not h.Enabled then continue end
+		local k = math.clamp((now-slot.started)/slot.duration,0,1)
+		h.FillTransparency = slot.fill + (1-slot.fill)*k*k
+		h.OutlineTransparency = slot.rim + (1-slot.rim)*k*k
+		if k >= 1 then h.Enabled = false h.Adornee = nil end
+	end
+	for _, slot in bursts do
+		local age = now-slot.start
+		if slot.light.Enabled then
+			if age >= Impact.LightTime then slot.light.Enabled = false
+			else slot.light.Brightness = Impact.Brightness * (1-age/Impact.LightTime) end
+		end
+		if slot.direction ~= Vector3.zero then
+			local alpha = math.min(1,age/Impact.LineTime)
+			for _, line in slot.lines do
+				line.CFrame += slot.direction * dt * Impact.LineSpeed
+				line.Transparency = alpha
+			end
+			if alpha >= 1 then slot.direction = Vector3.zero end
+		end
+	end
 	local camera = Workspace.CurrentCamera
-	local base = 70
-	camera.FieldOfView = base - amount
-	TweenService:Create(camera, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { FieldOfView = base }):Play()
+	if not camera then return end
+	if previousCamera and camera.CFrame == previousCamera then camera.CFrame = previousBase end
+	previousCamera = nil
+	local u = (now-kickStart)/Impact.KickTime
+	if u >= 1 or Impact.ReducedMotion then return end
+	previousBase = camera.CFrame
+	camera.CFrame += kickOffset * ((1-u)^2 * math.cos(math.pi*u))
+	previousCamera = camera.CFrame
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	local me = _player.Character
 	if kind == Net.FX.Windup then
 		local def = (Config.Attacks :: any)[extra and extra.attack] :: Config.AttackDef?
+		if def and a then
+			local sword = a:FindFirstChild("WB_Sword")
+			local tip = sword and sword:FindFirstChild("WB_TrailTip", true)
+			if tip and tip:IsA("Attachment") then
+				cuts[a] = {tip = tip, last = tip.WorldPosition, untilTime = os.clock() + def.windup + Impact.HeavyStop, vector = nil}
+			end
+		end
 		if def and a ~= me then
-			flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup, def.windup, 0.35)
+			flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup,
+				def.windup, if def.unparryable then 0.8 else 0.35)
 		end
-	elseif kind == Net.FX.Swing then
-		-- Sword holders show a blade trail instead (AnimController); flat slash only for unarmed.
-		if a and not a:GetAttribute("HasSword") and not (type(extra) == "string" and string.sub(extra, 1, 4) == "Fist") then
-			slash(a, extra)
-		end
-	elseif kind == Net.FX.Hit then
-		local strong = type(extra) == "table" and extra.strong
-		flash(a, COLORS.Hit, Impact.Flash, 0.12)
-		local pos = between(a, b)
-		if pos then
-			spark(pos, COLORS.Hit, if strong then 3 else 2)
-		end
-		if a == me then
-			shakeCamera(if strong then 0.6 else 0.35, 0.2)
-		elseif b == me then
-			shakeCamera(if strong then 0.25 else 0.1, 0.12) -- you landed it: small confirm shake
-		end
-	elseif kind == Net.FX.Block then
-		local pos = between(a, b)
-		if pos then
-			spark(pos, COLORS.Block, 2)
-		end
-		if a == me then
-			shakeCamera(0.2, 0.12)
-		end
-	elseif kind == Net.FX.Parry then
-		local pos = between(a, b)
-		if pos then
-			spark(pos, COLORS.Parry, 4)
-		end
-		if a == me then
-			fovPunch(6)
-			shakeCamera(0.3, 0.15)
-		elseif b == me then
-			shakeCamera(0.5, 0.25)
-		end
-	elseif kind == Net.FX.PostureBreak then
-		flash(a, COLORS.Break, (extra :: number?) or 1.5, 0.2)
+		return
+	end
+	if kind == Net.FX.PostureBreak then
+		flash(a, COLORS.Break, (extra :: number?) or Config.Combat.POSTURE_BREAK_WINDOW, 0.45)
+		soundCue:Fire(kind,a,b,extra)
+		return
+	end
+	if kind == Net.FX.Swing or kind == Net.FX.Dash or kind == Net.FX.Escape then
+		soundCue:Fire(kind,a,b,extra)
+		return
+	end
+	local hit = kind == Net.FX.Hit
+	if not hit and kind ~= Net.FX.Parry and kind ~= Net.FX.Block then return end
+	soundCue:Fire(kind,a,b,extra)
+	local target = rootOf(a)
+	if not target then return end
+	local strong = hit and type(extra) == "table" and extra.strong == true
+	local cut = FXController.direction(b, extra)
+	if hit then flash(a, COLORS.Hit, Impact.Flash, 0.12) end
+	local color = if hit then COLORS.Sparks elseif kind == Net.FX.Block then COLORS.Block else COLORS.Parry
+	burst(target,cut,color,strong)
+	if me and (a == me or b == me) and not Impact.ReducedMotion then
+		kickStart = os.clock()
+		kickOffset = cut * (if a == me then 1 else -0.65) * (if strong then Impact.HeavyKick else Impact.LightKick)
 	end
 end
 
@@ -299,12 +357,18 @@ function FXController:Init()
 	_fxFolder = Instance.new("Folder")
 	_fxFolder.Name = "WB_FX"
 	_fxFolder.Parent = Workspace
-	_burstAnchor = Instance.new("Attachment")
-	_burstAnchor.Name = "WB_BurstAnchor"
-	_burstAnchor.Parent = Workspace.Terrain
+	for _=1,Impact.FlashPool do
+		local h = Instance.new("Highlight")
+		h.Enabled = false
+		h.DepthMode = Enum.HighlightDepthMode.Occluded
+		h.Parent = _fxFolder
+		table.insert(flashes,{highlight=h,started=-math.huge,duration=1,fill=1,rim=1})
+	end
+	for _=1,Impact.BurstPool do table.insert(bursts,createBurst()) end
 end
 
 function FXController:Start()
+	RunService:BindToRenderStep("WB_Impact",Enum.RenderPriority.Camera.Value+2,render)
 	Net.get("CombatFX").OnClientEvent:Connect(onFx)
 	CollectionService:GetInstanceAddedSignal(NPC_TAG):Connect(attachBars)
 	for _, model in CollectionService:GetTagged(NPC_TAG) do
