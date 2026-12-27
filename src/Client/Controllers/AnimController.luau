@@ -1577,6 +1577,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	local hasSword = model:GetAttribute("HasSword") == true
 
 	local defending = if isMe then InputController.isDefending else model:GetAttribute("Defending") == true
+	if defending and state.impact and Players:GetPlayerFromCharacter(model) then state.impact = nil end
 	local broken = model:GetAttribute("Broken") == true
 	state.blockW += ((if defending and not broken then 1 else 0) - state.blockW) * math.min(1, dt * BLOCK_BLEND_SPEED)
 	state.brokenW += ((if broken then 1 else 0) - state.brokenW) * math.min(1, dt * BROKEN_BLEND_SPEED)
@@ -1965,6 +1966,11 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
+	if kind == Net.FX.Parry or kind == Net.FX.Dash then
+		local model = asModel(a)
+		local state = model and _states[model]
+		if model and state and Players:GetPlayerFromCharacter(model) then state.impact = nil end
+	end
 	if kind == Net.FX.Sheath then
 		local model = asModel(a)
 		local state = model and getState(model)
@@ -1988,7 +1994,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		local release = hitStop(asModel(b), if strong then Impact.HeavyStop else Impact.LightStop)
 		local model = asModel(a)
 		local state = model and getState(model)
-		if kind == Net.FX.Hit and state and type(extra) == "table" then
+		if kind == Net.FX.Hit and state and type(extra) == "table" and extra.interrupt ~= false then
 			local prior = state.impact
 			if not prior or not prior.down or extra.down then
 				local root = state.model:FindFirstChild("HumanoidRootPart")
