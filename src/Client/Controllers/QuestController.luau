@@ -317,33 +317,141 @@ local function navigation(gui: ScreenGui)
 	end
 end
 
-local function dialog(gui: ScreenGui, title: string, body: string)
+local CARD = ConfigUI.Card
+
+-- Gold-framed button for the story cards; it sinks a little while pressed.
+local function cardButton(parent: Instance, name: string, text: string, primary: boolean): TextButton
+	local button = makeButton(parent, name, text, UDim2.new(), UDim2.new())
+	button.BackgroundColor3 = if primary then CARD.Primary else CARD.Face
+	button.TextColor3 = if primary then ConfigUI.Colors.Outline else Color3.new(1, 1, 1)
+	button.TextSize = CARD.ButtonText
+	local corner = button:FindFirstChildOfClass("UICorner")
+	if corner then
+		corner.CornerRadius = UDim.new(0, 12)
+	end
+	local stroke = Instance.new("UIStroke")
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Color = if primary then ConfigUI.Colors.Outline else ConfigUI.Colors.Gold
+	stroke.Thickness = 2
+	stroke.Parent = button
+	UISkin.shine(button)
+	local scale = Instance.new("UIScale")
+	scale.Parent = button
+	button.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+			or input.KeyCode == Enum.KeyCode.ButtonA then
+			scale.Scale = CARD.PressedScale
+			-- the finger may slide off before lifting, so follow the press itself
+			local lifted: RBXScriptConnection
+			lifted = input:GetPropertyChangedSignal("UserInputState"):Connect(function()
+				if input.UserInputState == Enum.UserInputState.End or input.UserInputState == Enum.UserInputState.Cancel then
+					lifted:Disconnect()
+					scale.Scale = 1
+				end
+			end)
+		end
+	end)
+	button.InputEnded:Connect(function()
+		scale.Scale = 1
+	end)
+	return button
+end
+
+local function stack(parent: Instance, order: number, height: number): Frame
+	local frame = Instance.new("Frame")
+	frame.BackgroundTransparency = 1
+	frame.LayoutOrder = order
+	frame.Size = UDim2.new(1, 0, 0, height)
+	frame.ZIndex = 3
+	frame.Parent = parent
+	return frame
+end
+
+-- A card only as tall as its content: title, gold line, optional text, then a grid or a row of buttons.
+local function dialog(gui: ScreenGui, title: string, body: string, grid: boolean): (Frame, Frame)
 	local overlay = Instance.new("Frame")
 	overlay.Size = UDim2.fromScale(1,1)
 	overlay.BackgroundColor3 = Color3.new()
 	overlay.Active = true
 	overlay.Visible = false
 	overlay.Parent = gui
-	local panel = makePanel(overlay,"Panel",UDim2.fromScale(.5,.5),UDim2.fromScale(.8,.75))
+	local panel = makePanel(overlay,"Panel",UDim2.fromScale(.5,.5),UDim2.fromOffset(CARD.Width,0))
 	panel.AnchorPoint = center
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(460,280)
-	limit.Parent = panel
-	local heading = makeLabel(panel,"Title",title,UDim2.fromOffset(16,12),UDim2.new(1,-32,0,44),26)
-	heading.TextScaled = true
-	local cap = Instance.new("UITextSizeConstraint")
-	cap.MaxTextSize = 26
-	cap.Parent = heading
-	makeLabel(panel,"Body",body,UDim2.fromOffset(16,64),UDim2.new(1,-32,1,-132),16)
-	return overlay,panel
+	panel.AutomaticSize = Enum.AutomaticSize.Y
+	panel.BackgroundTransparency = CARD.Transparency
+	local appear = Instance.new("UIScale")
+	appear.Name = "Appear"
+	appear.Parent = panel
+	local padding = Instance.new("UIPadding")
+	padding.PaddingTop, padding.PaddingBottom = UDim.new(0,CARD.Padding), UDim.new(0,CARD.Padding)
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0,CARD.Padding), UDim.new(0,CARD.Padding)
+	padding.Parent = panel
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0,CARD.Gap)
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = panel
+	local heading = makeLabel(panel,"Title",title,UDim2.new(),UDim2.fromScale(1,0),CARD.TitleSize)
+	heading.AutomaticSize = Enum.AutomaticSize.Y
+	heading.Font = Enum.Font.GothamBlack
+	heading.TextColor3 = gold
+	heading.LayoutOrder = 1
+	local line = stack(panel,2,3)
+	line.Size = UDim2.fromOffset(120,3)
+	line.BackgroundTransparency = 0
+	line.BackgroundColor3 = ConfigUI.Colors.Gold
+	line.BorderSizePixel = 0
+	if body ~= "" then
+		local words = makeLabel(panel,"Body",body,UDim2.new(),UDim2.fromScale(1,0),CARD.BodySize)
+		words.AutomaticSize = Enum.AutomaticSize.Y
+		words.LayoutOrder = 3
+	end
+	local content = stack(panel,4,CARD.ButtonHeight)
+	if grid then
+		content.Size = UDim2.fromScale(1,0)
+		content.AutomaticSize = Enum.AutomaticSize.Y
+		local cells = Instance.new("UIGridLayout")
+		cells.CellSize = UDim2.new(.5,-CARD.Gap/2-1,0,CARD.ButtonHeight)
+		cells.CellPadding = UDim2.fromOffset(CARD.Gap,CARD.Gap)
+		cells.SortOrder = Enum.SortOrder.LayoutOrder
+		cells.Parent = content
+	else
+		local row = Instance.new("UIListLayout")
+		row.FillDirection = Enum.FillDirection.Horizontal
+		row.HorizontalAlignment = Enum.HorizontalAlignment.Center
+		row.Padding = UDim.new(0,CARD.Gap)
+		row.SortOrder = Enum.SortOrder.LayoutOrder
+		row.Parent = content
+	end
+	return overlay,content
 end
 
-local function option(panel: Frame, title: string, x: number, click: () -> ()): TextButton
-	local b = makeButton(panel,title,title,UDim2.new(x,0,1,-12),
-		if x == .5 then UDim2.fromOffset(200,55) else UDim2.new(.42,0,0,55))
-	b.AnchorPoint = Vector2.new(.5,1)
+local function option(row: Frame, title: string, order: number, primary: boolean, click: () -> ()): TextButton
+	local b = cardButton(row,title,title,primary)
+	b.LayoutOrder = order
+	b.Size = UDim2.new(.5,-CARD.Gap/2,1,0)
 	b.Activated:Connect(click)
 	return b
+end
+
+-- Pops the card in, scaled for the screen (bigger on tablets and PC, never taller than a small one).
+local function popIn(overlay: Frame)
+	local panel = overlay:FindFirstChild("Panel")
+	local appear = panel and panel:FindFirstChild("Appear")
+	if not appear or not appear:IsA("UIScale") then
+		return
+	end
+	local height = overlay.AbsoluteSize.Y
+	local scale = if height > 0
+		then math.clamp(height / CARD.ScaleFromHeight, math.min(1, height / CARD.FitHeight), CARD.MaxScale)
+		else 1
+	-- never wider than the screen either
+	local width = overlay.AbsoluteSize.X
+	if width > 0 then
+		scale *= math.min(1, width / ((CARD.Width + 20) * scale))
+	end
+	appear.Scale = scale * CARD.AppearFrom
+	Tween:Create(appear,TweenInfo.new(CARD.AppearTime,Enum.EasingStyle.Back),{Scale=scale}):Play()
 end
 
 local function blockActions(block: boolean)
@@ -368,30 +476,30 @@ function QuestController:Start()
 	local gui = screen("Quest",1)
 	local modals = screen("QuestScreens",10)
 	local navigate = navigation(gui)
-	local pick, grid = dialog(modals,"Choose a dragon","")
-	local naming, names = dialog(modals,"Name your dragon","")
+	local pick, grid = dialog(modals,"Choose a dragon","",true)
+	local naming, names = dialog(modals,"Name your dragon","",true)
 	for i, name in C.Names do
-		local pos = UDim2.new(if i%2 == 1 then .04 else .52,0,.24+math.floor((i-1)/2)*.25,0)
-		local size = UDim2.new(.44,0,0,55)
-		local b = makeButton(grid,"Dragon"..i,"",pos,size)
+		local b = cardButton(grid,"Dragon"..i,"",false)
+		b.LayoutOrder = i
 		b.Activated:Connect(function() sendQuestInput("Pick",i) end)
 		_choiceButtons[i] = b
-		local n = makeButton(names,"Name"..i,name,pos,size)
+		local n = cardButton(names,"Name"..i,name,false)
+		n.LayoutOrder = i
 		n.Activated:Connect(function() sendQuestInput("Name",i) end)
 	end
 	refreshChoices()
 	_player:GetAttributeChangedSignal("TrialChoices"):Connect(refreshChoices)
 	local warning, trial = dialog(modals,"The bonding trial",
-		"Parry or dodge the swipes, then hold to bond.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.")
-	local decline = option(trial,"Not yet",.27,function() sendQuestInput("Decline") end)
-	option(trial,"I am ready",.73,function() sendQuestInput("Ready") end)
+		"Parry or dodge the swipes, then hold to bond.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.",false)
+	local decline = option(trial,"Not yet",1,false,function() sendQuestInput("Decline") end)
+	option(trial,"I am ready",2,true,function() sendQuestInput("Ready") end)
 	local failure, year = dialog(modals,"Your first year begins again",
-		"The dragon was not convinced. Cross the bridge and try once more.")
-	local dismiss = option(year,"Continue",.5,function() sendQuestInput("Dismiss") end)
-	local done, ending = dialog(modals,"To be continued","You finished your first year with your dragon.")
+		"The dragon was not convinced. Cross the bridge and try once more.",false)
+	local dismiss = option(year,"Continue",1,true,function() sendQuestInput("Dismiss") end)
+	local done, ending = dialog(modals,"To be continued","You finished your first year with your dragon.",false)
 	local exploring = false
-	local keep = option(ending,"Keep exploring",.27,function() exploring = true end)
-	option(ending,"Play again",.73,function() sendQuestInput("Replay") end)
+	local keep = option(ending,"Keep exploring",1,true,function() exploring = true end)
+	option(ending,"Play again",2,false,function() sendQuestInput("Replay") end)
 	_bondButton = makeButton(gui,"Hold","Hold to bond",UDim2.fromScale(.5,.72),UDim2.fromOffset(220,58))
 	_bondButton.AnchorPoint = center
 	_bondButton.Visible = false
@@ -455,6 +563,7 @@ function QuestController:Start()
 			if modal then
 				modal.BackgroundTransparency = 1
 				modal.Visible = true
+				popIn(modal)
 				local alpha = if modal == failure then 0 elseif modal == done then .2 else .4
 				Tween:Create(modal,TweenInfo.new(.3),{BackgroundTransparency=alpha}):Play()
 				if safe then setSelectedButton(safe) end

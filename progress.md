@@ -3,7 +3,18 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-03)
+## Current state (updated 2026-12-26, 08:55)
+- **Team paused by Pedro at 08:54.** Nobody starts work until Pedro says so. No timers are running.
+- **Where the work is:** branch `night/2026-12-26` on GitHub, not in `main`. Newest playable copy with everything: `Documents\Roblox Games\WingBound-dev\WingBound_TEST_ALL.rbxl` (branch `feat/test-all`). Older: `WingBound_dev.rbxl`, last saved 08:01. `WingBound.rbxl` does not have this work. Read `docs/morning-report-2026-12-26.md` and `docs/QUEUE.md` first.
+- **Playable:** the whole first year, bridge to replay. The Producer checked bridge, yard, trial, flight and respawn; the outpost fights with the new numbers are not tested.
+- **Pick up here, in this order:**
+  1. Put the merged story cards (T-038: `QuestController`, `ConfigUI`) into the dev place, compare all scripts with the night branch, look at the five cards on phone, tablet and PC.
+  2. Developer: T-037 (fast tapping).
+  3. Animator: before and after captures, then merge `agent/animator` (0ce7cd7).
+  4. QA: retest T-028, T-034, T-035, T-036 and the outpost fights.
+  5. Art Director reviews the second Brown dragon on `agent/artist-3d`; then Navy, White, Black.
+- **Waits for Pedro:** the questions in the morning report, listening to `art/audio`, saving (DataStore), any upload to Roblox, merging the night branch and the Capi branch `ask/wingbound-q4-q7`.
+- Below this line: older notes, before the night of 2026-12-26.
 - **Milestone:** M2 Combat core. Combat systems work and the user likes the parry timing (window now 0.30 s, blocking costs heavy posture). Main focus right now: **animation quality**.
 - **Animation setup:** R15. AI-generated clips (`Shared/Modules/AnimClips.luau`) drive the body; our IK drives the sword arms (`Poses.luau` + `ArmIK.luau`), all timed to the server clock. Angled shoulder-width idle stance, curved katana + scabbard, X sheathes/draws.
 - **2026-12-03:** in combat 33 s, NPC attacks at player speed, sword walk 11.25 with a mocap jog. Next: user's feel test.
@@ -42,6 +53,8 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- **21:50, all-in-one test for Pedro:** `WingBound-dev/WingBound_TEST_ALL.rbxl`, branch `feat/test-all` = night branch + `agent/animator` (0ce7cd7) + ForgeGUI slash, walk and run behind a switch (P or D-pad left; O or D-pad down = slow walk). Producer checked sword combo, thrust, ForgeGUI slash and walk on a recording, and one story card: console clean. Punches ran without errors, not judged by eye. Not tested: phone, two players, the outpost fights, story cards in the real flow. ForgeGUI spent about 12,600 credits, last balance read 122,268. Waits for Pedro's verdict.
+- **Morning, team paused (08:54):** world look, smaller HUD, security fixes, kinder fights, sword kept after death, frozen dragon buttons and stuck dragons fixed, story cards merged (cards not in the dev place yet). All six dragon pictures done; Red and Green approved in Blender, Brown in its second round.
 - **Overnight run started** (Pedro: work autonomously, have a lot to test in the morning). Reviewed work lands on `night/2026-12-26`, never `main`. Contract: `docs/slice-contract.md`. Queue: T-009 to T-020.
 - **T-001 failed, T-003 fixed it:** guard release, whiffs and the sweep no longer hold the pressure lock; `NpcLight` windup is 0.50 s; HUD shows Pressured. Developer tested in the dev place, Engineer passed CombatService. QA retest still open.
 - **T-009 done:** `tools/dev_sync` loads a checkout into `WingBound_dev.rbxl`, 36/36 scripts verified. Creating missing modules not tested yet.

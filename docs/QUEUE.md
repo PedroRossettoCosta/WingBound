@@ -233,7 +233,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: none
 
 ### T-026: Realistic references for the other five dragons  [M3]
-- Status: in progress
+- Status: done: all six realistic pictures in art/concepts, checked by the Art Director (use them for colour, head, horns and tail, not for the outline)
 - Owner: Concept Artist
 - Owned directory: `art/concepts/`
 - Spec: same style and quality as `dragon_03_red_epic.png` (Pedro: "thats how i like it"), one picture each for Green, Dark Navy Blue, Brown, White with blue eyes, Black. Each keeps its own horns, tail, size and colors. Only image generation included in the plan, never ForgeGUI.
@@ -261,7 +261,7 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Fallback task: one item at a time, in that order
 
 ### T-030: The other five realistic dragons  [M3]
-- Status: in progress
+- Status: Red and Green PASS; Brown in its second round since 08:31 (docs/T-030-review-2.md); then Navy, White, Black
 - Owner: 3D Artist
 - Owned directory: `art/models/dragons/`
 - Spec: Red v2 is approved. First put `docs/T-022-review-3.md` items 3, 4 and 5 into the shared build script and rebuild Red with them. Then Green, stop for one review by the Art Director, then Brown, Dark Navy Blue, White with blue eyes, Black. Bodies, sizes, horns and tails from `docs/style-guide.md`; look from `art/concepts/dragon_0X_*_epic.png`, or the shape notes in `art/concepts/INDEX.md` where a picture is missing. Under 20,000 triangles, 17 bones with the same names, 1024 maps. Each must be recognizable by outline alone.
@@ -317,4 +317,11 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owner: Developer, after the ChatGPT reset
 - Owned directory: `CombatService.luau`, `TrialService.luau`, `QuestService.luau`
 - Spec: section T-037 of `docs/T-032-decisions.md`: a Block press counts in the trial and yard lesson even during the cooldown, fights unchanged. Background: taps every 0.55 s or faster pass 0% of swipes, because each release restarts the 0.5 s parry cooldown. Also the Engineer's note 2: move the YardReleaseHint line above the early return in DefendUp.
+- Fallback task: none
+
+### T-038: Nicer story cards  [M5]
+- Status: merged (1b1b37b), Engineer PASS; three small notes with the UI Designer; not in Studio yet, waits until Pedro is done testing there
+- Owner: UI Designer; code review by the Engineer
+- Owned directory: card code in `src/Client/Controllers/QuestController.luau`, card values in `src/Shared/ConfigUI.luau`
+- Spec: the cards "Your first year begins again", "Name your dragon", the trial warning and choice, and "To be continued" look plain: text floating in a big empty box. Same style as the HUD, clear for children, thumb-size buttons on a 667x375 phone, short appear animation. No new pictures, no ForgeGUI. Names, texts and what the buttons send stay the same. Do not touch the swipe countdown (T-037).
 - Fallback task: none
