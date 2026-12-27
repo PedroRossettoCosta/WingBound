@@ -223,7 +223,18 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
-local TRAIL_LIFETIME = Config.Impact.TrailLifetime
+local function styleTrail(trail: Trail, strong: boolean)
+	local width = if strong then Impact.HeavyTrailWidth else Impact.TrailWidth
+	local opacity = if strong then Impact.HeavyTrailOpacity else Impact.TrailOpacity
+	trail.Lifetime = if strong then Impact.HeavyTrailLifetime else Impact.TrailLifetime
+	trail.Color = if strong then Impact.HeavyTrailColor else Impact.TrailColor
+	trail.Transparency = NumberSequence.new(1 - opacity, 1)
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, width),
+		NumberSequenceKeypoint.new(0.5, Impact.TrailMid * width),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+end
 local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
 local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
 local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
@@ -440,12 +451,10 @@ local function setupTrail(model: Model): Trail?
 	trail.Name = "WB_Trail"
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = TRAIL_LIFETIME
+	styleTrail(trail, false)
 	trail.MinLength = 0.05
-	trail.LightEmission = 0.45
-	trail.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 200, 255))
-	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - Config.Impact.TrailOpacity), NumberSequenceKeypoint.new(1, 1) })
-	trail.WidthScale = NumberSequence.new(Config.Impact.TrailWidth, 0)
+	trail.LightEmission = Impact.TrailEmission
+	trail.LightInfluence = 0
 	trail.Enabled = false
 	trail.Parent = blade
 
@@ -474,7 +483,7 @@ local function emitGlint(state: State, unparryable: boolean)
 	local tip = trail and trail.Attachment1
 	local glint = tip and tip:FindFirstChild("WB_Glint")
 	if glint and glint:IsA("ParticleEmitter") then
-		glint.Color = ColorSequence.new(if unparryable then Color3.fromRGB(255, 60, 60) else Color3.fromRGB(255, 255, 230))
+		glint.Color = ColorSequence.new(if unparryable then Impact.UnparryableColor else Impact.WindupColor)
 		CombatFX.emit(glint, Impact.GlintCount)
 	end
 end
@@ -670,7 +679,10 @@ local function parryStop(model: Model?, attacker: boolean)
 	local state = getState(model)
 	if not state then return end
 	state.impact = nil
-	if state.trail then state.trail.Enabled = false end
+	if state.trail then
+		state.trail.Enabled = false
+		state.trail:Clear()
+	end
 	state.parry = {
 		release = os.clock() + (if attacker then Impact.ParryAttackerStop else Impact.ParryDefenderStop),
 		attacker = attacker, started = false,
@@ -702,7 +714,7 @@ end
 
 local function sampleAction(action: Action, serverNow: number, clockNow: number): (Compiled?, number, number)
 	if action.kind == "Transient" then
-		local e = clockNow - action.start
+		local e = math.max(0, clockNow - action.start)
 		if e >= action.duration then
 			return nil, 0, e
 		end
@@ -1662,7 +1674,14 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		end
 		local action = state.action
 		if state.trail then
-			state.trail.Enabled = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
+			local active = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
+			if active and not state.trail.Enabled then
+				local swing = action :: any
+				styleTrail(state.trail, swing.attackName == "PlayerHeavy" or swing.attackName == "NpcHeavy"
+					or swing.attackName == "NpcSweep"
+					or (swing.attackName == "PlayerLight" and swing.combo == Config.Combat.LIGHT_ATTACK_CHAIN))
+			end
+			state.trail.Enabled = active
 		end
 	end
 
@@ -2052,7 +2071,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
 		local strong = kind == Net.FX.Hit and type(extra) == "table" and extra.strong
 		local duration = if kind == Net.FX.Block then Impact.BlockStop elseif strong then Impact.HeavyStop else Impact.LightStop
-		local release = hitStop(asModel(b), duration) + Impact.VictimExtraStop
+		local release = hitStop(asModel(b), duration) + (if strong then Impact.HeavyVictimExtra else Impact.LightVictimExtra)
 		local model = asModel(a)
 		local state = model and getState(model)
 		if kind == Net.FX.Hit and state and type(extra) == "table" and extra.interrupt ~= false then

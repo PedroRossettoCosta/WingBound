@@ -15,10 +15,10 @@ local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 
 local NPC_TAG = "CombatNPC"
 local COLORS = {
-	Windup = Color3.fromRGB(255, 255, 255),
-	Unparryable = Color3.fromRGB(255, 91, 16),
+	Windup = Config.Impact.WindupColor,
+	Unparryable = Config.Impact.UnparryableColor,
 	Sparks = Color3.fromRGB(255, 202, 99),
-	Hit = Color3.fromRGB(255, 60, 60),
+	Hit = Config.Impact.HitColor,
 	Block = Config.Impact.BlockColor,
 	Parry = Config.Impact.ParryGold,
 	Break = Color3.fromRGB(255, 120, 30),
@@ -106,7 +106,7 @@ local soundCue = Instance.new("BindableEvent")
 FXController.SoundCue = soundCue.Event
 
 type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number, breakStart: number?, breakDuration: number?}
-type Burst = {anchor: Attachment, light: PointLight, sparks: ParticleEmitter,
+type Burst = {anchor: Attachment, light: PointLight, brightness: number, sparks: ParticleEmitter,
 	dust: ParticleEmitter, lines: {Part}, start: number, direction: Vector3}
 local flashes: {Flash} = {}
 local bursts: {Burst} = {}
@@ -204,9 +204,8 @@ local function createBurst(): Burst
 	sparks.Rate = 0
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	sparks.EmissionDirection = Enum.NormalId.Front
-	sparks.SpreadAngle = Vector2.new(30,30)
-	sparks.Lifetime = NumberRange.new(0.09, 0.23)
-	sparks.Size = NumberSequence.new(0.38,0)
+	sparks.SpreadAngle = Vector2.new(Impact.SparkSpread, Impact.SparkSpread)
+	sparks.Lifetime = Impact.SparkLife
 	sparks.LightEmission = 1
 	sparks.Drag = 5
 	sparks.Acceleration = Vector3.new(0,-36,0)
@@ -218,11 +217,11 @@ local function createBurst(): Burst
 	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	dust.Rate = 0
 	dust.Color = ColorSequence.new(Color3.fromRGB(196,175,145))
-	dust.Lifetime = NumberRange.new(0.22,0.38)
+	dust.Lifetime = Impact.DustLife
 	dust.Speed = NumberRange.new(3,7)
 	dust.Drag = 6
 	dust.SpreadAngle = Vector2.new(75,75)
-	dust.Size = NumberSequence.new(0.42,1.5)
+	dust.Size = Impact.DustSize
 	dust.Transparency = NumberSequence.new(0.53,1)
 	dust.Parent = foot
 	local lines: {Part} = {}
@@ -232,12 +231,12 @@ local function createBurst(): Burst
 		line.CanTouch, line.CanQuery, line.CanCollide = false,false,false
 		line.CastShadow, line.Anchored = false,true
 		line.Material = Enum.Material.Neon
-		line.Size = Vector3.new(0.032,0.032,1.6/i)
+		line.Size = Vector3.new(Impact.LineThickness, Impact.LineThickness, Impact.LineLengths[i])
 		line.Transparency = 1
 		line.Parent = _fxFolder
 		table.insert(lines,line)
 	end
-	return {anchor=anchor,light=light,sparks=sparks,dust=dust,lines=lines,start=-math.huge,direction=Vector3.zero}
+	return {anchor=anchor,light=light,brightness=0,sparks=sparks,dust=dust,lines=lines,start=-math.huge,direction=Vector3.zero}
 end
 
 local function burst(target: BasePart, cut: Vector3, color: Color3, strong: boolean)
@@ -248,12 +247,20 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.anchor.WorldCFrame = CFrame.lookAt(point, point + cut, up)
 	slot.start = os.clock()
 	slot.direction = if strong and not Impact.ReducedMotion then cut else Vector3.zero
-	local block = color == COLORS.Block
+	local block, parry = color == COLORS.Block, color == COLORS.Parry
 	slot.sparks.Color = if block then ColorSequence.new(color) else ColorSequence.new(Color3.new(1,1,1),color)
 	slot.sparks.Speed = if block then Impact.BlockSpeed elseif strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
-	FXController.emit(slot.sparks, if block then Impact.BlockSparks elseif strong then Impact.HeavySparks else Impact.Sparks)
-	slot.light.Enabled = not block and not Impact.ReducedMotion
-	slot.light.Color, slot.light.Brightness = color, Impact.Brightness
+	if parry then
+		parryRing(target)
+	else
+		slot.sparks.Size = NumberSequence.new(if strong then Impact.HeavySparkSize else Impact.SparkSize, 0)
+		FXController.emit(slot.sparks, if block then Impact.BlockSparks elseif strong then Impact.HeavySparks else Impact.Sparks)
+	end
+	slot.brightness = if parry then Impact.ParryBrightness elseif block then Impact.BlockBrightness
+		elseif strong then Impact.HeavyBrightness else Impact.Brightness
+	slot.light.Enabled = not Impact.ReducedMotion
+	slot.light.Range = if strong then Impact.HeavyLightRange else Impact.LightRange
+	slot.light.Color, slot.light.Brightness = color, slot.brightness
 	if strong then
 		local feet = slot.dust.Parent :: Attachment
 		local hum = target.Parent and target.Parent:FindFirstChildOfClass("Humanoid")
@@ -305,6 +312,7 @@ local function render(dt: number)
 			h.FillColor, h.OutlineColor = COLORS.Break, COLORS.Break
 		end
 		local k = math.clamp((now-slot.started)/slot.duration,0,1)
+		if k < 1 and (h.FillColor == COLORS.Windup or h.FillColor == COLORS.Unparryable) then continue end
 		h.FillTransparency = slot.fill + (1-slot.fill)*k*k
 		h.OutlineTransparency = slot.rim + (1-slot.rim)*k*k
 		if k >= 1 then h.Enabled = false h.Adornee = nil end
@@ -313,7 +321,7 @@ local function render(dt: number)
 		local age = now-slot.start
 		if slot.light.Enabled then
 			if age >= Impact.LightTime then slot.light.Enabled = false
-			else slot.light.Brightness = Impact.Brightness * (1-age/Impact.LightTime) end
+			else slot.light.Brightness = slot.brightness * (1-age/Impact.LightTime) end
 		end
 		if slot.direction ~= Vector3.zero then
 			local alpha = math.min(1,age/Impact.LineTime)
@@ -349,8 +357,11 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			end
 		end
 		if def and a ~= me then
-			flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup,
-				def.windup, if def.unparryable then 0.8 else 0.35)
+			local remaining = extra.t + def.windup - Workspace:GetServerTimeNow()
+			if remaining > 0 then
+				flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup,
+					remaining, if def.unparryable then Impact.UnparryableFill else Impact.WindupFill)
+			end
 		end
 		return
 	end
@@ -370,18 +381,19 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	if not target then return end
 	if kind == Net.FX.Parry then
 		flash(a, COLORS.Parry, Impact.ParryFlash, if Impact.ReducedMotion then Impact.ParryReducedFill else Impact.ParryFill)
-		if not Impact.ReducedMotion then
-			parryRing(target)
-			if me and (a == me or b == me) then
-				kickStart = -math.huge
-				punchStart = os.clock()
-			end
+		burst(target, target.CFrame.LookVector, COLORS.Parry, false)
+		if not Impact.ReducedMotion and me and (a == me or b == me) then
+			kickStart = -math.huge
+			punchStart = os.clock()
 		end
 		return
 	end
 	local strong = hit and type(extra) == "table" and extra.strong == true
 	local cut = FXController.direction(b, extra)
-	if hit then flash(a, COLORS.Hit, Impact.Flash, 0.12) end
+	if hit then
+		flash(a, COLORS.Hit, if strong then Impact.HeavyFlash else Impact.Flash,
+			if strong then Impact.HeavyFlashFill else Impact.FlashFill)
+	end
 	local color = if hit then COLORS.Sparks else COLORS.Block
 	burst(target,cut,color,strong)
 	if hit and me and (a == me or b == me) and not Impact.ReducedMotion then
@@ -465,7 +477,7 @@ function FXController:Init()
 		h.Parent = _fxFolder
 		table.insert(flashes,{highlight=h,started=-math.huge,duration=1,fill=1,rim=1})
 	end
-	if not Impact.ReducedMotion then buildRing() end
+	buildRing()
 	for _=1,Impact.BurstPool do table.insert(bursts,createBurst()) end
 end
 
