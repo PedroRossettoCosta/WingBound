@@ -29,6 +29,24 @@ return {
 	SteerInterval = 0.08,
 	InputTimeout = 0.45,
 	-- Flight feel (server)
+	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
+	Landing = table.freeze({
+		Radius = 62, Height = 58, Speed = 34, -- the circle: studs, studs, studs per second
+		Rise = 3, TurnOutAfter = 0.8, TurnOut = 4, -- take-off: seconds to full height, before turning out, to the full circle
+		Bank = math.rad(20), MaxPitch = math.rad(30),
+		Dive = 3.4, -- seconds from the start of the dive to the feet on the ground
+		Drop = 0.42, Hover = 8, Flare = math.rad(20), Brake = 1.7, -- the last fall, and how hard it brakes before
+		ApproachBack = 34, ApproachHeight = 34, -- comes over this point behind the clearing
+		LegsOut = 0.4, ShadowTime = 1.8,
+		RoarAt = 1.5, Settle = 3.2, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
+		DustCount = 70, Stones = 12,
+		-- camera of the scene
+		CutIn = 0.7, SkipAfter = 0.6, AimFollow = 7, Bars = 0.1,
+		WideBack = 8, WideSide = 9, WideUp = 0.4, WideFov = 72,
+		CloseAt = 0.75, CloseMove = 0.8, CloseFront = 11, CloseSide = 8, CloseUp = 2.2, CloseFov = 70, FaceHeight = 1.15, Push = 0.9,
+		TitleAt = 1.3,
+		Shake = 0.16, RoarShake = 0.07, ShakeTime = 0.9,
+	}),
 	Accel = 4, -- how quickly the speed follows the stick (per second)
 	TurnRate = 5, -- fastest turn, radians per second
 	TurnEase = 8, -- turning slows down near the wanted direction

@@ -142,6 +142,11 @@ local function play(name: string, source: Source?, contact: number?)
 	if delay > 0 then task.delay(delay, safeStart) else safeStart() end
 end
 
+-- For other controllers: a cue at a place, a part or a model.
+function SoundController.play(name: string, source: Source?)
+	play(name, source)
+end
+
 local function duck(source: Instance)
 	local pos = position(source)
 	if pos and level(cues.HeavyHit, pos) > 0 then duckUntil = os.clock() + S.DuckSeconds end

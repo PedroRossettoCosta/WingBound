@@ -582,7 +582,7 @@ function QuestController:Start()
 			_bondButton.Visible = bond
 			if bond then setSelectedButton(_bondButton) else finishBond() end
 		end
-		navigate(step,modal ~= nil)
+		navigate(step,modal ~= nil or _player:GetAttribute("Cutscene") == true)
 	end)
 end
 

@@ -9,6 +9,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local C = require(Shared.ConfigQuest)
 local Dragons = require(Shared.ConfigDragon).Dragons
+local L = require(Shared.ConfigDragon).Landing
 local Net = require(Shared.Modules.Net)
 local Dragon = require(script.Parent.DragonService)
 local World = require(script.Parent.WorldService)
@@ -24,6 +25,7 @@ type Attempt = {
 	index: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
 	failed: boolean, props: {Instance}, glow: Highlight,
+	landAt: number?, roared: boolean, -- server time of the touchdown; nil while it circles
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
 local ORANGE = Color3.fromRGB(255, 150, 0)
@@ -76,6 +78,22 @@ local function face(a: Attempt)
 	TweenService:Create(root, TweenInfo.new(0.35, Enum.EasingStyle.Sine), {CFrame = goal}):Play()
 end
 
+-- Clients show the flight from these attributes (LandingController); on the server the dragon stays in its clearing.
+local function takeOff(dragon: Model, home: CFrame)
+	dragon:SetAttribute("LandAt", nil)
+	dragon:SetAttribute("SkyHome", home)
+	dragon:SetAttribute("SkyAt", workspace:GetServerTimeNow())
+end
+
+local function land(dragon: Model, goal: CFrame, owner: Player?): number
+	local at = workspace:GetServerTimeNow() + L.Dive
+	dragon:SetAttribute("LandCF", goal)
+	dragon:SetAttribute("LandFor", owner and owner.UserId)
+	dragon:SetAttribute("LandAt", at)
+	act(dragon, "Land", at, L.LegsOut)
+	return at
+end
+
 function Trial.clear(p: Player)
 	local a = active[p]
 	if a then
@@ -85,6 +103,12 @@ function Trial.clear(p: Player)
 		if a.dragon.Parent then
 			act(a.dragon, nil)
 			a.dragon:PivotTo(a.home)
+			a.dragon:SetAttribute("LandFor", nil)
+			if not a.landAt then
+				land(a.dragon, a.home, nil) -- nobody came: it settles down again
+			elseif a.landAt > workspace:GetServerTimeNow() then
+				a.dragon:SetAttribute("LandCF", a.home)
+			end
 		end
 		if busy[a.index] == p then busy[a.index] = nil end
 		refreshLabels()
@@ -123,11 +147,20 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 			index = value, home = home, center = home.Position, dragon = dragon, phase = "Approach",
 			hearts = (C.Trials :: any)[Dragons[value].id].hearts, position = position, character = nil,
 			run = nil, holding = nil, picked = os.clock(), failed = false, props = {}, glow = highlight,
+			landAt = nil, roared = false,
 		}
+		takeOff(dragon, home)
 		refreshLabels()
 		p:SetAttribute("TrialChoosing", false)
 		p:SetAttribute("QuestTarget", home.Position)
-		p:SetAttribute("QuestText", "Reach the " .. Dragons[value].id .. " dragon.")
+		p:SetAttribute("QuestText", "Follow the " .. Dragons[value].id .. " dragon to its clearing.")
+	elseif a.phase == "Landing" then
+		if action == "SkipLanding" and a.landAt then
+			a.landAt = workspace:GetServerTimeNow() - L.Settle - L.CardPause
+			a.dragon:SetAttribute("LandAt", a.landAt)
+			act(a.dragon, "Watch")
+			a.roared = true
+		end
 	elseif a.phase == "Warning" then
 		if action == "Decline" then
 			Trial.clear(p)
@@ -567,8 +600,26 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			if os.clock() - a.picked > C.ApproachTimeout then Trial.clear(p) end
 			return nil
 		end
+		if not a.landAt then
+			local flat = (position - a.center) * FLAT
+			local goal = if flat.Magnitude > 1 then CFrame.lookAt(a.center, a.center + flat) else a.home
+			a.dragon:PivotTo(goal)
+			a.landAt = land(a.dragon, goal, p)
+			a.phase = "Landing"
+			return nil
+		end
 		a.phase = "Warning"
 		p:SetAttribute("TrialWarning", true)
+	elseif a.phase == "Landing" then
+		local since = workspace:GetServerTimeNow() - (a.landAt or 0)
+		if not a.roared and since >= L.RoarAt - 0.6 then
+			a.roared = true
+			act(a.dragon, "Roar", (a.landAt or 0) + L.RoarAt, 0.6)
+		end
+		if since >= L.Settle + L.CardPause then
+			act(a.dragon, "Watch")
+			a.phase = "Approach" -- the card opens as soon as the player is close, which is normally right now
+		end
 	elseif a.phase == "Warning" then
 		if away > C.TrialRadius then
 			a.phase = "Approach"

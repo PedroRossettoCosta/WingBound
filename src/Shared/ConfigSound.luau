@@ -63,8 +63,9 @@ Sound.Cues = {
 	Bond = {ids = {"9116395085"}, volume = 0.78, group = "UI"},
 	Wing = {ids = {"96603440962942", "101860890601469", "114448427202681"}, volume = 0.3},
 	Breath = {ids = {"107167382535854", "96938718382231"}, volume = 0.5},
-	-- DragonStep is still unused (dragons do not walk yet).
-	DragonStep = {ids = {"9114166137", "9114166629", "9114165461"}, volume = 0.43},
+	-- A dragon's landing: a deep thud with a low heavy step under it.
+	Slam = {ids = {"9113552058"}, volume = 1, pitch = 0.6},
+	SlamStep = {ids = {"9114166137", "9114166629", "9114165461"}, volume = 0.9, pitch = 0.7},
 	Roar = {ids = {"111775924820305", "9113985604"}, volume = 0.8},
 }
 return Sound

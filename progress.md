@@ -6,6 +6,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 ## Current state (updated 2026-12-27, 19:20)
 - **Newest (wins over the lines below): the look and sound pass Pedro asked for from the reel.** Golden hour, layered fog, snow, photo stone, worn steel sword, lit lanterns, carved standing stones, dragon statues, new north meadow. New sounds: `docs/sound-ids.md`.
 - **Guides give the tasks now:** Warden Orla (bridge), Instructor Bram (yard), Keeper Linnet (woods), Scout Fenn (outpost). Text and places in `ConfigGuide`, logic in `GuideService`, speech box in `GuideController`. Each except Orla holds the task until heard; a talk happens once per visit to the game. If a guide is missing the task runs anyway.
+- **Dragon landing scene (evening):** a picked dragon takes off and circles its clearing; when the player arrives it dives, lands facing them, roars, its name appears, then the trial card opens (6.6 s; Enter or tap skips). Server: `TrialService` sets `SkyAt`, `LandAt`, `LandCF`, `LandFor` on the dragon. Clients draw the flight from those times (`LandingPath`), camera and dust in `LandingController`, numbers in `ConfigDragon.Landing`. Checked: Black, Navy and White seen on video, skip, decline, death during the dive, free flight paths at all six clearings. Not checked: phone, two players, sound by ear.
 - **Outfits:** `World/OutfitBuilder` dresses guides, raiders, Captain and the sparring partner with welded parts (no hit or weight change).
 - **Raiders find the way:** `NPCService.walkTo` uses paths around walls and up stairs (measured: 5 s to a player on the terrace; before, never).
 - **Studio test keys:** K = outpost fights, O = trials, P = sword style, L = light.
@@ -13,7 +14,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - **Not checked:** sounds by ear, a real phone, two players, other accounts, a full fair fight at the outpost.
 - **ForgeGUI: 28,786 credits left (19:00).** The Producer went under Pedro's 80,000 floor by not checking. No paid calls until Pedro says so.
 - **Material trap:** if a `WB_*` material shows blank after a reload, its hidden texture bundle is broken. Uploading the same picture gives the same id; change the pixels a little, upload, rebuild the variant in BASE (`WB_Flagstone` was fixed this way).
-- **Next:** staged dragon landing, fly the other five dragons, phone check.
+- **Next:** fly the other five dragons, phone check.
 
 ### Earlier on 2026-12-27
 - **This block wins over everything below it.** Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`. `WingBound_BASE.rbxl` is the input of `patch_place.py` and now holds the dragon models.

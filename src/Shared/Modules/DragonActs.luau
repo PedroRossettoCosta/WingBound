@@ -59,6 +59,17 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 			{ at = 1.2, pose = { pitch = -11, fwd = 0.25, drop = 0.1, low = 1, lowAt = 0.66, head = -4, jaw = 32, wings = 1, wingUp = 18, wingBack = 36, still = 1, shake = 0.5 } },
 		},
 	},
+	Land = { -- wings up and legs reaching, then the whole weight sinks into the ground and rises again
+		strike = 0.1,
+		keys = {
+			{ at = "coil", pose = { pitch = 14, neck = 12, head = -14, wings = 1, wingUp = 58, wingBack = -12, tail = 12, still = 1 } },
+			{ at = "go", pose = { pitch = 12, neck = 10, head = -12, wings = 1, wingUp = 62, wingBack = -12, tail = 10, still = 1 } },
+			{ at = 0, pose = { pitch = -5, drop = 0.55, low = 0.6, lowAt = 1, head = -8, wings = 1, wingUp = 46, wingBack = -4, tailLow = 0.6, still = 1 } },
+			{ at = 0.16, pose = { pitch = -9, drop = 0.85, low = 0.9, lowAt = 0.7, head = -8, wings = 1, wingUp = 16, wingBack = 10, tailLow = 0.8, still = 1 } },
+			{ at = 0.45, pose = { pitch = -7, drop = 0.7, low = 0.8, lowAt = 0.8, head = -4, wings = 1, wingUp = 22, wingBack = 20, tailLow = 0.7, still = 1 } },
+			{ at = 0.95, pose = { neck = 14, head = -8, wings = 1, wingUp = 12, wingBack = 36, still = 0.7 } },
+		},
+	},
 	Roar = {
 		strike = 0.16,
 		keys = {

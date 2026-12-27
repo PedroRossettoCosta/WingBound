@@ -72,6 +72,9 @@ end
 
 local function buildGui()
 	local gui = Instance.new("ScreenGui")
+	_player:GetAttributeChangedSignal("Cutscene"):Connect(function()
+		gui.Enabled = _player:GetAttribute("Cutscene") ~= true
+	end)
 	gui.Name = "WB_HUD"
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
