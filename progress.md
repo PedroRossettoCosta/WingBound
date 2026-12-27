@@ -60,6 +60,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- Developer addressed S5 and T-037 review A-G through 453111f. Offline checks passed for overlapping walls, heavy cadence, break glow and Yard feedback. Live retest pending.
 - Developer on agent/developer completed S5 (a1440ff) and T-037 (05a9197). Offline checks covered reaction poses, server knockback paths and lesson timing. Studio playback, multiplayer and phone checks remain with QA.
 - **21:50, all-in-one test for Pedro:** `WingBound-dev/WingBound_TEST_ALL.rbxl`, branch `feat/test-all` = night branch + `agent/animator` (0ce7cd7) + ForgeGUI slash, walk and run behind a switch (P or D-pad left; O or D-pad down = slow walk). Producer checked sword combo, thrust, ForgeGUI slash and walk on a recording, and one story card: console clean. Punches ran without errors, not judged by eye. Not tested: phone, two players, the outpost fights, story cards in the real flow. ForgeGUI spent about 12,600 credits, last balance read 122,268. Waits for Pedro's verdict.
 - **Morning, team paused (08:54):** world look, smaller HUD, security fixes, kinder fights, sword kept after death, frozen dragon buttons and stuck dragons fixed, story cards merged (cards not in the dev place yet). All six dragon pictures done; Red and Green approved in Blender, Brown in its second round.
