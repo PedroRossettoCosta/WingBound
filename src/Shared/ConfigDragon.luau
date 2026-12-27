@@ -25,6 +25,25 @@ return {
 	MaxStep = 0.1,
 	SteerInterval = 0.08,
 	InputTimeout = 0.45,
+	-- Flight feel (server)
+	Accel = 4, -- how quickly the speed follows the stick (per second)
+	TurnRate = 5, -- fastest turn, radians per second
+	TurnEase = 8, -- turning slows down near the wanted direction
+	ClimbAccel = 8, -- how quickly climbing and sinking start and stop (per second)
+	ClimbEase = 2.5, -- climbing slows down near the wanted height (studs per second, per stud left)
+	WallGap = 2, -- studs kept from walls and trees; the dragon slides along them
+	FloorAhead = 0.5, -- seconds of flight: the ground is also checked this far ahead
+	FloorFall = 6, -- studs per second the wanted height sinks after a bump, so low flight does not bob
+	SendInterval = 1 / 30, -- seconds between the positions sent to the clients
+	-- Smooth playback of those positions (client, RideTrack)
+	Playback = table.freeze({
+		Delay = 0.1, -- seconds shown behind the newest position
+		Guess = 0.1, -- keep flying straight this long when messages are missing
+		Snap = 0.5, -- further off than this: jump to the right moment
+		Catch = 2, -- playback speed change per second of error
+		MaxCatch = 0.15, -- at most this much faster or slower
+		Samples = 12,
+	}),
 	ActionInterval = 0.25,
 	RemountDelay = 1,
 	Saddle = 5,
