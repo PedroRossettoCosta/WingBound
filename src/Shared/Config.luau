@@ -10,6 +10,48 @@ local Config = {}
 local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
+Config.Impact = table.freeze({
+	ReducedMotion = false,
+	TrailLifetime = 0.095,
+	TrailWidth = 0.15, -- fraction of blade length
+	TrailOpacity = 0.54,
+	LightStop = 0.05,
+	HeavyStop = 0.09,
+	Flash = 0.10,
+	FlashPool = 10,
+	BurstPool = 5,
+	SpeedLines = 3,
+	LineSpeed = 19,
+	MinCutSpeed = 8,
+	LineTime = 0.10,
+	LightRange = 7,
+	LightTime = 0.08,
+	Brightness = 2.4,
+	HeavySparkSpeed = NumberRange.new(14, 23),
+	SparkSpeed = NumberRange.new(8, 15),
+	Sparks = 7,
+	HeavySparks = 14,
+	DustCount = 6,
+	KickTime = 0.14,
+	LightKick = 0.13,
+	HeavyKick = 0.28,
+	BodyTime = 0.24,
+	StaggerTime = 0.46,
+	FallTime = 0.36,
+	FloorBlend = 0.12,
+	RiseTime = 0.66,
+	BlendIn = 0.055,
+	BlendOut = 0.12,
+	FlinchRoll = 13,
+	PushDistance = 3.6,
+	PushTime = 0.20,
+	PathStep = 0.6,
+	PathBox = Vector3.new(2.6, 4, 2.6),
+	EdgeMargin = 1.6,
+	GroundSlack = 0.65,
+	MinFloorNormal = 0.8,
+})
+
 Config.Combat = table.freeze({
 	MIN_HORIZONTAL_LOOK = 0.01,
 	MELEE_UPPER_RAY = 2,
@@ -54,7 +96,6 @@ Config.Combat = table.freeze({
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
-	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
 })
 
