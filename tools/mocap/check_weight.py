@@ -4,11 +4,24 @@ from retarget import ATT, BODY_BOXES, seg_box_hits
 from weight import DEST, V, world, read, travel, feet
 
 
+# Conservative arm extents cover both sides of the R15 hinge.
+BOXES = dict(BODY_BOXES)
+for side in ("Left", "Right"):
+    for bone in ("UpperArm", "LowerArm"):
+        BOXES[side+bone] = (.45, .55, .45)
+
+
 def check():
     _, grip, data = read(DEST)
     assert len(data) == 450
     collisions, slides, joins = [], [], []
     chest, head, lowest = 0, 0, 0
+    q = np.array(data)[:,:60].reshape(6,75,15,4)
+    q /= np.linalg.norm(q,axis=3,keepdims=True)
+    dots = (q[:,1:]*q[:,:-1]).sum(axis=3)
+    jump = np.degrees(2*np.arccos(np.abs(dots).clip(0,1))).max()
+    print("Largest frame change in degrees",round(jump,2))
+    assert jump < 45
     for i in range(6):
         start = 75*i
         if 0 < i < 5:
@@ -30,7 +43,7 @@ def check():
                 else:
                     chest = max(chest,yaw)
             lowest = min(lowest,tip[1])
-            if any(seg_box_hits(sword.point(V([0,-.3,0])), tip, w[p], V(h)) for p,h in BODY_BOXES.items()):
+            if any(seg_box_hits(sword.point(V([0,-.3,0])), tip, w[p], V(h)) for p,h in BOXES.items()):
                 collisions.append(start+j)
             for side, goal in zip(("Right","Left"),feet(i,t)):
                 foot = w[side+"Foot"].point(V(ATT[side+"Foot",side+"Ankle"]))
@@ -49,7 +62,8 @@ def check():
         print(i+1, "forward/right/up", contact, "max ankle height error",round(worst,4))
     print("Max chest and head yaw",round(chest,2),round(head,2),"lowest tip",round(lowest,3))
     assert chest <= 75 and head <= 30 and lowest > -3.19
-    assert not collisions and max(slides) < .001 and max(joins) < .01
+    assert not collisions, collisions
+    assert max(slides) < .001 and max(joins) < .01
     print("Body clips",len(collisions), collisions[:15], "max planted drift",round(max(slides),5),
           "max seam degrees",round(max(joins),4))
 
