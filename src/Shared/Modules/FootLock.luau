@@ -405,6 +405,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		end
 		sink += dip
 	end
+	local upright = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse() -- the body before the sink and the lean
 	pose.Root = CFrame.new(0, -sink, 0) * CFrame.Angles(lean.X, 0, lean.Z) * pose.Root
 	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
 
@@ -549,8 +550,6 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		return target
 	end
 
-	-- The thrust already lowered Root. Restore only the ankle targets.
-	local footLift = sink + (rootDrop or 0)
 	local out = table.clone(pose)
 	for side, leg in rig.legs do
 		if free and free[side] then continue end
@@ -562,7 +561,9 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			leg.plantedRot = f.ft.Rotation
 		end
 		local footRot: CFrame = leg.plantedRot :: CFrame
-		local standY = f.ankle.Y + footLift -- stance height: the hips sank, the feet did not
+		-- stance height: the hips sank and the body leaned, the feet did neither (the lean would push the front foot
+		-- into the floor); the thrust already lowered Root, so give that back too
+		local standY = (upright * lt:PointToObjectSpace(f.ankle)).Y + (rootDrop or 0)
 		local target: Vector3
 		if leg.stepTo and leg.stepFrom then
 			leg.stepT += dt / stepTime

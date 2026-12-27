@@ -184,7 +184,7 @@ class Feet:
             for s in self.SIDES:
                 feet[s] = (target[s], rots[s], self.knee_hint(f[s], target[s], rots[s]))
         else:
-            feet = self.planted(f, vel, speed, dt, sink, walking)
+            feet = self.planted(f, vel, speed, dt, {s: raw[s]["ankle"][1] for s in raw}, walking)
         # changing between the two ways of standing eases the height, so the foot does not pop
         mode = "clip" if use else "step"
         if mode != self.mode:
@@ -210,7 +210,7 @@ class Feet:
         w = min(np.linalg.norm(flat(target - a["ankle"])) / 0.4, 1)
         return a["knee"] * (1 - w) + (a["hip"] + (a["knee"] - a["hip"]) * 0.5 + unit(flat(-ft[:, 2])) * 0.6) * w
 
-    def planted(self, f, vel, speed, dt, sink, walking):
+    def planted(self, f, vel, speed, dt, stand, walking):
         leg, time = self.leg, 0.3 - 0.09 * min(speed / 10, 1)
         dirn = vel / speed if speed > 0.5 else None
         stepping = any(g["to"] is not None for g in leg.values())
@@ -239,7 +239,7 @@ class Feet:
                 g["planted"] = a["ankle"]
             if g["prot"] is None:
                 g["prot"] = a["ft"]
-            y, ft = a["ankle"][1] + sink, g["prot"]
+            y, ft = stand[s], g["prot"]
             if g["to"] is not None:
                 g["t"] += dt / time
                 to = a["ankle"] + vel * time * 0.6 * (1 - min(g["t"], 1))
