@@ -31,45 +31,76 @@ The recording opens in the middle of an earlier combo; its hits 2 to 4 are at 0.
 
 **Not yours:** the wide flat white trail hides the blade during hits 1 to 3. That is the Developer's S5, item 4.
 
-## Targets for all three sets
-- Chest turn past the target: 75 degrees at most. Head within 30 degrees of the enemy.
-- At contact: blade tip 5 to 6 studs ahead, less than 1 stud to the side, front foot already down. **The thrust may reach 7** (changed after Mocap round 2: the 5 to 6 limit made the arm fold).
-- Guard: hips about 70 degrees side-on, torso about 50, right foot in front, not too low, sword arm fairly straight, left arm loose.
-- Combo cancel shows the clip only up to 50% of recovery (0.16 s after contact). **The next wind-up must start from that frame**, not from the end of the recovery.
-- Wind-up is only 0.25 s, so put most of the wind-up into the previous follow-through.
-- Judge from the game camera, behind and above. Side-on alone hides problems 1 and 6.
+## WILD: the direction since 2026-12-26, late evening
+Pedro, after playing `Mocap`: "i want the sword animation to look a bit more wild, rn it just looks like fencing". The WILD section of `docs/demo2-swarm.md` rules. The problem list above stays true, except that a chest turned past 75 degrees or a full spin is now welcome, if the head is back on the enemy before contact.
 
-## Score sheet
-One copy per set. Score each line 0 to 5: 0 = as bad as the recording's worst moment, 3 = Pedro would accept it, 5 = he would show it to a friend. Points = score x weight, out of 100.
+**Why `Mocap` reads as fencing:** the right foot always leads, the point comes back to the enemy between hits, the chest stays within about 90 degrees of turn, the hips stay at nearly one height, and the 5 beats are equal.
 
-| Pedro's words | What I look at | Weight |
-| --- | --- | --- |
-| "Realistic, weighty, not gliding" | Steps carry the body, front foot down before contact, height changes, gradual brake | 5 |
-| "The whole body moves" | Hips lead chest, arm, blade; legs take part; no block turning; no over-spin | 4 |
-| "Swings really swing the sword" | Readable wind-up, wide arc away from the body, 5 different lines, tip 5 to 6 studs ahead at contact | 4 |
-| "Smooth from one hit into the next" | The pose at 50% recovery is the next wind-up; no pop at fast or slow clicks | 3 |
-| Combo "ends in a thrust", "no ugly pose after" | Lunge reads from the game camera; clean way back to guard | 2 |
-| Stance: side-on, right leg forward, not too low, left arm loose | Guard before, between and after hits | 1 |
-| Heavy | Own move, clearly heavier than any light hit | 1 |
+## Pose ideas: five hits and the heavy
+Starting values, to be judged at the game camera. Chest yaw: 0 = facing the enemy, + = turned left, - = turned right. Hip height is against the guard. Each hit starts from the pose at 0.16 s after the contact before it, so at the fastest there are 0.41 s (about 25 frames) from contact to contact.
 
-**Fails whatever the score** (fix first, then score again):
-- crossed or tangled legs, or a pose that looks "horrific/unrealistic"
-- blade inside the body in any frame of a hit
-- contact moved, or anything in `Config.Attacks` changed
-- names or files that break the rules in `docs/demo2-swarm.md` (a licensed clip not git-ignored, for example)
-
-**Measured beside the score:** blade frames in the body, foot slide while planted, biggest joint jump between hits (at 50% recovery), tip position at each contact, chest turn past the target.
-
-**Order of judging:** game camera at real speed first, for the first impression. Then slow motion, side and behind. Then the numbers. The numbers can fail a set but cannot win it. Videos from Blender have no foot locking, lunge, trail or hit effects, so the final word is Pedro's, in Studio with P.
-
-| Set | Points | Fails | Best part | Worst part |
+| Hit | Coil (blade starts behind the body) | Contact | 0.16 s after contact | Rhythm |
 | --- | --- | --- | --- | --- |
-| `Weight` | waiting | | | |
-| `Mocap` (round 1, `82e3a86`) | 64 | 1: blade through the left upper arm for one frame | The heavy; hips lead every hit | Feet slide when the lunge is skipped |
-| `Mocap` (round 2, `375db87`) | 77 | none | The heavy; five clear cuts; feet hold the floor | The thrust arm is folded at contact |
-| `Handmade` | waiting | | | |
+| **1. Shoulder drop** (high right to low left) | Chest -70, blade hanging down the back behind the right shoulder, weight on the back leg, free arm pointing at the enemy | Right shoulder thrown at the enemy, chest +15, front knee bends hard | Chest +100, blade behind the left hip, hips -0.7, back foot dragged in | Long coil, cut in the last 5 frames |
+| **2. Rip up** (low left to high right, backhand) | Deep crouch from hit 1, blade behind the left hip | Legs explode upward, chest -10, blade rising through the enemy's chest | Chest -100, on the toes, hips +0.2, blade high behind the right shoulder, free arm thrown down and back | Almost no pause: it bounces out of hit 1 |
+| **3. Full turn** (flat backhand, left to right) | Keeps turning right from hit 2: the back passes the enemy, blade trailing at waist height, both feet leave the floor in a low hop | Chest back at 0 (one full turn), arm long, hips -0.4 | Chest -80, blade flung out behind on the right, back foot swings round to brake | One continuous whip, fastest at contact |
+| **4. Falling chop** (straight down) | Blade carried from behind up over the head, on the toes, chest arched back, a short hang | Whole body falls onto the front leg, chest bent 50 degrees forward | Hips -0.9, free hand almost on the floor. Then the blade is dragged back past the right hip | Hang of about 5 frames, drop in 4 |
+| **5. Charge** (thrust) | Very low, chest -90, blade level behind the right hip, left shoulder toward the enemy like a bull | Two fast steps. Right shoulder behind the blade, arm straight, chest bent 45 degrees forward, head low | Skid on both feet with the back leg long, blade still out. Then stand up with a shoulder roll and a head shake | Low hold of about 6 frames, burst in 5, long skid |
+| **Heavy. Dragon drop** | Crouch to -0.8 with the blade behind the body, then a real leap: hips +1.2, knees tucked, back arched, both hands on the grip, blade pointing at the floor behind | Landing and cut are the same moment, chest bent 55 degrees, hips -1.0 | Blade stays low for 0.1 s as if stuck, body shakes, then it is ripped free | 0.2 s crouch, 0.3 s in the air, 0.13 s cut |
 
-**What to combine:** decided once all three are scored.
+**Watch out**
+- **Turn direction:** hit 2 already pulls the body to the right, so hit 3 must turn right too. Turning left would stop the momentum.
+- **Speed of the turn:** about 15 degrees per frame when chained. If the player clicks late, hit 3 does not chain, so its own first frame must already be turned about -100.
+- **Eyes:** the head leaves the enemy last and comes back first, at least 3 frames before contact.
+- **Feet:** a hop hides the foot change in hit 3 and in the heavy. The Engineer should test both with the `clipFeet` switch, which was built for small steps.
+- **Hits 4 and heavy** must not look alike: hit 4 falls forward from the toes, the heavy leaves the ground.
+- **From behind,** a blade pointing straight ahead is hidden. The wide sweeps in 1 to 3 and the low bent back in 5 are what make it visible.
+- **"A bit more":** weight first. If a pose looks silly or random, take 20% off it before adding anything.
+
+## Targets
+- Tip reach at contact up to 7 studs, less than 1 stud to the side.
+- Blade behind the body line at the start and at the end of hits 1 to 4. The point never rests on the enemy between hits.
+- Highest and lowest hip position in the light combo at least 1 stud apart (`Mocap` round 2: about 0.8).
+- At least one full turn or leap in the light combo. Both feet off the ground in the heavy.
+- Thrust: shoulder to hand at least 1.5 studs at contact.
+- Idle guard as before: side-on, right leg forward, left arm loose.
+- Still fixed: contact moments, combo cancel, no crossed legs in a held pose, blade never through the body, no sliding feet.
+
+## Score sheet (WILD)
+Score each line 0 to 5: 0 = as bad as the first recording, 3 = Pedro would accept it, 5 = he would show it to a friend. Points = score x weight, out of 100.
+
+| Line | What I look at | Weight |
+| --- | --- | --- |
+| **Wild and dangerous, not fencing** | First look at the game camera: would you step back from this person? Whole body thrown into every cut, free arm and head alive, one turn or leap | 7 |
+| **Real weight** | Momentum pulls the body along, the shoulder drops, the feet carry or drag, he almost falls and catches it. Never floaty, silly or random | 4 |
+| **Big arcs from big coils** | Blade starts behind the body and ends behind it on the other side, visible from the game camera | 3 |
+| **Rhythm and height** | Uneven beats: long coil, violent release, short hang. Clear highs and lows | 2 |
+| **One hit throws the next** | The end of a cut is the coil of the next, no pops with fast or slow clicks | 2 |
+| **Charge finisher** | Low, shoulder behind the blade, straight arm, skid, no ugly pose after | 1 |
+| **Heavy** | Leaves the ground, lands with the cut, clearly the biggest move | 1 |
+
+**Fails whatever the score:**
+- under 3 on the first line
+- crossed legs in a held pose, or a pose that looks "horrific/unrealistic"
+- blade inside the body in any frame of a hit, or feet that slide on the ground
+- head not on the enemy at contact
+- contact moved, or anything in `Config.Attacks` changed
+- a licensed clip that is not git-ignored
+
+**Order of judging:** game camera first, and the first line is scored from that view only. Then slow motion and side view, then the numbers. Numbers can fail a set but cannot win it. The final word is Pedro's, in Studio.
+
+| Set | WILD points | Old sheet | Note |
+| --- | --- | --- | --- |
+| `Mocap` (round 2, `375db87`) | 42, fails the first line | 77 | Wild 1, weight 3, arcs 2, rhythm 2, flow 4, finisher 1, heavy 4. Keep the heavy as a base, the joins and the feet |
+| `Mocap` (round 1, `82e3a86`) | not scored | 64 | |
+| `Weight` | waiting | | |
+| `Handmade` | waiting | | |
+
+**What to combine:** decided once the wild versions are scored.
+
+---
+
+*Below: reviews on the old score sheet, kept for the record.*
 
 ## Mocap, round 1 (Kestrel, `82e3a86`)
 Checked: every 60 fps frame of the fast combo, side and game camera, and every second frame of the heavy from the side, as stills. Numbers from Kestrel's offline player plus my own limb check (box shapes, so approximate). Not seen at real speed or in Studio.
