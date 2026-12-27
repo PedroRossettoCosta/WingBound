@@ -91,7 +91,8 @@ Score each line 0 to 5: 0 = as bad as the first recording, 3 = Pedro would accep
 
 | Set | WILD points | Old sheet | Note |
 | --- | --- | --- | --- |
-| `Wild` (`b1c403b`) | **79**, no fails | | Wild 4, weight 4, arcs 4, rhythm 4, flow 4, finisher 3, heavy 4 |
+| `Wild` (round 2, `94d5968`) | **83**, no fails | | Wild 4, weight 4, arcs 4, rhythm 5, flow 4, finisher 4, heavy 5 |
+| `Wild` (round 1, `b1c403b`) | **79**, no fails | | Wild 4, weight 4, arcs 4, rhythm 4, flow 4, finisher 3, heavy 4 |
 | `Handmade` (`86bbf0c`) | **65**, no fails | | Wild 3, weight 4, arcs 3, rhythm 4, flow 3, finisher 2, heavy 3 |
 | `Mocap` (round 2, `375db87`) | 42, fails the first line | 77 | Wild 1, weight 3, arcs 2, rhythm 2, flow 4, finisher 1, heavy 4. Keep the heavy as a base, the joins and the feet |
 | `Mocap` (round 1, `82e3a86`) | not scored | 64 | |
@@ -103,7 +104,20 @@ Not scored yet, hits 4, 5 and the heavy are missing. Every frame viewed as still
 2. **The turn stalls, then snaps.** The chest rests at -86 around 1.13 s, then turns about 25 degrees per frame, and the head about 60. Start turning at 1.07 s and spread it evenly: chest 15 to 18 degrees per frame, head at most 35.
 3. **Hit 1 hides its blade from behind at contact** (0.55 to 0.60 s). Meet the target with the blade higher and up to 1 stud to the right.
 
-### `Wild`, all six moves (Kestrel, `b1c403b`): 79 of 100
+### `Wild` round 2 (Kestrel, `94d5968`): 83 of 100
+Rendered from Kestrel's round 2 clip with the team's own player and cameras. Checked as stills: hits 4 and 5 every frame, the rest every second frame. Not seen at real speed or in Studio.
+
+- **Blade hidden in the chops: fixed.** It shows on the right from about 0.03 s after contact in hit 4 and 0.07 s in the heavy (it was hidden for about 0.2 s).
+- **Hits 2 and 3 alike: fixed.** Hit 3's tip is 0.54 below the body centre at contact, with lower hips.
+- **Charge: mostly fixed.** The free arm is back and down. The sword arm holds about 1.4 through the skid (it was 1.19 to 1.35), still under the 1.5 target.
+- The knee snaps with the full lunge are gone. Feet slide at most 0.11 studs in the fast combo. Blade never in the torso or head; at slow clicks it grazes the left thigh for 2 frames, too shallow to see.
+
+**Still open, none blocks a test by Pedro**
+1. Hit 4 has no leap: the right foot stays down. Borrow the one from `Handmade`, both feet off the ground.
+2. The sword arm folds to about 1.4 in hit 4's finish. Hold 1.6 there, and 1.5 in the charge.
+3. New: when the charge does not travel, the left knee turns 91 degrees in one frame at contact (2.22 s; it was 65 in round 1). Ease that landing.
+
+### `Wild` round 1, all six moves (Kestrel, `b1c403b`): 79 of 100
 Checked as stills: hits 4 and 5 every frame, hits 1 to 3 and the heavy every second frame, game camera and side. Numbers from the offline player. Not seen at real speed or in Studio.
 
 The three earlier corrections are in: hit 1 coils with the blade down the back, the turn is even (about 15 degrees per frame for the chest, 33 for the head), and hit 1 shows its blade at contact. Blade never in the body or limbs, feet slide at most 0.19 studs, eyes on the enemy at every contact.
