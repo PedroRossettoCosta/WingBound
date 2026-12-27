@@ -27,7 +27,7 @@ local COLORS = {
 local FXController = {}
 local Impact = Config.Impact
 local Mocap = require(Shared:WaitForChild("Modules"):WaitForChild("MocapPlayer"))
-export type Reaction = {release: number, strong: boolean, down: boolean, side: number}
+export type Reaction = {release: number, strong: boolean, down: boolean, side: number, variant: number?}
 
 -- The server owns displacement and the downed interval. These clips only
 -- change joint poses, including a short crossfade between prone poses.
@@ -55,8 +55,17 @@ function FXController.sampleReaction(hit: Reaction, clock: number): ({[string]: 
 	else
 		if hit.side < 0 then clip = Mocap.mirrored(clip) end
 		pose = Mocap.sample(clip, clip.length * elapsed / duration)
-		local roll = math.rad(Impact.FlinchRoll) * hit.side * math.sin(math.pi * elapsed / duration)
-		pose.Waist = CFrame.Angles(0, 0, roll) * pose.Waist
+		local pulse = math.sin(math.pi * elapsed / duration)
+		local pitch, twist, roll = 0, 0, Impact.FlinchRoll
+		if not hit.strong then
+			local bend = Impact.LightFlinches[hit.variant or 1]
+			pitch, twist, roll = bend.X, bend.Y, bend.Z
+		end
+		pose.Waist = CFrame.Angles(
+			math.rad(pitch) * pulse,
+			math.rad(twist) * hit.side * pulse,
+			math.rad(roll) * hit.side * pulse
+		) * pose.Waist
 	end
 	return pose, weight
 end

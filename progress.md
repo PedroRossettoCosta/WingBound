@@ -62,6 +62,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- S5 follow-up on agent/developer preserves protected swings and lunges and cycles three cut-directed light flinches. Offline interrupt and reaction checks passed. Studio visual check pending.
 - S2 Weight (Animator) is ready for the Producer's Studio comparison. Rebuild the ignored clip locally with `python tools/mocap/weight.py PATH_TO_TCSwordCombo.luau`, then run `python tools/mocap/check_weight.py`. Include `src/Shared/Mocap/TCSwordWeight.luau` in the dev place alongside the original licensed clips. The side and rear reviews are in the animator floor under `art/mocap/weight/Weight-{side,behind}.{mp4,png}`. Offline checks used full unobstructed lunges. Verify target-limited foot travel and the thrust silhouette in Play.
 - Developer addressed S5 and T-037 review A-G through 453111f. Offline checks passed for overlapping walls, heavy cadence, break glow and Yard feedback. Live retest pending.
 - Developer on agent/developer completed S5 (a1440ff) and T-037 (05a9197). Offline checks covered reaction poses, server knockback paths and lesson timing. Studio playback, multiplayer and phone checks remain with QA.

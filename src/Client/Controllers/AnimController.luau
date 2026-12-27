@@ -277,6 +277,7 @@ type State = {
 	isNpc: boolean,
 	trail: Trail?,
 	impact: CombatFX.Reaction?,
+	lightVariant: number?,
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
 	stanceLowerW: number, -- how much the combat stance owns the legs (1 standing, low while walking)
@@ -2014,7 +2015,13 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 				local root = state.model:FindFirstChild("HumanoidRootPart")
 				local cut = CombatFX.direction(b, extra)
 				local side = if root and root:IsA("BasePart") and cut:Dot(root.CFrame.RightVector) > 0 then -1 else 1
-				state.impact = {release = release, down = extra.down, strong = strong, side = side}
+				if not strong then
+					state.lightVariant = (state.lightVariant or 0) % #Impact.LightFlinches + 1
+				end
+				state.impact = {
+					release = release, down = extra.down, strong = strong, side = side,
+					variant = state.lightVariant,
+				}
 			end
 		end
 	elseif kind == Net.FX.Stagger then
