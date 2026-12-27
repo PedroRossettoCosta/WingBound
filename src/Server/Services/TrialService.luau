@@ -494,6 +494,8 @@ function tasks.Stones(p, a, t)
 		for index, stone in stones do
 			if distance(a, stone.Position) <= 3 then standing = index end
 		end
+		-- Already on the first stone of the order: let it count, or waiting there never would.
+		if standing == order[1] then standing = nil end
 		while true do
 			say(p, a, string.format("Stop on the stones in the same order  %d/%d", step - 1, t.count))
 			coroutine.yield()
