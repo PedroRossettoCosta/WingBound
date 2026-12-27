@@ -1,5 +1,5 @@
 --!strict
--- Studio only: small test buttons. P / D-pad left = next sword style.
+-- Studio only: small test buttons. P / D-pad left = next sword style. L = switch lighting.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +11,7 @@ local SwordSets = require(Shared:WaitForChild("Modules"):WaitForChild("SwordSets
 local TestController = {}
 
 function TestController:Start()
-	if not RunService:IsStudio() or #SwordSets.order < 2 then
+	if not RunService:IsStudio() then
 		return
 	end
 	local gui = Instance.new("ScreenGui")
@@ -30,6 +30,21 @@ function TestController:Start()
 	b.TextSize = 13
 	b.Parent = gui
 
+	local lighting = require(Shared:WaitForChild("StudioLighting"))
+	local preset: string = require(Shared:WaitForChild("ConfigWorld")).Lighting.ACTIVE_PRESET
+	local label = Instance.new("TextLabel")
+	label.Name = "LightingPreset"
+	label.AnchorPoint = b.AnchorPoint
+	label.Position = b.Position + UDim2.fromOffset(b.Size.X.Offset + 6, 0)
+	label.Size = UDim2.fromOffset(86, 26)
+	label.BackgroundColor3 = b.BackgroundColor3
+	label.BackgroundTransparency = b.BackgroundTransparency
+	label.TextColor3 = b.TextColor3
+	label.Font = b.Font
+	label.TextSize = b.TextSize
+	label.Text = `{preset} (L)`
+	label.Parent = gui
+
 	local index = 1
 	local function show()
 		local set = SwordSets.sets[SwordSets.order[index]]
@@ -42,7 +57,12 @@ function TestController:Start()
 	end
 	b.Activated:Connect(nextSet)
 	UserInputService.InputBegan:Connect(function(input, processed)
-		if not processed and (input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft) then
+		if processed or UserInputService:GetFocusedTextBox() then return end
+		if input.KeyCode == Enum.KeyCode.L then
+			preset = if preset == "Epic" then "Bright" else "Epic"
+			lighting.apply(preset)
+			label.Text = `{preset} (L)`
+		elseif input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
 			nextSet()
 		end
 	end)
