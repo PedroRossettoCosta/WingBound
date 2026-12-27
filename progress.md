@@ -68,6 +68,9 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - Verified by automated playtest 2026-11-28: parry, block, missed tap = hit, no press = hit, light combo + finisher, heavy, posture break = 2x damage, sprint speed/stamina, dash dodges unparryable sweep, block can't stop the sweep. No console errors.
 
 ## Log
+### 2026-12-27 (Developer)
+- T-043 (95b321a) adds missed-press parry windows and separate cooldowns. T-044 (99522b3) queues NPCs per target, with Captain priority and orbiting waiters. T-045 adds four cosmetic rack styles remembered across respawns for this session. Use P in Studio. Offline timing, queue and style validation passed. Studio sparring, multiplayer spacing and style replication, touch and gamepad checks pending.
+
 ### 2026-12-26
 - T-041b follow-up clears the sword-tip warning on parry and places smaller gold sparks at blade contact. Offline geometry checks passed. Studio appearance pending.
 - T-041b reduces the gold burst to 70%, lowers additive bloom and moves the light to blade contact. Tap the Studio lighting button or press L. Compiled offline, visual and touch checks pending.
