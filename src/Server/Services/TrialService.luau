@@ -263,8 +263,8 @@ local function strike(a: Attempt, dash: boolean, windup: number, stopped: () -> 
 			-- claw: three slashes across the player, top right to bottom left
 			local view = CFrame.lookAt(target - forward * 1.6 + Vector3.yAxis * 0.4, target + Vector3.yAxis * 0.4)
 			for i = -1, 1 do
-				local slash = effectPart(Vector3.new(0.28, 0.4, 0.12), view * CFrame.new(i * 1.3 - 1.4, 2.2, 0) * CFrame.Angles(0, 0, math.rad(-32)), color)
-				tween(slash, 0.12, {Size = Vector3.new(0.34, 6.4, 0.12), CFrame = view * CFrame.new(i * 1.3, 0, 0) * CFrame.Angles(0, 0, math.rad(-32))})
+				local slash = effectPart(Vector3.new(0.28, 0.4, 0.12), view * CFrame.new(i * 1.3 + 1.4, 2.2, 0) * CFrame.Angles(0, 0, math.rad(32)), color)
+				tween(slash, 0.12, {Size = Vector3.new(0.34, 6.4, 0.12), CFrame = view * CFrame.new(i * 1.3, 0, 0) * CFrame.Angles(0, 0, math.rad(32))})
 				task.delay(0.14, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
 			end
 		end
