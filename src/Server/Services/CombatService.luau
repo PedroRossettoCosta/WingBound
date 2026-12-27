@@ -263,7 +263,12 @@ local function pushBack(e: Entity, away: Vector3)
 			local delta = direction * step
 			local nextPos = root.Position + delta
 			local edge = nextPos + direction * Impact.EdgeMargin
-			if workspace:Blockcast(root.CFrame, Impact.PathBox, delta, params)
+			-- Blockcast misses walls already overlapping the starting box.
+			local probe = direction * (step + Impact.PathBox.Z / 2)
+			if workspace:Raycast(root.Position, probe, params)
+				or workspace:Raycast(root.Position + side, probe, params)
+				or workspace:Raycast(root.Position - side, probe, params)
+				or workspace:Blockcast(root.CFrame, Impact.PathBox, delta, params)
 				or not supported(nextPos) or not supported(edge)
 				or not supported(edge + side) or not supported(edge - side) then return end
 			root.AssemblyLinearVelocity = Vector3.zero
