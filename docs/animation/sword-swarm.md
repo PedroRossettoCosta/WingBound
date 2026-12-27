@@ -65,7 +65,30 @@ One copy per set. Score each line 0 to 5: 0 = as bad as the recording's worst mo
 | Set | Points | Fails | Best part | Worst part |
 | --- | --- | --- | --- | --- |
 | `Weight` | waiting | | | |
-| `Mocap` | waiting | | | |
+| `Mocap` (round 1, `82e3a86`) | 64 | 1: blade through the left upper arm for one frame | The heavy; hips lead every hit | Feet slide when the lunge is skipped |
 | `Handmade` | waiting | | | |
 
 **What to combine:** decided once all three are scored.
+
+## Mocap, round 1 (Kestrel, `82e3a86`)
+Checked: every 60 fps frame of the fast combo, side and game camera, and every second frame of the heavy from the side, as stills. Numbers from Kestrel's offline player plus my own limb check (box shapes, so approximate). Not seen at real speed or in Studio.
+
+| Line | Score | Weight | Points | Why |
+| --- | --- | --- | --- | --- |
+| Weighty, not gliding | 3 | 5 | 15 | Real steps and sinking hips with the lunge. Without it, the left foot slides 6.8 studs over the combo and the right 2.3 |
+| Whole body moves | 4 | 4 | 16 | Hips lead the chest by 15 to 30 degrees. The chest never passes 67 degrees |
+| Swings really swing | 3 | 4 | 12 | 5 different lines. From the game camera the body hides the blade at contact on hits 1, 4 and 5 |
+| Smooth between hits | 3 | 3 | 9 | Good joins, but a snap into hit 1 and still moments after hits 4 and 5 |
+| Thrust | 2 | 2 | 4 | A real lunge from the side, a clean way back to guard, hard to read from behind |
+| Stance | 3 | 1 | 3 | Good guard. The left arm sticks out almost flat during the whole combo |
+| Heavy | 5 | 1 | 5 | Leap, long overhead, deep landing. The best move so far |
+| **Total** | | | **64** | |
+
+**Top 3 fixes**
+1. **Feet at close range** (most fights are there). The clip steps as if the body travels, but the game shortens or skips the lunge near an enemy. Step length must follow the real travel, or the back foot stays pinned and only the front foot lifts and lands. Target: under 0.3 studs of slide per hit with `--no-lunge`.
+2. **Move the still time into the wind-ups.** After hit 4 hips and chest do not move from 1.80 to 1.97 s, then the thrust coils in a rush. Let the body start the next wind-up there, inside the first 50% of recovery. Same idea after hits 1 and 3. Also soften the start of hit 1 (0.32 to 0.37 s): the elbow turns 96 degrees in one frame, and at 0.47 s the blade cuts through the left upper arm. Target: no joint over 45 degrees per frame.
+3. **Make it read from behind.** Bring the left arm down and let it swing against the cut. In the thrust, carry the hand further right and a little higher, so blade and hand show beside the shoulder (tip still within 1 stud of centre).
+
+**Small:** the tip reaches 6.9 studs on hit 1 and 7.1 on the thrust, past the 5 to 6 target. Look at it with a close enemy in Studio.
+
+**Keep for the final mix:** the heavy, the hip lead and the 5 cut lines.
