@@ -96,6 +96,12 @@ Score each line 0 to 5: 0 = as bad as the first recording, 3 = Pedro would accep
 | `Weight` | waiting | | |
 | `Handmade` | waiting | | |
 
+### `Wild` rough, hits 1 to 3 (Kestrel, `ba9de44`): the right amount of wild
+Not scored yet, hits 4, 5 and the heavy are missing. Every frame viewed as stills, game camera and side. Keep this level: real crouch, free turn, blade behind the body on both sides. Corrections:
+1. **Hit 1 coil still points at the enemy** (0.38 to 0.45 s: tip about 3.5 studs in front, chest only -30). Blade down the back, chest about -60. Let the free arm drop and swing back during the cut; now it stays out flat to the left.
+2. **The turn stalls, then snaps.** The chest rests at -86 around 1.13 s, then turns about 25 degrees per frame, and the head about 60. Start turning at 1.07 s and spread it evenly: chest 15 to 18 degrees per frame, head at most 35.
+3. **Hit 1 hides its blade from behind at contact** (0.55 to 0.60 s). Meet the target with the blade higher and up to 1 stud to the right.
+
 **What to combine:** decided once the wild versions are scored.
 
 ---
