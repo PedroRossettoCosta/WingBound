@@ -32,11 +32,11 @@ function TestController:Start()
 
 	local lighting = require(Shared:WaitForChild("StudioLighting"))
 	local preset: string = require(Shared:WaitForChild("ConfigWorld")).Lighting.ACTIVE_PRESET
-	local label = Instance.new("TextLabel")
+	local label = Instance.new("TextButton")
 	label.Name = "LightingPreset"
 	label.AnchorPoint = b.AnchorPoint
 	label.Position = b.Position + UDim2.fromOffset(b.Size.X.Offset + 6, 0)
-	label.Size = UDim2.fromOffset(86, 26)
+	label.Size = UDim2.fromOffset(90, 40)
 	label.BackgroundColor3 = b.BackgroundColor3
 	label.BackgroundTransparency = b.BackgroundTransparency
 	label.TextColor3 = b.TextColor3
@@ -44,6 +44,12 @@ function TestController:Start()
 	label.TextSize = b.TextSize
 	label.Text = `{preset} (L)`
 	label.Parent = gui
+	local function toggleLighting()
+		preset = if preset == "Epic" then "Bright" else "Epic"
+		lighting.apply(preset)
+		label.Text = `{preset} (L)`
+	end
+	label.Activated:Connect(toggleLighting)
 
 	local index = 1
 	local function show()
@@ -59,9 +65,7 @@ function TestController:Start()
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or UserInputService:GetFocusedTextBox() then return end
 		if input.KeyCode == Enum.KeyCode.L then
-			preset = if preset == "Epic" then "Bright" else "Epic"
-			lighting.apply(preset)
-			label.Text = `{preset} (L)`
+			toggleLighting()
 		elseif input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
 			nextSet()
 		end
