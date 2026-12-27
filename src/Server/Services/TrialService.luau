@@ -27,6 +27,7 @@ type Attempt = {
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
 local ORANGE = Color3.fromRGB(255, 150, 0)
+local FIRE = Color3.fromRGB(255, 62, 0) -- neon and bloom make it lighter on screen
 local FLAT = Vector3.new(1, 0, 1)
 
 local active: {[Player]: Attempt} = {}
@@ -329,7 +330,7 @@ local function burn(p: Player, a: Attempt, count: number, windup: number): () ->
 	for i = 1, count do
 		local offset = if i == 1 then Vector3.zero
 			else CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * rng:NextNumber(1.3, 1.9)
-		local circle = disc(a, a.position + offset, C.FireRadius, ORANGE)
+		local circle = disc(a, a.position + offset, C.FireRadius, FIRE)
 		circle.Transparency = 0.65
 		fireball(a, circle.Position, windup + C.FireDelay)
 		table.insert(circles, circle)

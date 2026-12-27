@@ -143,7 +143,7 @@ local function buildGui()
 	_feedback = Instance.new("TextLabel")
 	_feedback.Name = "Feedback"
 	_feedback.AnchorPoint = Vector2.new(0.5, 0.5)
-	_feedback.Position = UDim2.fromScale(0.5, 0.32)
+	_feedback.Position = UDim2.fromScale(0.5, 0.22) -- above the trial cue
 	_feedback.Size = UDim2.fromOffset(400, 60)
 	_feedback.BackgroundTransparency = 1
 	_feedback.Font = Enum.Font.GothamBlack
