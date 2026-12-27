@@ -333,10 +333,6 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	-- Clean hit
-	if target.isNpc then
-		local lunge = target.root:FindFirstChild("WB_Lunge")
-		if lunge and lunge:IsA("Attachment") then lunge:Destroy() end
-	end
 	local counterHit = target.phase == "Windup" -- caught winding up: staggered (before lockAttacks cancels it)
 	local damage = def.damage
 	if isBroken(target) then
@@ -349,11 +345,16 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local recovering = strong and t < target.knockdownReadyAt
 	local down = not recovering and strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
 	fx(Net.FX.Hit, target.model, attacker.model, {
-		attack = attackName, strong = strong, finisher = finisher, down = down, interrupt = interrupt,
+		attack = attackName, strong = strong, finisher = finisher, down = down,
+		interrupt = interrupt and not (recovering and counterHit),
 		side = if attacker.comboIndex % 2 == 0 then -1 else 1,
 	})
-	-- Keep damage and the visual stagger, but give the NPC a turn to act.
+	-- A protected windup keeps both its animation and its lunge.
 	if recovering or not interrupt or not isAlive(target) then return end
+	if counterHit and target.isNpc then
+		local lunge = target.root:FindFirstChild("WB_Lunge")
+		if lunge and lunge:IsA("Attachment") then lunge:Destroy() end
+	end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
