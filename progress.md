@@ -3,13 +3,15 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-26, 22:40)
+## Current state (updated 2026-12-26, 22:55)
 - **Team is back on for the demo 2 swarm** (`docs/demo2-swarm.md`): better sword fighting (Animator "Weight", Kestrel "Mocap", Rook "Handmade", judged by the Lead Animator), heavier hits (Developer), light and effect values (Art Director), Navy/White/Black dragons (3D Artist), review (Engineer).
 - **Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`.** Rebuild it with `tools/dev_sync/patch_place.py` (place closed in Studio). Tested in Play: Caps Lock frees and locks the camera, 5 light attacks and a heavy give no errors, the mouse is free while `QuestModal` is set (set by hand, not by clicking real cards).
 - **In the demo now:** sword style "Mocap" (P switches, scored 64/100, round 2 running) and the Developer's hit impact (S5) plus fast tapping (T-037). Checked in Play by the Producer: thin trail, red flash, flinch, heavy knocks an enemy down 3.4 studs back and it gets up, no console errors. Not checked: walls and cliff edge, Captain, two players, phones, T-037, how the freeze feels.
-- **Pedro wants the sword wilder, not like fencing.** WILD section in `docs/demo2-swarm.md`. Rough "Handmade" (Rook) is in the demo: combo and heavy watched frame by frame in Play against the dummy, console clean; known arm clips and pops are being fixed. "Wild" (Kestrel) has hits 1 to 3; the Lead Animator says the amount is right. Mocap and Weight are the older, calmer sets.
+- **Sound is in (T-040):** `SoundController`, `ConfigSound`, ids in `docs/sound-ids.md` (only Pro Sound Effects from the Roblox store). Checked in Play: swing, light hit, parry, dash and wind play, hits in sync. Nobody has listened yet. Not checked: heavy hit, dragon, UI, quest sounds. Missing: footsteps, jump landing, hurt, woods.
+- **Capi's Q8 research is complete** (Capi_Researcher `RESEARCH.md`, last page is for Pedro). Pedro left the choice to the Producer (2026-12-26). Order: hits + sound, parry (T-041, Developer), dragons + staged landing, style page + bridge as beauty corner.
+- **Pedro wants the sword wilder, not like fencing.** WILD section in `docs/demo2-swarm.md`. Both wild sets are complete, in the demo and watched frame by frame in Play (standing, against the dummy): **"Wild" (Kestrel, 79/100, the favourite)** and "Handmade" (Rook, 65/100). Mocap has 42 on the same sheet. Known: feet slide 2 to 8 studs when attacking while walking (Engineer is on it), corrections running with both animators. Waiting for Pedro's verdict before Wild becomes the default.
 - **Merged 22:40:** Developer knockdown fixes (checked in Play: wall, no repeat knockdown for 1.5 s) and the Engineer's spin/leap foot fix (checked in Play only with Handmade, standing; walking not checked).
-- **Waiting for Pedro:** share the dragon folder in Studio (Local file access), option 2 on the Art Director, and his choice from the Capi research (Capi_Researcher `RESEARCH.md`, Q8; A, B, C, F, G, H, I are in, D and E still coming). The request is merged. Nothing from it gets built until he chooses.
+- **Waiting for Pedro:** share the dragon folder in Studio (Local file access), option 2 on the Art Director, listen to the sounds, verdict on Wild.
 - **Dragons:** the code can use uploaded models from `ReplicatedStorage.DragonModels.<Id>` (`DragonRig`), not tested yet. Nothing is uploaded: Pedro must first approve the upload folder in Studio. Until then the simple dragons show.
 - **Direction from Pedro (2026-12-26):** this slice is a demo. In the full game the sections are more separated, with NPCs that give quests and guide the player.
 - The notes below, down to the older ones, are from before 22:00: the pause is over.
@@ -62,6 +64,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- T-040 on agent/developer adds pooled spatial effects, UI audio and ducked wind. Approved IDs only. Walk/run, landing, hurt and woods wind await assets. Offline timing, voice limit, fade, foot plant and cleanup tests passed. Studio listening pending.
 - S5 follow-up on agent/developer preserves protected swings and lunges and cycles three cut-directed light flinches. Offline interrupt and reaction checks passed. Studio visual check pending.
 - S2 Weight (Animator) is ready for the Producer's Studio comparison. Rebuild the ignored clip locally with `python tools/mocap/weight.py PATH_TO_TCSwordCombo.luau`, then run `python tools/mocap/check_weight.py`. Include `src/Shared/Mocap/TCSwordWeight.luau` in the dev place alongside the original licensed clips. The side and rear reviews are in the animator floor under `art/mocap/weight/Weight-{side,behind}.{mp4,png}`. Offline checks used full unobstructed lunges. Verify target-limited foot travel and the thrust silhouette in Play.
 - Developer addressed S5 and T-037 review A-G through 453111f. Offline checks passed for overlapping walls, heavy cadence, break glow and Yard feedback. Live retest pending.
