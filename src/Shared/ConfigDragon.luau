@@ -9,6 +9,7 @@ return {
 		{ id = "White", size = 1.16, color = Color3.fromRGB(238, 247, 255), difficulty = 3 },
 		{ id = "Black", size = 1.24, color = Color3.fromRGB(28, 20, 39), difficulty = 3 },
 	},
+	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
 	PoseDistance = 240,
 	Speed = 36,
 	Climb = 18,

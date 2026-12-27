@@ -3,7 +3,12 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-26, 08:55)
+## Current state (updated 2026-12-26, 22:15)
+- **Team is back on for the demo 2 swarm** (`docs/demo2-swarm.md`): better sword fighting (Animator "Weight", Kestrel "Mocap", Rook "Handmade", judged by the Lead Animator), heavier hits (Developer), light and effect values (Art Director), Navy/White/Black dragons (3D Artist), review (Engineer).
+- **Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`.** Rebuild it with `tools/dev_sync/patch_place.py` (place closed in Studio). Tested in Play: Caps Lock frees and locks the camera, 5 light attacks and a heavy give no errors, the mouse is free while `QuestModal` is set (set by hand, not by clicking real cards).
+- **Dragons:** the code can use uploaded models from `ReplicatedStorage.DragonModels.<Id>` (`DragonRig`), not tested yet. Nothing is uploaded: Pedro must first approve the upload folder in Studio. Until then the simple dragons show.
+- **Direction from Pedro (2026-12-26):** this slice is a demo. In the full game the sections are more separated, with NPCs that give quests and guide the player.
+- The notes below, down to the older ones, are from before 22:00: the pause is over.
 - **Team paused by Pedro at 08:54.** Nobody starts work until Pedro says so. No timers are running.
 - **Where the work is:** branch `night/2026-12-26` on GitHub, not in `main`. Newest playable copy with everything: `Documents\Roblox Games\WingBound-dev\WingBound_TEST_ALL.rbxl` (branch `feat/test-all`). Older: `WingBound_dev.rbxl`, last saved 08:01. `WingBound.rbxl` does not have this work. Read `docs/morning-report-2026-12-26.md` and `docs/QUEUE.md` first.
 - **Playable:** the whole first year, bridge to replay. The Producer checked bridge, yard, trial, flight and respawn; the outpost fights with the new numbers are not tested.

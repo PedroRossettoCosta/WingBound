@@ -246,7 +246,10 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 	-- Knees: a straight-legged stance has no reach to spare, so a planted foot gets dragged. Sink the hips
 	-- a little while moving (smoothed) so the legs can bend and actually hold the feet in place.
 	local rigState = rig :: any
-	rigState.sink = (rigState.sink or 0) + (math.clamp(speed / 6, 0, 1) * STEP_SINK - (rigState.sink or 0)) * math.min(1, dt * 8)
+	-- both feet free (the clip's own footwork): the clip bends the knees itself, so the sink eases out
+	local clipFeet = free ~= nil and free.Left == true and free.Right == true
+	local sinkGoal = if clipFeet then 0 else math.clamp(speed / 6, 0, 1) * STEP_SINK
+	rigState.sink = (rigState.sink or 0) + (sinkGoal - (rigState.sink or 0)) * math.min(1, dt * 8)
 	-- lean a few degrees into the direction of travel (in the root's frame), so moving looks intended
 	-- rather than the legs running away from a stiff upper body
 	local localVel = hrp.CFrame:VectorToObjectSpace(vel)
