@@ -268,6 +268,7 @@ end
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	local me = _player.Character
 	if kind == Net.FX.Windup then
+		soundCue:Fire(kind,a,b,extra)
 		local def = (Config.Attacks :: any)[extra and extra.attack] :: Config.AttackDef?
 		if def and a then
 			local sword = a:FindFirstChild("WB_Sword")
