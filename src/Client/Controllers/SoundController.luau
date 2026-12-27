@@ -332,7 +332,7 @@ function SoundController.setVolume(group: string, volume: number)
 end
 
 function SoundController:Start()
-	SoundService.DefaultListenerLocation = Enum.ListenerLocation.Camera
+	-- The listener (SoundService.DefaultListenerLocation = Camera) is saved in the place: scripts may not write it.
 	folder.Parent = SoundService
 	for _, cue in cues do
 		for _, id in cue.ids do
