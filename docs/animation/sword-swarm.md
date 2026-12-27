@@ -38,3 +38,34 @@ The recording opens in the middle of an earlier combo; its hits 2 to 4 are at 0.
 - Combo cancel shows the clip only up to 50% of recovery (0.16 s after contact). **The next wind-up must start from that frame**, not from the end of the recovery.
 - Wind-up is only 0.25 s, so put most of the wind-up into the previous follow-through.
 - Judge from the game camera, behind and above. Side-on alone hides problems 1 and 6.
+
+## Score sheet
+One copy per set. Score each line 0 to 5: 0 = as bad as the recording's worst moment, 3 = Pedro would accept it, 5 = he would show it to a friend. Points = score x weight, out of 100.
+
+| Pedro's words | What I look at | Weight |
+| --- | --- | --- |
+| "Realistic, weighty, not gliding" | Steps carry the body, front foot down before contact, height changes, gradual brake | 5 |
+| "The whole body moves" | Hips lead chest, arm, blade; legs take part; no block turning; no over-spin | 4 |
+| "Swings really swing the sword" | Readable wind-up, wide arc away from the body, 5 different lines, tip 5 to 6 studs ahead at contact | 4 |
+| "Smooth from one hit into the next" | The pose at 50% recovery is the next wind-up; no pop at fast or slow clicks | 3 |
+| Combo "ends in a thrust", "no ugly pose after" | Lunge reads from the game camera; clean way back to guard | 2 |
+| Stance: side-on, right leg forward, not too low, left arm loose | Guard before, between and after hits | 1 |
+| Heavy | Own move, clearly heavier than any light hit | 1 |
+
+**Fails whatever the score** (fix first, then score again):
+- crossed or tangled legs, or a pose that looks "horrific/unrealistic"
+- blade inside the body in any frame of a hit
+- contact moved, or anything in `Config.Attacks` changed
+- names or files that break the rules in `docs/demo2-swarm.md` (a licensed clip not git-ignored, for example)
+
+**Measured beside the score:** blade frames in the body, foot slide while planted, biggest joint jump between hits (at 50% recovery), tip position at each contact, chest turn past the target.
+
+**Order of judging:** game camera at real speed first, for the first impression. Then slow motion, side and behind. Then the numbers. The numbers can fail a set but cannot win it. Videos from Blender have no foot locking, lunge, trail or hit effects, so the final word is Pedro's, in Studio with P.
+
+| Set | Points | Fails | Best part | Worst part |
+| --- | --- | --- | --- | --- |
+| `Weight` | waiting | | | |
+| `Mocap` | waiting | | | |
+| `Handmade` | waiting | | | |
+
+**What to combine:** decided once all three are scored.
