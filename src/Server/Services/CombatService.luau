@@ -300,6 +300,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 				local count = (player:GetAttribute("YardDefenses") or 0) + 1
 				player:SetAttribute("YardDefenses", math.min(count, QuestConfig.YardDefenses))
 				player:SetAttribute("YardReleaseHint", nil)
+				player:SetAttribute("YardCooldownHintUntil", nil)
 			else
 				player:SetAttribute("YardReleaseHint", true)
 			end
