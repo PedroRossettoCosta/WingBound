@@ -93,7 +93,7 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		a.glow = glow
 		a.phase = "Rest"
 		a.deadline = now + C.Rest
-		p:SetAttribute("QuestText", "Parry or dash when you see the signal!")
+		p:SetAttribute("QuestText", "Wait for the signal, then press Block or Dash once!")
 	elseif distance > C.Leash then
 		return "Fail"
 	elseif a.phase == "Rest" and now >= a.deadline then
@@ -113,7 +113,7 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		if a.remaining > 0 then
 			a.phase = "Rest"
 			a.deadline = now + C.Rest
-			p:SetAttribute("QuestText", "Good! Release guard and get ready.")
+			p:SetAttribute("QuestText", "Good! Let go and wait for the signal.")
 		else
 			a.phase = "Bond"
 		end

@@ -54,6 +54,7 @@ export type Entity = {
 
 	defending: boolean,
 	yardPressUsed: boolean,
+	lessonPressAt: number?, -- a lesson block need not be a combat parry
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
@@ -163,6 +164,7 @@ end
 local function stun(e: Entity, duration: number)
 	e.stunnedUntil = math.max(e.stunnedUntil, now() + duration)
 	e.defending = false
+	e.lessonPressAt = nil
 	e.defendPressAt = nil
 	cancelAttack(e)
 end
@@ -286,7 +288,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			and attacker.model:GetAttribute("Behavior") == "Sparring"
 			and (not QuestConfig.YardNeedsSword or target.player:GetAttribute("YearSword") or target.player:GetAttribute("YardRackUnavailable")) then
 			local player = target.player
-			local pressed = target.defendPressAt
+			local pressed = target.lessonPressAt
 			if pressed and not target.yardPressUsed and t - pressed <= QuestConfig.YardFreshWindow then
 				target.yardPressUsed = true
 				local count = (player:GetAttribute("YardDefenses") or 0) + 1
@@ -890,6 +892,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		exhausted = false,
 		defending = false,
 		yardPressUsed = false,
+		lessonPressAt = nil,
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
@@ -1015,13 +1018,25 @@ local function onAction(player: Player, action: unknown)
 		e.sprinting = false
 		e.yardPressUsed = false
 		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
-		if e.defendPressAt then recordTrialDefense(e, t) end
+		-- Never widen defendPressAt. Only the two lessons read this timestamp.
+		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
+		local step = player:GetAttribute("QuestStep")
+		if step == "Trial" then
+			local swipe = e.swipe
+			if swipe and t < swipe.opens then
+				player:SetAttribute("QuestText", "Wait a moment, then press once!")
+			end
+			if e.lessonPressAt then recordTrialDefense(e, t) end
+		elseif step == "Yard" and not e.defendPressAt then
+			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
+		end
 	elseif action == Net.Actions.DefendUp then
+		player:SetAttribute("YardReleaseHint", nil)
+		e.lessonPressAt = nil
 		if not e.defending then
 			return
 		end
 		e.defending = false
-		player:SetAttribute("YardReleaseHint", nil)
 		if not e.parried then
 			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
 		end
