@@ -38,6 +38,9 @@ HEIGHT = [(0.0, -0.10), (0.05, -0.05), (0.15, 0.15), (0.26, -0.45), (0.30, -0.55
 RAISE = [(0.0, 0), (0.22, 0), (0.30, 20), (0.42, 0), (0.80, 0), (59 / 60, 24), (1.14, 68), (1.48, 60), (1.80, 6), (2.00, 14), (2.16, 6), (2.60, 5)]
 CONTACTS = [18 / 60, 59 / 60, 120 / 60, 175 / 60, 224 / 60, 323 / 60]  # whole frames
 SIDE = [0.95, 0.95, 0.95, 0.85, 0.95, 0.7]  # where the tip is at contact, studs to the right: past the shoulder it shows from behind
+# How the blade shows from behind AT contact (hit stop holds that pose), degrees: whole arm up, wrist turned left, wrist up.
+# The chops meet the enemy at the shoulder, still on their way down; hit 3 has a low hand and the blade tilted up.
+SHOW = [(0, 0, 0), (0, 0, 15), (-22, -30, 28), (28, -8, 0), (0, 0, 0), (32, -8, 0)]
 TURN = 1.12  # hip and chest turn, against the recording, away from each contact
 LEAN = 1.25  # torso lean
 BACK = [0.45, 0.45, 0.45, 0.25, 0.75, 0.0]  # studs the hips stay back at contact, so the tip reaches 7 and not more
@@ -109,6 +112,10 @@ def body(o, t, head):
     r["Head"] = b.ry(head + o["nod"]) @ b.rot_exp(b.ry(o["cy"] - head) @ o["cl"] * 0.35)
     for p, c in ARMS:
         r[c] = r[p] @ o[c]
+    up, left, tilt = o.get("show", (0, 0, 0))
+    for c in ("RightUpperArm", "RightLowerArm", "RightHand"):
+        r[c] = b.rx(up) @ r[c]
+    r["RightHand"] = b.ry(left) @ b.rx(tilt) @ r["RightHand"]
     root = np.array([0.0, o["y"], o["back"]])
     for p in rt.SOURCE:
         r.setdefault(p, np.eye(3))
@@ -122,10 +129,11 @@ def body(o, t, head):
         return rt.fk(r, root)
     if o["raise"] > 0.1:
         w = lift_arm(w, o["raise"])
-    for _ in range(40):  # the tip may touch the ground, not sink in
-        if sword(w)[1] > FLOOR:
+    floor = track(FLOOR, t)[0]
+    for _ in range(160):  # the tip may touch the ground, not sink in
+        if sword(w)[1] > floor:
             break
-        w = lift_arm(w, 1.5)
+        w = lift_arm(w, 0.4)
     if o["two"] > 0:  # left hand on the end of the grip
         ut, h = w["UpperTorso"], w["RightHand"]
         sh = ut.point(rt.att("UpperTorso", "LeftShoulder"))
@@ -180,7 +188,9 @@ def sword(w):
 
 
 KEYS_FROM = 2.56
-FLOOR = -2.95
+# lowest tip height by clip second: the floor (-2.95), plus what the lean of the lunge takes off in play
+FLOOR = [(0, -2.95), (0.30, -2.75), (0.46, -2.75), (0.70, -2.95), (2.85, -2.9), (2.92, -2.35), (3.10, -2.45), (3.40, -2.9), (3.70, -2.4), (3.80, -1.75), (4.20, -2.1), (4.50, -2.9),
+         (5.30, -2.6), (5.36, -1.55), (5.60, -1.9), (5.90, -2.9), (9, -2.9)]
 G = -360.0  # one full turn has been made by then
 
 
@@ -221,24 +231,24 @@ def key_poses(mx, tc, first):
     hit5 = {**right_arm(52, 45, (0.52, 0.50, -1.62), (-0.05, 0.14, -1.0)), **left_arm(52, 45, (-0.40, -1.0, 0.30), 12)}
     skid = {**right_arm(62, 42, (0.52, 0.42, -1.62), (0.0, 0.10, -1.0)), **left_arm(62, 42, (-0.40, -1.0, 0.25), 12)}
     # the chops end beside the right foot, not in front of the body: seen from behind
-    out4 = {**arm(tc, 4.12), **right_arm(-14, 52, (1.10, -1.00, -0.65), (0.28, -0.24, -0.93))}
-    out4b = {**arm(tc, 4.12), **right_arm(-14, 52, (1.15, -0.95, -0.55), (0.42, -0.20, -0.88))}
+    out4 = {**arm(tc, 4.12), **right_arm(-14, 52, (1.20, -1.08, -0.76), (0.28, -0.24, -0.93))}
+    out4b = {**arm(tc, 4.12), **right_arm(-14, 52, (1.30, -1.06, -0.70), (0.42, -0.20, -0.88))}
     outh = {**arm(mx, 2.54), **right_arm(-12, 57, (1.10, -0.95, -0.68), (0.30, -0.18, -0.93)), **left_arm(-12, 57, (-0.25, -0.75, -0.65))}
     outh2 = {**outh, **right_arm(-12, 57, (1.15, -0.90, -0.58), (0.42, -0.16, -0.89))}
     roll = {**right_arm(20, 14, (0.95, -1.0, -0.85), (0.75, -0.35, -0.6)), **left_arm(20, 14, (-0.55, -1.0, 0.1))}
     return [
         (KEYS_FROM, first),
         # 4 falling chop: up on the toes, arched, a short hang, then everything falls forward
-        K(2.67, -28, -46, -12, 0.20, arm(tc, 3.80)),
-        K(2.79, -20, -34, -20, 0.30, arm(tc, 3.85)),
+        K(2.67, -28, -46, -12, 0.45, arm(tc, 3.80)),
+        K(2.79, -20, -34, -20, 0.85, arm(tc, 3.85)),
         K(175 / 60, 14, 4, 42, -0.80, arm(tc, 4.04), back=0.45),
         K(2.965, 8, -12, 52, -0.92, out4),
         K(3.08, 2, -24, 54, -0.95, out4b),
         K(3.40, -38, -66, 40, -0.92, coil5),
         # 5 charge: low like a bull, then the whole body behind the blade
         K(3.50, -52, -90, 32, -0.98, coil5),
-        K(3.60, -56, -98, 40, -1.08, coil5b),
-        K(3.67, 0, -28, 43, -0.95, mid5),
+        K(3.58, -56, -98, 40, -1.08, coil5b),
+        K(3.665, 0, -28, 43, -0.95, mid5),
         K(224 / 60, 64, 52, 43, -0.92, hit5, back=0.9),
         K(3.95, 72, 62, 42, -0.85, skid, back=0.4),
         K(4.00, 72, 62, 40, -0.82, skid, back=0.3),
@@ -262,12 +272,12 @@ def key_poses(mx, tc, first):
 
 
 # clip s, ankle x, z, lift, toe turn. The first entry of each is where the recording left the foot.
-FEET = {"Left": [(2.68, -0.45, -0.20, 0.25, 10), (2.80, -0.55, -0.55, 0.65, 5), (2.905, -0.62, -0.95, 0.35, 8), (2.945, -0.62, -1.15, 0, 8), (3.38, -0.62, -1.05, 0, 5),
-                 (3.48, -0.45, -1.15, 0.35, 10), (3.57, -0.45, -1.45, 0, 15), (3.62, -0.45, -1.35, 0, 20), (3.74, -0.50, 1.50, 0, 50), (3.95, -0.50, 1.60, 0, 55),
+FEET = {"Left": [(2.60, -0.45, -0.10, 0.05, 10), (2.68, -0.45, -0.25, 0.75, 10), (2.80, -0.55, -0.60, 1.25, 5), (2.905, -0.62, -0.95, 0.40, 8), (2.945, -0.62, -1.15, 0, 8), (3.38, -0.62, -1.05, 0, 5),
+                 (3.48, -0.45, -1.15, 0.35, 10), (3.57, -0.45, -1.45, 0, 15), (3.62, -0.45, -1.30, 0, 20), (3.68, -0.50, -0.10, 0.25, 35), (3.74, -0.50, 0.95, 0.10, 48), (3.79, -0.50, 1.35, 0, 52), (3.95, -0.50, 1.60, 0, 55),
                  (4.12, -0.45, 1.45, 0, 58), (4.30, -0.38, 0.95, 0.15, 60), (4.40, -0.38, 0.95, 0, 60), (4.75, -0.38, 0.95, 0, 60),
                  (4.96, -0.45, 0.75, 0, 45), (5.12, -0.45, 0.75, 1.75, 30), (5.24, -0.50, 0.85, 1.75, 35), (5.32, -0.50, 1.00, 1.05, 40), (5.383, -0.50, 1.15, 0, 45),
                  (5.90, -0.50, 1.25, 0, 50), (6.02, -0.42, 1.05, 0.15, 58), (6.10, -0.38, 0.95, 0, 60), (6.45, -0.38, 0.95, 0, 60)],
-        "Right": [(2.70, 0.55, 0.65, 0.12, -25), (2.79, 0.60, 0.80, 0.12, -28), (2.92, 0.65, 1.10, 0, -30), (3.40, 0.55, 1.05, 0, -45), (3.49, 0.60, 1.00, 0, -40), (3.59, 0.62, 0.25, 0.40, -20),
+        "Right": [(2.62, 0.52, 0.60, 0.05, -20), (2.70, 0.55, 0.75, 0.60, -25), (2.80, 0.60, 0.95, 0.90, -28), (2.88, 0.65, 1.05, 0.35, -30), (2.93, 0.65, 1.10, 0, -30), (3.40, 0.55, 1.05, 0, -45), (3.49, 0.60, 1.00, 0, -40), (3.59, 0.62, 0.25, 0.40, -20),
                   (3.67, 0.55, -0.70, 0.55, 0), (3.715, 0.45, -0.70, 0.30, 8), (3.765, 0.40, -0.90, 0, 10), (4.14, 0.38, -1.20, 0, 15), (4.26, 0.32, -1.3, 0.12, 20), (4.36, 0.30, -1.24, 0, 22),
                   (4.75, 0.30, -1.24, 0, 22), (4.86, 0.42, -0.85, 0.15, 10), (4.95, 0.42, -0.75, 0, 5), (5.12, 0.45, -0.35, 1.95, 5), (5.24, 0.45, -0.70, 1.75, 5), (5.32, 0.42, -0.90, 1.15, 6), (5.35, 0.40, -0.95, 0.55, 7),
                   (5.383, 0.38, -1.0, 0, 8), (6.05, 0.38, -1.0, 0, 15), (6.18, 0.32, -1.28, 0.10, 20), (6.28, 0.30, -1.24, 0, 22), (6.45, 0.30, -1.24, 0, 22)]}
@@ -359,6 +369,9 @@ def main():
     ts = np.arange(n) / FPS
     P = P + more
     for t, o in zip(ts, P):
+        o["show"] = sum(np.array(g, float) * np.exp(-((t - c) / 0.05) ** 2) for g, c in zip(SHOW, CONTACTS))
+        k = np.sin(np.pi * np.clip((t - 2.17) / 0.42, 0, 1))  # after hit 3 the body swings on and comes back, a slow click must not freeze
+        o["cy"], o["hy"], o["y"] = o["cy"] - 16 * k, o["hy"] - 9 * k, o["y"] - 0.10 * k
         o["back"] = max(g * np.exp(-((t - c) / 0.10) ** 2) for g, c in zip(BACK, CONTACTS))
     for _ in range(2):
         P = round_off(P, n0 - 2)
