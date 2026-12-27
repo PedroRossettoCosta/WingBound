@@ -68,6 +68,7 @@ export type Entity = {
 
 	phase: Phase,
 	attackToken: number,
+	finishSwing: ((boolean) -> ())?,
 	comboIndex: number,
 	comboAttack: string?, -- which light chain comboIndex counts (sword or fists)
 	lastAttackAt: number,
@@ -160,7 +161,14 @@ local function spendStamina(e: Entity, amount: number)
 	e.lastStaminaUse = now()
 end
 
+local function finishSwing(e: Entity, resolved: boolean)
+	local callback = e.finishSwing
+	e.finishSwing = nil
+	if callback then callback(resolved) end
+end
+
 local function cancelAttack(e: Entity)
+	finishSwing(e, false)
 	e.attackToken += 1
 	e.phase = "Idle"
 end
@@ -396,7 +404,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 end
 
-local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
+local function findTargets(attacker: Entity, def: Config.AttackDef, intended: BasePart?): { Entity }
 	local origin = attacker.root.CFrame
 	local walls: RaycastParams? = nil
 	if attacker.player then
@@ -430,6 +438,7 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 			found[model] = true
 			local target = _entities[model]
 			if attacker.player and target.player then continue end
+			if intended and target.root ~= intended then continue end
 			local owner = model:GetAttribute("QuestOwner")
 			local foe = attacker.model:GetAttribute("QuestOwner")
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
@@ -729,8 +738,16 @@ function CombatService.isBusy(e: Entity): boolean
 	return e.phase ~= "Idle" or isStunned(e) or isAttackLocked(e) or e.defending
 end
 
+function CombatService.cancelNpcSwing(e: Entity)
+	if e.isNpc and e.phase == "Windup" then
+		cancelAttack(e)
+		local lunge = e.root:FindFirstChild("WB_Lunge")
+		if lunge then lunge:Destroy() end
+	end
+end
+
 -- Starts an attack by name (a key of Config.Attacks). Returns false if not allowed right now.
-function CombatService.startAttack(e: Entity, attackName: string): boolean
+function CombatService.startAttack(e: Entity, attackName: string, intended: BasePart?, onFinish: ((boolean) -> ())?): boolean
 	local def: Config.AttackDef? = (ATTACKS :: any)[attackName]
 	if not def or not isAlive(e) or CombatService.isBusy(e) then
 		return false
@@ -767,6 +784,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	local token = e.attackToken
 	markCombat(e)
 	e.phase = "Windup"
+	e.finishSwing = onFinish
 	e.sprinting = false
 	e.pressuredBy = nil
 	-- Bridge only the windup. Contact earns recovery and grace in applyHit.
@@ -825,7 +843,9 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 
 	task.delay(def.windup, function()
 		local valid = e.attackToken == token and isAlive(e)
-		local targets = if valid then findTargets(e, def) else {}
+		local targets = if valid then findTargets(e, def, intended) else {}
+		-- Release before applyHit: a parry can cancel this attack during resolution.
+		if e.attackToken == token then finishSwing(e, valid) end
 		-- Keep the source through resolution so a parry can release the earned lock.
 		-- Remove only the provisional time before applying fresh contact.
 		for other, earned in pending do
@@ -995,7 +1015,7 @@ function CombatService.unregister(model: Model)
 		return
 	end
 	_entities[model] = nil
-	e.attackToken += 1
+	cancelAttack(e)
 	for _, c in e.connections do
 		c:Disconnect()
 	end
