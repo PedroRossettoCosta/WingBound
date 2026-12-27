@@ -3,11 +3,13 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-26, 22:15)
+## Current state (updated 2026-12-26, 22:40)
 - **Team is back on for the demo 2 swarm** (`docs/demo2-swarm.md`): better sword fighting (Animator "Weight", Kestrel "Mocap", Rook "Handmade", judged by the Lead Animator), heavier hits (Developer), light and effect values (Art Director), Navy/White/Black dragons (3D Artist), review (Engineer).
 - **Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`.** Rebuild it with `tools/dev_sync/patch_place.py` (place closed in Studio). Tested in Play: Caps Lock frees and locks the camera, 5 light attacks and a heavy give no errors, the mouse is free while `QuestModal` is set (set by hand, not by clicking real cards).
 - **In the demo now:** sword style "Mocap" (P switches, scored 64/100, round 2 running) and the Developer's hit impact (S5) plus fast tapping (T-037). Checked in Play by the Producer: thin trail, red flash, flinch, heavy knocks an enemy down 3.4 studs back and it gets up, no console errors. Not checked: walls and cliff edge, Captain, two players, phones, T-037, how the freeze feels.
-- **Waiting for Pedro:** merge the Capi request (Capi_Researcher, branch `ask/wingbound-look-and-feel`), upload folder and go-ahead for the dragons, auto mode on the Art Director. Nothing from the Capi research gets built until Pedro has chosen.
+- **Pedro wants the sword wilder, not like fencing.** WILD section in `docs/demo2-swarm.md`. Rough "Handmade" (Rook) is in the demo: combo and heavy watched frame by frame in Play against the dummy, console clean; known arm clips and pops are being fixed. "Wild" (Kestrel) has hits 1 to 3; the Lead Animator says the amount is right. Mocap and Weight are the older, calmer sets.
+- **Merged 22:40:** Developer knockdown fixes (checked in Play: wall, no repeat knockdown for 1.5 s) and the Engineer's spin/leap foot fix (checked in Play only with Handmade, standing; walking not checked).
+- **Waiting for Pedro:** share the dragon folder in Studio (Local file access), option 2 on the Art Director, and his choice from the Capi research (Capi_Researcher `RESEARCH.md`, Q8; A, B, C, F, G, H, I are in, D and E still coming). The request is merged. Nothing from it gets built until he chooses.
 - **Dragons:** the code can use uploaded models from `ReplicatedStorage.DragonModels.<Id>` (`DragonRig`), not tested yet. Nothing is uploaded: Pedro must first approve the upload folder in Studio. Until then the simple dragons show.
 - **Direction from Pedro (2026-12-26):** this slice is a demo. In the full game the sections are more separated, with NPCs that give quests and guide the player.
 - The notes below, down to the older ones, are from before 22:00: the pause is over.
