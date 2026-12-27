@@ -935,11 +935,11 @@ local function clipSwing(action: any, elapsed: number): FootLock.ClipSwing
 		distance *= 2 -- the finisher lunges twice as far (lungeSelf)
 	end
 	if elapsed < w * LUNGE_START then
-		return { id = action, limit = C.MAX_ERROR, phase = "before" }
+		return { limit = C.MAX_ERROR, lunge = false }
 	elseif elapsed <= w + 2 * C.LAG then
-		return { id = action, limit = C.MAX_ERROR + C.LAG * distance / (w * (1 - LUNGE_START)), phase = "lunge" }
+		return { limit = C.MAX_ERROR + C.LAG * distance / (w * (1 - LUNGE_START)), lunge = true }
 	end
-	return { id = action, limit = C.MAX_ERROR, phase = "after" }
+	return { limit = C.MAX_ERROR, lunge = false }
 end
 
 -- Returns true when mocap drove this frame.
@@ -1055,7 +1055,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		local lt = s.mocapLingerT + (now - (s.mocapLingerStart or now)) * 0.5
 		s.mocapPrevFinish = lt
 		if s.mocapClipId then
-			clipFeet = { id = s.mocapClipId, limit = Config.ClipFeet.MAX_ERROR, phase = "after" }
+			clipFeet = { limit = Config.ClipFeet.MAX_ERROR, lunge = false }
 		end
 		key, target, fade = "linger", MocapPlayer.sample(s.mocapSwing or combo, lt), MOCAP_FADE_ATTACK
 	else
