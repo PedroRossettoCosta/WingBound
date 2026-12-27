@@ -160,22 +160,20 @@ local function buildRing()
 		spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		spark.EmissionDirection = Enum.NormalId.Front
 		spark.Color = ColorSequence.new(Impact.ParryGold)
-		spark.Speed = NumberRange.new(Impact.RingSpeed)
+		spark.Speed = NumberRange.new(Impact.RingSpeed * Impact.ParryBurstScale)
 		spark.Lifetime = NumberRange.new(Impact.RingLifetime)
-		spark.Size = NumberSequence.new(Impact.RingSize, 0)
-		spark.LightEmission = 1
+		spark.Size = NumberSequence.new(Impact.RingSize * Impact.ParryBurstScale, 0)
+		spark.LightEmission = Impact.ParryEmission
 		spark.Parent = anchor
 		table.insert(ring, {anchor = anchor, spark = spark})
 	end
 end
 
-local function parryRing(target: BasePart)
-	local frame = target.CFrame
-	local center = target.Position + Vector3.yAxis * Impact.RingHeight + frame.LookVector * Impact.RingForward
+local function parryRing(frame: CFrame, center: Vector3)
 	for i, ray in ring do
 		local angle = i * math.pi * 2 / #ring
 		local spoke = frame.RightVector * math.cos(angle) + frame.UpVector * math.sin(angle)
-		local point = center + spoke * Impact.RingRadius
+		local point = center + spoke * Impact.RingRadius * Impact.ParryBurstScale
 		ray.anchor.WorldCFrame = CFrame.lookAt(point, point + spoke, frame.LookVector)
 		FXController.emit(ray.spark, 1)
 	end
@@ -251,7 +249,10 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.sparks.Color = if block then ColorSequence.new(color) else ColorSequence.new(Color3.new(1,1,1),color)
 	slot.sparks.Speed = if block then Impact.BlockSpeed elseif strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
 	if parry then
-		parryRing(target)
+		-- Keep the small bright core at blade contact, away from the face.
+		local center = target.Position + Vector3.yAxis * Impact.RingHeight + target.CFrame.LookVector * Impact.RingForward
+		slot.anchor.WorldPosition = center
+		parryRing(target.CFrame, center)
 	else
 		slot.sparks.Size = NumberSequence.new(if strong then Impact.HeavySparkSize else Impact.SparkSize, 0)
 		FXController.emit(slot.sparks, if block then Impact.BlockSparks elseif strong then Impact.HeavySparks else Impact.Sparks)
@@ -259,7 +260,8 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.brightness = if parry then Impact.ParryBrightness elseif block then Impact.BlockBrightness
 		elseif strong then Impact.HeavyBrightness else Impact.Brightness
 	slot.light.Enabled = not Impact.ReducedMotion
-	slot.light.Range = if strong then Impact.HeavyLightRange else Impact.LightRange
+	slot.light.Range = if parry then Impact.LightRange * Impact.ParryBurstScale
+		elseif strong then Impact.HeavyLightRange else Impact.LightRange
 	slot.light.Color, slot.light.Brightness = color, slot.brightness
 	if strong then
 		local feet = slot.dust.Parent :: Attachment
