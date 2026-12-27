@@ -58,6 +58,9 @@ export type Entity = {
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
+	lastGuardPress: number,
+	missedPresses: {number},
+	parryWindow: number,
 	knockdownReadyAt: number,
 
 	sprintHeld: boolean,
@@ -279,6 +282,20 @@ local function pushBack(e: Entity, away: Vector3)
 	end
 end
 
+-- Count the current press provisionally. Only a successful contact removes it.
+local function beginGuard(e: Entity, t: number)
+	local misses = e.missedPresses
+	if t - e.lastGuardPress >= COMBAT.PARRY_RESET then table.clear(misses) end
+	while misses[1] and t - misses[1] >= COMBAT.PARRY_MISS_HISTORY do
+		table.remove(misses, 1)
+	end
+	e.lastGuardPress = t
+	e.parryWindow = if #misses == 0 then COMBAT.PARRY_WINDOW elseif #misses == 1 then COMBAT.PARRY_REDUCED_WINDOW else 0
+	e.defendPressAt = if t >= e.parryCooldownUntil and e.parryWindow > 0 then t else nil
+	table.insert(misses, t)
+	e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
+end
+
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean, attackName: string)
 	local t = now()
 	markCombat(attacker)
@@ -305,11 +322,15 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 				player:SetAttribute("YardReleaseHint", true)
 			end
 		end
-		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
+		local window = target.parryWindow + pingAllowance(target)
 		local pressAt = target.defendPressAt
 		if pressAt and not target.parried and t - pressAt <= window then
 			-- Parry
 			target.parried = true
+			if target.player then
+				table.remove(target.missedPresses)
+				target.parryCooldownUntil = t + COMBAT.PARRY_SUCCESS_COOLDOWN
+			end
 			if not canInterrupt(target, attacker) then
 				fx(Net.FX.Parry, target.model, attacker.model)
 				return
@@ -912,6 +933,9 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
+		lastGuardPress = -math.huge,
+		missedPresses = {},
+		parryWindow = COMBAT.PARRY_WINDOW,
 		knockdownReadyAt = 0,
 		sprintHeld = false,
 		sprinting = false,
@@ -1034,7 +1058,7 @@ local function onAction(player: Player, action: unknown)
 		e.parried = false
 		e.sprinting = false
 		e.yardPressUsed = false
-		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
+		beginGuard(e, t)
 		-- Never widen defendPressAt. Only the two lessons read this timestamp.
 		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
 		local step = player:GetAttribute("QuestStep")
@@ -1054,9 +1078,6 @@ local function onAction(player: Player, action: unknown)
 			return
 		end
 		e.defending = false
-		if not e.parried then
-			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
-		end
 		e.defendPressAt = nil
 	elseif action == Net.Actions.Light then
 		CombatService.requestAttack(e, if fists then "FistLight" else "PlayerLight")

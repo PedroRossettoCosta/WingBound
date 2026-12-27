@@ -124,7 +124,11 @@ Config.Combat = table.freeze({
 	HITBOX_HEIGHT = 6,
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
-	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
+	PARRY_COOLDOWN = 0.7, -- from a missed press
+	PARRY_SUCCESS_COOLDOWN = 0.25, -- from contact
+	PARRY_MISS_HISTORY = 1.5,
+	PARRY_RESET = 1.0,
+	PARRY_REDUCED_WINDOW = 0.15,
 	PING_ALLOWANCE_MAX = 0.1, -- extra seconds of forgiveness for high ping
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
