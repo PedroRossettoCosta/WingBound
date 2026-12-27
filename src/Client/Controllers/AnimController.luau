@@ -1858,6 +1858,42 @@ function applySwordArms(state: State, actionPose: Compiled?, actionW: number, to
 	end
 end
 
+-- On a dragon: sit astride with the hands on the reins. The walking and sword layers would make the rider stand
+-- and step in the saddle. Angles in degrees: +X swings a hanging limb forward, +Z toward the right.
+local SADDLE_POSE: { [string]: Vector3 } = {
+	Root = Vector3.zero,
+	Waist = Vector3.new(-8, 0, 0),
+	Neck = Vector3.new(5, 0, 0),
+	RightHip = Vector3.new(62, 0, 32),
+	LeftHip = Vector3.new(62, 0, -32),
+	RightKnee = Vector3.new(-65, 0, 0),
+	LeftKnee = Vector3.new(-65, 0, 0),
+	RightAnkle = Vector3.zero,
+	LeftAnkle = Vector3.zero,
+	RightShoulder = Vector3.new(32, 0, -6),
+	LeftShoulder = Vector3.new(32, 0, 6),
+	RightElbow = Vector3.new(45, 0, 0),
+	LeftElbow = Vector3.new(45, 0, 0),
+	RightWrist = Vector3.zero,
+	LeftWrist = Vector3.zero,
+}
+local SADDLE_EASE = 10 -- how quickly the rider settles into the pose (per second)
+
+local function sitInSaddle(state: State, dt: number)
+	local k = 1 - math.exp(-SADDLE_EASE * dt)
+	state.action, state.impact, state.parry = nil, nil, nil
+	if state.trail then
+		state.trail.Enabled = false
+	end
+	for name, angles in SADDLE_POSE do
+		local goal = CFrame.Angles(math.rad(angles.X), math.rad(angles.Y), math.rad(angles.Z))
+		writeJoint(state, name, (state.lastWritten[name] or CFrame.identity):Lerp(goal, k))
+	end
+	FootLock.reset(state.model)
+	local s = state :: any
+	s.mocapKey, s.mocapPrevAction, s.mocapLingerUntil, s.lastStrike = nil, nil, nil, nil -- blend from the seat afterwards
+end
+
 local function onStep(dt: number)
 	local serverNow = Workspace:GetServerTimeNow()
 	local clockNow = os.clock()
@@ -1880,6 +1916,11 @@ local function onStep(dt: number)
 			_playing[model] = nil
 			_held[model] = nil
 			_states[model] = nil
+			continue
+		end
+		local rider = Players:GetPlayerFromCharacter(model)
+		if rider and rider:GetAttribute("Mounted") == true then
+			sitInSaddle(state, dt)
 			continue
 		end
 		local reaction = state.impact
