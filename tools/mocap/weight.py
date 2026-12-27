@@ -57,7 +57,7 @@ def read(path):
 
 def limb(start, target, pole, leg):
     # The hinge axis stays perpendicular to the whole limb plane, even at extension.
-    a, b = (0.92, 1.009) if leg else (0.774, 0.807)
+    a, b = (0.92, 1.009) if leg else (math.hypot(.501,.774), .807)
     mid, end = two_bone(start, target, pole, a, b)
     axis = unit(np.cross(start-end, -pole if leg else pole))
     def bone(up):
@@ -69,29 +69,29 @@ def limb(start, target, pole, leg):
 GUARD = V([70, 50, 4, .19, 0, 0])
 LOAD = V([[32, 5, 3, .13, -.14, -.12], [67, 71, 9, .30, -.08, -.06],
           [38, 11, 17, .50, -.08, -.14], [62, 46, -7, .12, -.05, -.06],
-          [45, 14, 10, .38, -.20, -.12], [40, 10, -9, .11, -.13, -.1]])
+          [45, 14, 10, .38, -.20, -.12], [40, 10, -9, .13, -.13, -.1]])
 HIT = V([[59, 47, 16, .48, .22, .14], [25, 22, 12, .48, .23, .13],
          [59, 52, 6, .32, .15, .10], [53, 40, 31, .66, .22, .14],
-         [71, 68, 21, .60, .36, .18], [65, 52, 38, .77, .27, .16]])
+         [71, 68, 21, .60, .24, .15], [65, 52, 38, .77, .27, .16]])
 BRAKE = V([[57, 69, 17, .51, .22, .14], [23, -6, 18, .52, .22, .1],
            [59, 72, 0, .26, .12, .10], [55, 56, 34, .66, .25, .16],
-           [69, 70, 24, .64, .37, .16], [63, 66, 41, .78, .28, .16]])
+           [69, 70, 24, .64, .28, .16], [63, 66, 41, .78, .28, .16]])
 CANCEL = V([[60, 66, 10, .29, .01, .04], [32, 5, 16, .39, 0, .01],
             [63, 61, -3, .18, 0, 0], [58, 47, 16, .42, .02, .07],
             [65, 57, 10, .30, .05, .05], [63, 57, 23, .52, .13, .08]])
 
 # Wrist waypoints in HRP space, then blade heading and elevation. The next
 # windup inherits the actual cancel guard, including the trailing hand.
-READY = V([.48, .18, -2.02, -9, 18])
+READY = V([.74, .02, -2.36, -9, 12])
 WIND = V([[1.63, 1.32, -.36, 101, 48], [-.65, .68, -1.39, -102, 9],
           [1.52, -.52, -.83, 101, -32], [.16, 2.04, -1.12, -6, 111],
-          [1.04, -.45, -.94, -12, 9], [1.06, 2.15, -.50, 66, 120]])
-CONTACT = V([[.58, .36, -2.23, -8, -5], [.75, .65, -1.91, -10, 1],
-             [.62, -.06, -2.02, -8, 10], [.43, .58, -2.30, -6, -7],
-             [.51, .30, -3.1, -7, 0], [.58, .67, -2.36, -8, -12]])
+          [1.56, -.66, -.48, -14, 3], [1.06, 2.15, -.50, 66, 120]])
+CONTACT = V([[.73, .25, -1.66, -11, -11], [.91, .47, -1.64, -13, 0],
+             [.88, -.08, -1.63, -12, 14], [.76, .16, -1.66, -10, -12],
+             [1.43, -.32, -2.14, -20, -4], [1.05, .25, -1.67, -14, -13]])
 FOLLOW = V([[-.82, -.16, -1.51, -71, -27], [1.98, .39, -.82, 78, -7],
-            [-.67, 1.62, -1.24, -62, 48], [.18, -.65, -1.88, -22, -47],
-            [.46, .28, -3.12, -6, -1], [-.3, -.68, -1.8, -39, -45]])
+            [-.67, 1.62, -1.24, -62, 48], [.18, -.55, -1.88, -24, -27],
+            [1.32, -.28, -2.32, -19, -3], [-.3, -.55, -1.8, -44, -26]])
 END = V([[-.86, .12, -1.21, -98, -9], [1.69, -.28, -.54, 105, -22],
          [-.47, 1.83, -.93, -60, 73], [.67, -.55, -1.53, -15, -18],
          [.86, -.1, -1.8, -12, 8], [.04, -.54, -1.45, -60, -22]])
@@ -106,13 +106,13 @@ def feet(i, t):
     # gathers under the pelvis. Resolve both tracks in world space first.
     d, moved = DIST[i], travel(i, t)
     reach = [1., 1., .96, 1.04, 1.36, 1.19][i]
-    front = ease((t-.38)/.59)
-    back = ease((t-(.68 if d < 2 else .60)) / (.60 if d < 2 else .51))
+    front = ease((t-.52)/.46)
+    back = ease((t-(.68 if d < 2 else .60)) / (.60 if d < 2 else .47))
     recover = ease((t-1.16)/.34)
     lead = mix(.86, d+reach, front) - moved - (reach-.86)*recover
     rear = .64 + moved - d*back
-    return (V([.43, -2.86+.26*math.sin(math.pi*front)+.07*math.sin(math.pi*recover), -lead]),
-            V([-.46, -2.86+.22*math.sin(math.pi*back), rear]))
+    return (V([.56, -2.86+.26*math.sin(math.pi*front)+.07*math.sin(math.pi*recover), -lead]),
+            V([-.55, -2.86+.22*math.sin(math.pi*back), rear]))
 
 
 def cut(start, hit, follow, t, begin, finish):
@@ -169,16 +169,21 @@ def pose(i, t, source, grip):
     if t > 1.30:
         wrist = sample([(1.30,FOLLOW[i]),(1.50,END[i]),(2,READY)],t)
     raw_elbow = raw["RightLowerArm"].point(V(ATT["RightLowerArm","RightElbow"]))
-    pole = V([.86,-1.,.60]) + .32*weight*raw_elbow
+    pole = V([1.,-.6,0]) + .15*weight*raw_elbow
+    # Parallel transport the elbow pole, avoiding a flip if the wrist sweeps
+    # straight through the rest pole on the way down from a high guard.
+    axis = unit(wrist[:3]-shoulder)
+    v = np.cross(-Z, axis)
+    pole += np.cross(v,pole) + np.cross(v,np.cross(v,pole))/max(1-axis[2],1e-6)
     upper, lower, _ = limb(shoulder,wrist[:3],pole,False)
-    rots["RightUpperArm"], rots["RightLowerArm"] = upper,lower
+    rots["RightUpperArm"], rots["RightLowerArm"] = upper @ turn(Z,-math.degrees(math.atan2(.501,.774))),lower
     # Keep one continuous grip orientation as the blade lifts past vertical.
     blade = turn(Y,-wrist[3]) @ turn(X,wrist[4]) @ -Z
     edge = turn(Y,-wrist[3]) @ X
     rots["RightHand"] = frame_y_z(-blade,edge) @ grip.r.T
     # Delayed counterbalance. Trail the elbow behind the hip on the thrust.
-    lag = sample([(0, 0.),(.63, -.22),(1.16, .62 if i==4 else .32),(1.5,0.),(2,0.)],t)
-    arm = turn(X,-math.degrees(lag)) @ turn(Z,-17) @ turn(Y, .4*chest)
+    lag = sample([(0, 0.),(.63, -.22),(1.16, 1.0 if i==4 else .52),(1.5,0.),(2,0.)],t)
+    arm = turn(X,-math.degrees(lag)) @ turn(Z,-23) @ turn(Y, .4*chest)
     rots["LeftUpperArm"] = arm
     rots["LeftLowerArm"] = arm @ turn(X,24+weight*14)
     rots["LeftHand"] = rots["LeftLowerArm"]
