@@ -190,6 +190,122 @@ VARIANTS = {
             "spike": "#8A5334",       # Earthy armored dorsal ridge plates
         },
     },
+    "navy": {
+        "asset_name": "WB_DragonV2_Small_DarkNavyBlue",
+        "working_name": "Stormwing v2",
+        "world_scale": 0.90 / 1.05,   # Small 0.90x vs Red 1.05x (~0.857x exact!)
+        "slim_body": 0.85,            # Review 1 table exact: sleekest aerodynamic striker!
+        "slim_limbs": 0.88,
+        "neck_z_offset": 0.0,
+        "head_y_offset": -0.60,       # Review 1 table exact: head 0.6 further forward!
+        "heavy_head": False,
+        # Review 2 Change 1 exact: long low blade wing (span 1.12, height 0.68, sag 0.25!)
+        "wing": {
+            "span": 1.12, "height": 0.68, "chord": 0.70, "sag": 0.25, "f1_extra_x": 0.0,
+            "tips_yz": [(8.50, 12.00), (9.00, 9.20), (8.00, 7.80), (6.00, 7.00)],
+        },
+        "horn_style": "needle_cheek_fins",   # 2 straight needles 4.2 long, 5 deg up + cheek fins 1.6 x 0.9!
+        "tail_style": "spined_vertical_fin", # Review 2 override: single spined vertical fin 2.0 tall!
+        "tail_belly_stripe": True,           # Pale silver-ice tail underside stripe (dragon_04_dark_navy_blue_epic.png)
+        "colors": {
+            # Deep satin storm-navy with bright silver-ice chest & electric cyan eyes (dragon_04_dark_navy_blue_epic.png!)
+            "base": "#273A58",
+            "lip": "#4A6998",
+            "groove": "#101A2C",
+            "chest": "#AEBFD2",
+            "chest_groove": "#28374E",
+            "membrane": "#364B6B",    # Matte slate-navy leather (NO glowing cracks!)
+            "mem_edge": "#1B283D",
+            "saddle_seat": "#643E2D", # Warm brown leather (>60% lighter & warm contrast vs dark navy body, matches concept!)
+            "saddle_lip": "#7B4F3B",
+            "horn_base": "#202B3D",
+            "horn_ridge": "#4D5E78",
+            "horn_tip": "#C2D0DE",    # Polished steel-silver tips!
+            "horn_tip_start": 0.35,
+            "claw": "#1D232E",
+            "eye": "#38E4FF",         # Piercing electric cyan!
+            "spike": "#4A6998",
+        },
+    },
+    "white": {
+        "asset_name": "WB_DragonV2_Large_WhiteBlueEyes",
+        "working_name": "Frostspire v2",
+        "world_scale": 1.30 / 1.05,   # Large 1.30x vs Red 1.05x (~1.238x exact!)
+        "slim_body": 0.98,            # Tall stately regal alpine proportions
+        "slim_limbs": 0.98,
+        "neck_z_offset": 1.20,        # Review 1 table exact: neck and head 1.2 higher!
+        "head_y_offset": 0.0,
+        "heavy_head": False,
+        "cool_white_ao": True,        # Cool frost-blue shadow lift so white stays luminous against sky (never muddy gray!)
+        "dorsal_style": "crystals",   # Review 1 table exact: dorsal crystals 0.9 tall (clear of saddle!)
+        # Review 2 Change 1 exact: towering tall sail wing (span 1.05, height 1.20, sag 0.22!)
+        "wing": {
+            "span": 1.05, "height": 1.20, "chord": 1.00, "sag": 0.22, "f1_extra_x": 0.0,
+            "tips_yz": [(-1.00, 19.00), (3.50, 15.50), (5.50, 11.50), (6.00, 8.00)],
+        },
+        "horn_style": "antler_crown", # Antlers 3.8 up at 60 deg, 2 tines (1.4, 1.0), base 0.8!
+        "tail_style": "crystal_fork", # Fork: two 2.2 prongs, 40 deg apart!
+        "tail_belly_stripe": False,
+        "colors": {
+            # Luminous pearl-white + crisp frost sky-blue membranes + sapphire eyes (dragon_05_white_blue_eyes_epic.png!)
+            "base": "#DCE7F0",
+            "lip": "#F2F7FC",
+            "groove": "#89A4BE",
+            "chest": "#C7DDF0",
+            "chest_groove": "#6E8CA8",
+            "membrane": "#8EC0E3",    # Clearly blue-tinted frost leather so White stays readable against bright sky!
+            "mem_edge": "#5B8DB5",
+            "saddle_seat": "#643E2D", # Warm brown leather (>70% darker than white body, exact Review 1 Item 3 & concept!)
+            "saddle_lip": "#7B4F3B",
+            "horn_base": "#D6CCBC",   # Pearl-ivory antler base fading to glacier-blue tips (never plain gray!)
+            "horn_ridge": "#E6E2D8",
+            "horn_tip": "#6FAEE0",
+            "horn_tip_start": 0.56,
+            "claw": "#6F88A0",
+            "eye": "#1274FF",         # Piercing bright sapphire blue!
+            "spike": "#B5D4EC",       # Frosted pearl-blue dorsal crystals
+        },
+    },
+    "black": {
+        "asset_name": "WB_DragonV2_Large_Black",
+        "working_name": "Nightwarden v2",
+        "world_scale": 1.35 / 1.05,   # Large 1.35x vs Red 1.05x (~1.286x exact — biggest apex war-dragon!)
+        "slim_body": 1.18,            # Review 1 table exact: broadest heaviest muscular frame!
+        "slim_limbs": 1.15,           # Review 1 table exact: thick heavy war limbs!
+        "neck_z_offset": -1.20,       # Review 1 table exact: head 1.2 lower!
+        "head_y_offset": -0.45,       # Heavy forward-thrust predator neck
+        "heavy_head": True,           # Heavy armored skull + jaw/chin spikes (dragon_06_black_epic.png!)
+        "dorsal_style": "back_spikes",# Review 1 table exact: back spikes 0.7 tall (clear of saddle!)
+        "wrist_claw_len": 1.60,       # Review 1 table exact: wrist claws 1.6 long!
+        # Review 2 Change 1 exact: ragged, deep bays (span 1.10, height 0.95, chord 1.15, sag 0.30!)
+        "wing": {
+            "span": 1.10, "height": 0.95, "chord": 1.15, "sag": 0.30, "f1_extra_x": 0.0,
+            "tips_yz": [(3.50, 16.00), (7.50, 11.00), (6.00, 8.80), (7.50, 6.20)],
+        },
+        "horn_style": "bull_brow",    # Bull: 2.2 out sideways, forward & up, base 1.2 + brow spikes 0.8!
+        "tail_style": "twin_bone_flange", # Organic blunt twin bone flanges 1.8 x 1.2 x 0.35 (NO metal axe!)
+        "tail_belly_stripe": False,
+        "colors": {
+            # Lifted obsidian charcoal with gunmetal highlights, slate-plum chest & warm umber-smoke wings (dragon_06_black_epic.png!)
+            "base": "#343741",
+            "lip": "#5C6170",
+            "groove": "#15171D",
+            "chest": "#5C5162",
+            "chest_groove": "#221D26",
+            "membrane": "#56413B",    # Smoky dark charcoal-umber leather (NO neon glow!)
+            "mem_edge": "#292222",
+            "saddle_seat": "#643E2D", # Warm brown leather (>100% lighter than obsidian body, matches concept & >=30% contrast rule!)
+            "saddle_lip": "#7B4F3B",
+            "horn_base": "#262426",   # Deep basalt base fading to weathered warm horn/bone tips!
+            "horn_ridge": "#5E5248",
+            "horn_tip": "#9A8570",
+            "horn_tip_start": 0.30,
+            "claw": "#1D1F25",
+            "eye": "#FF9E14",         # Fierce glowing amber-gold!
+            "spike": "#555966",
+            "bone_flange": "#7B695A", # Organic weathered horn/bone tail flanges (not metallic)
+        },
+    },
 }
 
 
@@ -973,6 +1089,92 @@ def build_heavy_sculpted_head_and_horns(A: DragonAnatomyV2):
             ]
             add_tube(bm_he, h2, 0.24, 0.025, n_sides=8, segs=3, smooth=False, ridge_depth=0.030, ridge_count=3, power=1.10, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
 
+        elif horn_style == "needle_cheek_fins":
+            # NAVY (Review 1 table + Review 2 exact!): 2 straight needle horns 4.2 long, 5 deg up + cheek fins 1.6 x 0.9!
+            h1_p0 = A.p_head + Vector((sgn * 0.36 * hs_x, 0.16, 0.66))
+            nd_dir = Vector((sgn * 0.24, 0.967, math.sin(math.radians(5.0)))).normalized()
+            h1 = [
+                h1_p0,
+                h1_p0 + nd_dir * 1.40,
+                h1_p0 + nd_dir * 2.85,
+                h1_p0 + nd_dir * 4.20,
+            ]
+            add_tube(bm_he, h1, 0.34, 0.012, n_sides=10, segs=4, smooth=False, ridge_depth=0.036, ridge_count=6, power=1.15, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Swept aerodynamic cheek fins (1.6 long x 0.9 tall) flaring clearly behind jaw in 3/4 & side!
+            cf_base = A.p_head + Vector((sgn * 0.64 * hs_x, 0.04, -0.04))
+            cf_dir = Vector((sgn * 0.52, 0.84, 0.16)).normalized()
+            cf_up = Vector((sgn * 0.15, -0.10, 0.98)).normalized()
+            cf_rings = [
+                {"pos": cf_base, "tan": cf_dir, "rx": 0.12, "rz": 0.36, "up": cf_up, "keel": 0.12},
+                {"pos": cf_base + cf_dir * 0.55, "tan": cf_dir, "rx": 0.09, "rz": 0.48, "up": cf_up, "keel": 0.18},
+                {"pos": cf_base + cf_dir * 1.15, "tan": cf_dir, "rx": 0.055, "rz": 0.32, "up": cf_up, "keel": 0.16},
+                {"pos": cf_base + cf_dir * 1.65, "tan": cf_dir, "rx": 0.015, "rz": 0.03, "up": cf_up},
+            ]
+            add_loft(bm_he, cf_rings, n_sides=6, cap_start=True, cap_end=True, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["lip"]), rough=ROUGH_BODY,
+                     tag_layer=tag_l, tag=reg_tag(4, 0.65), mark_uv_seams=True)
+
+            # Secondary sleek lower cheek finlet matching dragon_04_dark_navy_blue_epic.png
+            cf2_p0 = A.p_head + Vector((sgn * 0.62 * hs_x, 0.06, -0.44))
+            cf2_dir = Vector((sgn * 0.46, 0.88, -0.12)).normalized()
+            add_tube(bm_he, [cf2_p0, cf2_p0 + cf2_dir * 1.15], 0.16, 0.016, n_sides=6, segs=2, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["lip"]), rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.65))
+
+        elif horn_style == "antler_crown":
+            # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): antlers 3.8 up at 60 deg, 2 tines (1.4, 1.0), base 0.8!
+            h1_p0 = A.p_head + Vector((sgn * 0.38, 0.16, 0.66))
+            # Main antler beam rising 3.8 studs at ~60 deg elevation (cos 60=0.50 back, sin 60=0.866 up) splayed gracefully out!
+            b_dir = Vector((sgn * 0.34, 0.48, 0.81)).normalized()
+            p_m1 = h1_p0 + Vector((sgn * 0.36, 0.56, 0.72))
+            p_m2 = h1_p0 + Vector((sgn * 0.76, 1.06, 1.62))
+            p_m3 = h1_p0 + Vector((sgn * 1.06, 1.48, 2.52))
+            p_tip = h1_p0 + b_dir * 3.80 + Vector((sgn * 0.08, -0.05, 0.15))
+            add_tube(bm_he, [h1_p0, p_m1, p_m2, p_m3, p_tip], 0.40, 0.018, n_sides=10, segs=4, smooth=False,
+                     ridge_depth=0.032, ridge_count=5, power=1.08, up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Tine 1 (1.4 long): sweeping forward-up brow tine branching near p_m1!
+            t1_dir = Vector((sgn * 0.24, -0.42, 0.87)).normalized()
+            t1_pts = [p_m1, p_m1 + t1_dir * 0.72, p_m1 + t1_dir * 1.40 + Vector((0, 0.08, 0.06))]
+            add_tube(bm_he, t1_pts, 0.21, 0.016, n_sides=8, segs=3, smooth=False, power=1.10,
+                     up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Tine 2 (1.0 long): graceful outer-upper crown tine branching near p_m2!
+            t2_dir = Vector((sgn * 0.58, 0.18, 0.79)).normalized()
+            t2_pts = [p_m2, p_m2 + t2_dir * 0.52, p_m2 + t2_dir * 1.00]
+            add_tube(bm_he, t2_pts, 0.17, 0.015, n_sides=8, segs=3, smooth=False, power=1.10,
+                     up_hint=horn_up, col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Small frost crown cheek/brow finlets matching dragon_05_white_blue_eyes_epic.png
+            fr_p0 = A.p_head + Vector((sgn * 0.64, 0.14, 0.22))
+            add_tube(bm_he, [fr_p0, fr_p0 + Vector((sgn * 0.48, 0.82, 0.36))], 0.18, 0.016, n_sides=6, segs=2, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["spike"]), rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.55))
+
+        elif horn_style == "bull_brow":
+            # BLACK (Review 1 table exact + dragon_06_black_epic.png): bull horns 2.2 out sideways, then forward & up, base 1.2 + brow spikes 0.8!
+            h1_p0 = A.p_head + Vector((sgn * 0.42, 0.14, 0.62))
+            h1 = [
+                h1_p0,
+                h1_p0 + Vector((sgn * 1.08, 0.44, 0.28)),   # Heavy thick sweep OUT sideways & slightly back
+                h1_p0 + Vector((sgn * 2.02, 0.32, 0.18)),   # Full 2.2-out bull arch!
+                h1_p0 + Vector((sgn * 2.22, -0.34, 0.72)),  # Turns fiercely FORWARD and UP
+                h1_p0 + Vector((sgn * 2.05, -0.78, 1.62)),  # Towering forward-upward bull-horn point!
+                h1_p0 + Vector((sgn * 1.88, -0.92, 2.26)),
+            ]
+            add_tube(bm_he, h1, 0.60, 0.022, n_sides=10, segs=5, smooth=False, ridge_depth=0.075, ridge_count=7, power=1.08,
+                     up_hint=Vector((0, 0, 1)), col_layer=col_l, rough_layer=rgh_l, tag_layer=tag_l, horn_cfg=cols)
+
+            # Brow spikes (0.8 long, fierce swept-back predator crown!)
+            bs1_p0 = A.p_head + Vector((sgn * 0.72, -0.38, 0.64))
+            bs1_dir = Vector((sgn * 0.48, 0.64, 0.60)).normalized()
+            add_tube(bm_he, [bs1_p0, bs1_p0 + bs1_dir * 0.82], 0.19, 0.020, n_sides=6, segs=2, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["horn_base"]), rough=ROUGH_HORN, tag_layer=tag_l, tag=reg_tag(4, 0.65))
+
+            bs2_p0 = A.p_head + Vector((sgn * 0.56, -0.02, 0.74))
+            bs2_dir = Vector((sgn * 0.30, 0.58, 0.76)).normalized()
+            add_tube(bm_he, [bs2_p0, bs2_p0 + bs2_dir * 0.76], 0.18, 0.018, n_sides=6, segs=2, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=hex_col(cols["horn_base"]), rough=ROUGH_HORN, tag_layer=tag_l, tag=reg_tag(4, 0.65))
+
     # Review 2 Change 2: Brown jaw spikes + chin spike!
     if heavy_head:
         col_spk = hex_col(cols["spike"])
@@ -1404,12 +1606,28 @@ def build_approved_wings_only(A: DragonAnatomyV2):
         fn = (lambda v: v) if sgn > 0 else mirror_v
         w_wr = fn(A.w_wrist)
 
-        th_pts = [
-            w_wr + Vector((0, 0, 0.22)),
-            w_wr + Vector((sgn * 0.14, -0.26, 0.98)),
-            w_wr + Vector((sgn * 0.48, -0.38, 1.56)),
-        ]
-        add_tube(bm, th_pts, 0.21, 0.024, n_sides=7, segs=3, smooth=True, mat_idx=1, col_layer=col_l, rough_layer=rgh_l, col=col_claw, rough=ROUGH_CLAW)
+        # Wrist thumb claw (default ~1.56 tall; Black uses dramatic curved 1.6-long heavy war claw + secondary spur!)
+        w_cl = A.cfg.get("wrist_claw_len", 1.0)
+        if w_cl > 1.2:
+            th_pts = [
+                w_wr + Vector((0, 0, 0.20)),
+                w_wr + Vector((sgn * 0.16, -0.34, 1.15)),
+                w_wr + Vector((sgn * 0.52, -0.58, 2.08)),
+            ]
+            add_tube(bm, th_pts, 0.27, 0.026, n_sides=7, segs=3, smooth=True, mat_idx=1, col_layer=col_l, rough_layer=rgh_l, col=col_claw, rough=ROUGH_CLAW)
+            # Secondary smaller wrist spur matching dragon_06_black_epic.png!
+            th2_pts = [
+                w_wr + Vector((sgn * 0.35, -0.05, 0.32)),
+                w_wr + Vector((sgn * 0.65, -0.22, 1.12)),
+            ]
+            add_tube(bm, th2_pts, 0.17, 0.020, n_sides=6, segs=2, smooth=True, mat_idx=1, col_layer=col_l, rough_layer=rgh_l, col=col_claw, rough=ROUGH_CLAW)
+        else:
+            th_pts = [
+                w_wr + Vector((0, 0, 0.22)),
+                w_wr + Vector((sgn * 0.14, -0.26, 0.98)),
+                w_wr + Vector((sgn * 0.48, -0.38, 1.56)),
+            ]
+            add_tube(bm, th_pts, 0.21, 0.024, n_sides=7, segs=3, smooth=True, mat_idx=1, col_layer=col_l, rough_layer=rgh_l, col=col_claw, rough=ROUGH_CLAW)
 
         fingers = [
             ([w_wr, fn(A.f1_mid), fn(A.f1_tip)], 0.044 * H, 0.012 * H, 0.98),
@@ -1492,11 +1710,41 @@ def build_claws_and_variant_tail_details(A: DragonAnatomyV2):
             ct.z = max(0.03, ct.z)
             add_tube(bm, [cb, cm, ct], 0.19, 0.022, n_sides=6, segs=2, smooth=True, col_layer=col_l, rough_layer=rgh_l, col=col_claw, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.35))
 
-    # Dorsal tail ridge spines (sleeker on Green, sharper/taller on Red!)
+    # Dorsal neck/back crystals (White, 0.9 tall) or back spikes (Black, 0.7 tall) — strictly clear of the rider saddle seat!
+    dorsal_style = A.cfg.get("dorsal_style", None)
+    if dorsal_style in ("crystals", "back_spikes"):
+        d_h_base = 0.90 if dorsal_style == "crystals" else 0.72
+        d_w_base = 0.26 if dorsal_style == "crystals" else 0.24
+        d_sweep = 0.42 if dorsal_style == "crystals" else 0.78
+        neck_sp_pts = [A.p_head + Vector((0, 0.42, 0.15)), A.p_neck_top, A.p_neck_mid, A.p_neck_base]
+        ns_samps = sample_chain(neck_sp_pts, 3)
+        for i in range(1, len(ns_samps) - 1):
+            u, p = ns_samps[i]
+            tan = (ns_samps[min(len(ns_samps) - 1, i + 1)][1] - ns_samps[max(0, i - 1)][1]).normalized()
+            # Back/dorsal normal of neck points (+Y, +Z) perpendicular to downward neck tangent!
+            right_n = Vector((-1, 0, 0))
+            dors_n = tan.cross(right_n).normalized()
+            if dors_n.y < 0:
+                dors_n = -dors_n
+            r_n = (0.78 + 0.55 * u) * (0.5 + 0.5 * A.slim_b)
+            h_sp = d_h_base * (0.68 + 0.36 * math.sin(u * math.pi))
+            add_dorsal_spike(bm, p + dors_n * (r_n * 0.88), -tan, dors_n, height=h_sp, length=0.68, width=d_w_base, sweep=d_sweep,
+                             col_layer=col_l, rough_layer=rgh_l, col_rgba=col_spike, tag_layer=tag_l)
+        # Rear back spikes/crystals behind saddle (y > 0.45 -> pelvis)
+        back_sp_pts = [Vector((0.0, 0.55, 5.15)), Vector((0.0, 1.45, 5.10)), A.p_pelvis]
+        bs_samps = sample_chain(back_sp_pts, 2)
+        for i in range(len(bs_samps) - 1):
+            u, p = bs_samps[i]
+            r_b = (1.35 * A.slim_b)
+            add_dorsal_spike(bm, p + Vector((0, 0, r_b * 0.88)), Vector((0, -1, 0)), Vector((0, 0, 1)),
+                             height=d_h_base * 0.92, length=0.76, width=d_w_base * 1.05, sweep=d_sweep,
+                             col_layer=col_l, rough_layer=rgh_l, col_rgba=col_spike, tag_layer=tag_l)
+
+    # Dorsal tail ridge spines (sleeker on Green, tall crystal/back ridges on White & Black!)
     spike_pts = [A.p_pelvis, A.p_tail_1, A.p_tail_2, A.p_tail_3, A.p_tail_4, A.p_tail_tip]
     sp_samples = sample_chain(spike_pts, 3)
     nsp = len(sp_samples)
-    h_mult = 0.78 if tail_style == "diamond_spade" else 1.0
+    h_mult = 0.78 if tail_style == "diamond_spade" else (1.28 if dorsal_style == "crystals" else (1.12 if dorsal_style == "back_spikes" else 1.0))
     for i in range(0, nsp - 1):
         u, p = sp_samples[i]
         tan = (sp_samples[min(nsp - 1, i + 1)][1] - sp_samples[max(0, i - 1)][1]).normalized()
@@ -1589,6 +1837,106 @@ def build_claws_and_variant_tail_details(A: DragonAnatomyV2):
                 p_t = p_b + (r_dir * 0.65 + t_dir * 0.76).normalized() * l_rock
                 add_tube(bm, [p_b, p_t], w_rock, w_rock * 0.32, n_sides=5, segs=1, smooth=False,
                          col_layer=col_l, rough_layer=rgh_l, col=col_lip, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.75))
+
+    elif tail_style == "spined_vertical_fin":
+        # NAVY (Review 2 override + dragon_04_dark_navy_blue_epic.png): ONE sleek swept spined vertical rudder fin, 2.0 tall!
+        fin_len = 2.95
+        col_mem = hex_col(cols["membrane"])
+        # Sleek tapering tail tip spine curving gracefully forward-up along the C-curl
+        sp_main = [
+            A.p_tail_tip - t_dir * 0.45,
+            A.p_tail_tip + t_dir * (fin_len * 0.48) + t_up * 0.20,
+            A.p_tail_tip + t_dir * (fin_len * 1.02) + t_up * 0.48,
+        ]
+        add_tube(bm, sp_main, 0.22, 0.020, n_sides=6, segs=4, smooth=True,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.70))
+
+        # Swept dorsal+ventral fin web built as a true curved shark-fin blade (tallest ~1.95 near u=0.35, sweeping into a long sharp point!)
+        n_fn = 10
+        f_rings = []
+        for i in range(n_fn + 1):
+            u = i / float(n_fn)
+            # Asymmetric sleek fin profile: quick rise to tall crest at u=0.30, long tapered razor tail sweep to u=1.0!
+            if u < 0.32:
+                h_prof = math.sin((u / 0.32) * math.pi * 0.5)
+            else:
+                h_prof = ((1.0 - (u - 0.32) / 0.68) ** 1.15)
+            # Center shifted upward along t_up so the taller fin sail rises ~1.5 above + ~0.5 below (=2.0 tall sleek sail!)
+            pos = A.p_tail_tip - t_dir * 0.40 + t_dir * (u * fin_len) + t_up * (0.48 * h_prof + 0.32 * (u ** 1.3))
+            rz = max(0.025, 0.98 * h_prof + 0.04)
+            rx = max(0.020, 0.11 * (0.30 + 0.70 * h_prof))
+            f_rings.append({"pos": pos, "tan": (t_dir + t_up * (0.28 * (0.5 - u))).normalized(), "rx": rx, "rz": rz, "up": t_up, "keel": 0.18})
+        add_loft(bm, f_rings, n_sides=6, cap_start=True, cap_end=True, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_mem, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.68), mark_uv_seams=True)
+
+        # 4 graceful curved fin-ray spines sweeping back along the dorsal sail & ventral edge (matching dragon_04_dark_navy_blue_epic.png!)
+        for u_sp, up_sgn, sp_len, r0, ang_up in (
+            (0.08, 1.0, 2.05, 0.13, 0.68),
+            (0.28, 1.0, 2.25, 0.13, 0.52),
+            (0.52, 1.0, 1.85, 0.11, 0.36),
+            (0.22, -1.0, 1.55, 0.11, 0.48),
+        ):
+            sb = A.p_tail_tip - t_dir * 0.30 + t_dir * (u_sp * fin_len)
+            d1 = (t_dir * 0.72 + t_up * (up_sgn * ang_up)).normalized()
+            d2 = (t_dir * 0.90 + t_up * (up_sgn * ang_up * 0.45)).normalized()
+            sm = sb + d1 * (sp_len * 0.52)
+            se = sm + d2 * (sp_len * 0.50)
+            add_tube(bm, [sb, sm, se], r0, 0.016, n_sides=6, segs=3, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=col_lip, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.65))
+
+    elif tail_style == "crystal_fork":
+        # WHITE (Review 1 table exact + dragon_05_white_blue_eyes_epic.png): two 2.2-stud curved crystal prongs, 40 deg apart!
+        col_tip = hex_col(cols["horn_tip"])
+        # Central faceted crystal collar at tail fork base
+        base_c = A.p_tail_tip - t_dir * 0.20
+        add_tube(bm, [base_c, base_c + t_dir * 0.55], 0.28, 0.18, n_sides=6, segs=2, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.55))
+
+        # Two dramatic 2.2-stud crystal prongs split 40 deg apart in vertical/side plane (unmistakable fork in side silhouette!)
+        for sgn_f in (-1.0, 1.0):
+            ang = math.radians(24.0 * sgn_f)   # Spreads ~48 deg initially then arcs gracefully to ~40 deg fork!
+            d0 = (t_dir * math.cos(ang) + t_up * math.sin(ang) + t_right * (sgn_f * 0.14)).normalized()
+            d1 = (t_dir * math.cos(ang * 0.72) + t_up * math.sin(ang * 0.72) + t_right * (sgn_f * 0.10)).normalized()
+            p0 = A.p_tail_tip + t_dir * 0.15
+            p1 = p0 + d0 * 1.10
+            p2 = p1 + d1 * 1.12
+            add_tube(bm, [p0, p1, p2], 0.24, 0.020, n_sides=6, segs=3, smooth=False, power=1.08,
+                     col_layer=col_l, rough_layer=rgh_l, col=col_tip, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.50))
+
+        # Small central frost crystal barb nestled at the crotch of the fork
+        add_tube(bm, [A.p_tail_tip + t_dir * 0.25, A.p_tail_tip + t_dir * 0.95], 0.15, 0.020, n_sides=5, segs=2, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_spike, rough=ROUGH_CLAW, tag_layer=tag_l, tag=reg_tag(4, 0.55))
+
+    elif tail_style == "twin_bone_flange":
+        # BLACK (Review 1 table exact + dragon_06_black_epic.png): organic blunt TWIN BONE FLANGES 1.8 x 1.2 x 0.35 (NO metal axe!)
+        col_flange = hex_col(cols.get("bone_flange", cols["horn_tip"]))
+        # Heavy armored tail tip core spine
+        add_tube(bm, [A.p_tail_tip - t_dir * 0.30, A.p_tail_tip + t_dir * 1.75 + t_up * 0.18], 0.30, 0.04, n_sides=6, segs=3, smooth=False,
+                 col_layer=col_l, rough_layer=rgh_l, col=col_body, rough=ROUGH_BODY, tag_layer=tag_l, tag=reg_tag(4, 0.75))
+
+        # Upper & lower swept organic bone flanges (1.8 long, 1.2 total span height, 0.35 thick — unmistakable blunt twin bone silhouette!)
+        for up_sgn in (-1.0, 1.0):
+            fl_rings = []
+            n_fl = 7
+            for i in range(n_fl + 1):
+                u = i / float(n_fl)
+                # Swept organic bone flange curving out ~0.60 each side (=1.20 across), 1.80 long, ~0.35 thick at root tapering cleanly
+                arch = math.sin((u ** 0.85) * math.pi)
+                pos = A.p_tail_tip - t_dir * 0.15 + t_dir * (u * 1.82) + t_up * (up_sgn * (0.14 + 0.58 * arch))
+                # Slight organic bone notch at u=0.55 matching dragon_06_black_epic.png!
+                lobe = 1.0 - 0.18 * math.exp(-((u - 0.58) / 0.14) ** 2)
+                rx = max(0.03, 0.175 * (0.35 + 0.65 * arch))        # ~0.35 total thickness!
+                rz = max(0.03, 0.34 * (0.28 + 0.72 * arch) * lobe)
+                fl_rings.append({"pos": pos, "tan": (t_dir + t_up * (up_sgn * 0.35 * (0.5 - u))).normalized(), "rx": rx, "rz": rz, "up": t_up, "keel": 0.12})
+            add_loft(bm, fl_rings, n_sides=6, cap_start=True, cap_end=True, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=col_flange, rough=ROUGH_HORN, tag_layer=tag_l, tag=reg_tag(4, 0.70), mark_uv_seams=True)
+
+            # Curved organic bone rib-horn edge reinforcing each flange
+            rb0 = A.p_tail_tip + t_dir * 0.25 + t_up * (up_sgn * 0.22)
+            rb1 = A.p_tail_tip + t_dir * 1.10 + t_up * (up_sgn * 0.86)
+            rb2 = A.p_tail_tip + t_dir * 1.78 + t_up * (up_sgn * 0.62)
+            add_tube(bm, [rb0, rb1, rb2], 0.18, 0.035, n_sides=6, segs=3, smooth=False,
+                     col_layer=col_l, rough_layer=rgh_l, col=col_flange, rough=ROUGH_HORN, tag_layer=tag_l, tag=reg_tag(4, 0.68))
 
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mdata = bpy.data.meshes.new("DragonBodyDetails_Mesh")
@@ -2072,9 +2420,15 @@ def compute_whole_body_scale_maps(A: DragonAnatomyV2, chest_lower_edges, pos_img
     under_boost = np.clip(0.30 * under_fac + np.where(under_jaw, 0.25, 0.0) + np.where(inner_leg, 0.22, 0.0), 0.0, 0.46)
 
     ao_factor = (1.0 - 0.55 * ao_mult_tag * (1.0 - ao_val)) * (1.0 - under_boost * ao_mult_tag)
-    ao_factor = np.clip(ao_factor, 0.26, 1.0)
-
-    out_col = np.where(valid[:, None], out_col * ao_factor[:, None], 0.0)
+    if A.cfg.get("cool_white_ao", False):
+        # White Frostspire: keep shadows crisp cool frost-blue rather than muddy grey so white stays luminous against sky!
+        ao_factor = np.clip(ao_factor, 0.54, 1.0)
+        shad = np.clip(1.0 - ao_factor, 0.0, 0.50)[:, None]
+        cool_tint = np.array([0.84, 0.92, 1.04], dtype=np.float32)[None, :]
+        out_col = np.where(valid[:, None], out_col * (ao_factor[:, None] * (1.0 - 0.55 * shad) + (ao_factor[:, None] * cool_tint) * (0.55 * shad)), 0.0)
+    else:
+        ao_factor = np.clip(ao_factor, 0.26, 1.0)
+        out_col = np.where(valid[:, None], out_col * ao_factor[:, None], 0.0)
 
     col_rgba = np.ones((pos_raw.shape[0], 4), dtype=np.float32)
     col_rgba[:, :3] = np.clip(out_col, 0.0, 1.0)
@@ -2410,7 +2764,10 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
 
         is_wing_r = (p.x > 3.25 * sx_sk and p.z > 3.6) or (p.x > 2.20 * sx_sk and p.y > -1.65 and p.z > 5.35) or (p.x > 1.65 * sx_sk and p.y > -2.35 and p.z > 6.40)
         is_wing_l = (p.x < -3.25 * sx_sk and p.z > 3.6) or (p.x < -2.20 * sx_sk and p.y > -1.65 and p.z > 5.35) or (p.x < -1.65 * sx_sk and p.y > -2.35 and p.z > 6.40)
-        is_head = (p.z > A.p_head.z - 1.65 and p.y < A.p_head.y + 3.40 and abs(p.x) < 2.65)
+        # Head envelope covers wide Black bull horns (|x|<3.40), tall White antlers (+4.2 Z), and long 4.2 Navy needle horns (+4.6 Y)!
+        is_head_main = (p.z > A.p_head.z - 1.65 and p.y < A.p_head.y + 3.40 and abs(p.x) < 3.40)
+        is_head_horn_back = (p.z > A.p_head.z - 0.25 and p.y < A.p_head.y + 4.85 and abs(p.x) < 2.60)
+        is_head = is_head_main or is_head_horn_back
         is_tail = (p.y > 3.55 and abs(p.x) < 2.65 * sx_sk)
 
         if is_head:
@@ -2545,7 +2902,7 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
     set_world_rot("WingR_Outer", -2, -2, 8)
     set_world_rot("WingL_Shoulder", 4, 8, -16)
     set_world_rot("WingL_Outer", -2, 2, -8)
-    t1_stand = -16 if A.cfg["tail_style"] == "rock_club" else -10
+    t1_stand = -16 if A.cfg["tail_style"] in ("rock_club", "spined_vertical_fin", "twin_bone_flange") else -10
     set_world_rot("Tail1", t1_stand, 0, 0)
     set_world_rot("Tail2", 44, 0, 0)
     set_world_rot("Tail3", 58, 0, 0)
@@ -2563,7 +2920,7 @@ def rig_and_pose_dragon(A: DragonAnatomyV2, mesh_obj, world_scale: float = 1.0):
     set_world_rot("WingL_Shoulder", -4, -10, 28)
     set_world_rot("WingL_Outer", -8, -8, 12)
     # Frame distinct tail tips cleanly inside open tail curl below trailing wingtip in Hero!
-    t1_hero = -20 if A.cfg["tail_style"] == "rock_club" else (-14 if A.cfg["tail_style"] == "diamond_spade" else -10)
+    t1_hero = -20 if A.cfg["tail_style"] in ("rock_club", "spined_vertical_fin", "twin_bone_flange") else (-14 if A.cfg["tail_style"] in ("diamond_spade", "crystal_fork") else -10)
     set_world_rot("Tail1", t1_hero, 0, -6)
     set_world_rot("Tail2", 44, 0, -6)
     set_world_rot("Tail3", 58, 0, -4)

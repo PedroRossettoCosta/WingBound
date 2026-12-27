@@ -345,11 +345,11 @@ def render_silhouette(cam_obj, meshes, pts, out_png: str):
     print(f"[SILHOUETTE_OK] {out_png}")
 
 
-def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int = 720, panel_h: int = 620):
+def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int = 720, panel_h: int = 620, cols: int = 0):
     """
     Renders multiple dragon .blend files as solid black side silhouettes at the EXACT SAME WORLD SCALE
     (shared orthographic scale + shared z=0 floor baseline), >=700 px wide per dragon so wing outlines
-    and bay scallops can be compared clearly side by side!
+    and bay scallops can be compared clearly side by side! Supports multi-row grid via `cols`.
     """
     # Pass 1: measure max Y-span and max Z-height across all blends (Frame 1 standing pose)
     max_y_span = 1.0
@@ -417,21 +417,42 @@ def render_same_scale_silhouette_sheet(blend_paths, out_png: str, panel_w: int =
         except OSError:
             pass
 
-    div = np.full((panel_h, 8, 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
-    chunks = []
-    for i, arr in enumerate(panels):
-        if i > 0:
-            chunks.append(div)
-        chunks.append(arr)
-    comb = np.concatenate(chunks, axis=1)
-    out_w = comb.shape[1]
-    out_img = bpy.data.images.new("SilhouetteSheet", width=out_w, height=panel_h, alpha=True)
+    div_v = np.full((panel_h, 8, 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
+    if cols > 0 and len(panels) > cols:
+        n_rows = (len(panels) + cols - 1) // cols
+        blank = np.full((panel_h, panel_w, 4), [0.94, 0.95, 0.96, 1.0], dtype=np.float32)
+        rows_arr = []
+        for r_i in range(n_rows):
+            r_chunks = []
+            for c_i in range(cols):
+                idx_p = r_i * cols + c_i
+                if c_i > 0:
+                    r_chunks.append(div_v)
+                r_chunks.append(panels[idx_p] if idx_p < len(panels) else blank)
+            rows_arr.append(np.concatenate(r_chunks, axis=1))
+        div_h = np.full((8, rows_arr[0].shape[1], 4), [0.80, 0.82, 0.85, 1.0], dtype=np.float32)
+        # Note: Blender image rows are bottom-to-top, so row 0 (Red/Green/Brown) sits on TOP -> reverse list before concat along axis 0!
+        grid_chunks = []
+        for r_i, ra in enumerate(reversed(rows_arr)):
+            if r_i > 0:
+                grid_chunks.append(div_h)
+            grid_chunks.append(ra)
+        comb = np.concatenate(grid_chunks, axis=0)
+    else:
+        chunks = []
+        for i, arr in enumerate(panels):
+            if i > 0:
+                chunks.append(div_v)
+            chunks.append(arr)
+        comb = np.concatenate(chunks, axis=1)
+    out_h, out_w = comb.shape[0], comb.shape[1]
+    out_img = bpy.data.images.new("SilhouetteSheet", width=out_w, height=out_h, alpha=True)
     out_img.pixels[:] = comb.flatten().tolist()
     out_img.filepath_raw = out_png
     out_img.file_format = "PNG"
     out_img.save()
     bpy.data.images.remove(out_img)
-    print(f"[SILHOUETTE_SHEET_OK] {out_png} ({out_w}x{panel_h}, ortho_w={ortho_w:.2f}, panels={len(panels)})")
+    print(f"[SILHOUETTE_SHEET_OK] {out_png} ({out_w}x{out_h}, ortho_w={ortho_w:.2f}, panels={len(panels)})")
 
 
 def parse_cli():
@@ -439,7 +460,7 @@ def parse_cli():
     extra = argv[argv.index("--") + 1 :] if "--" in argv else []
     opts = {
         "tag": "t030_r1", "all_views": False, "compare_side_only": False, "t030_views": False,
-        "breast_closeup": False, "ref": None, "silhouette_sheet": None, "out": None,
+        "breast_closeup": False, "ref": None, "silhouette_sheet": None, "out": None, "cols": 0,
     }
     i = 0
     while i < len(extra):
@@ -454,6 +475,9 @@ def parse_cli():
             i += 2
         elif extra[i] == "--out" and i + 1 < len(extra):
             opts["out"] = extra[i + 1]
+            i += 2
+        elif extra[i] == "--cols" and i + 1 < len(extra):
+            opts["cols"] = int(extra[i + 1])
             i += 2
         elif extra[i] == "--all-views":
             opts["all_views"] = True
@@ -476,7 +500,7 @@ def main():
     opts = parse_cli()
     if opts["silhouette_sheet"]:
         out_p = os.path.abspath(opts["out"])
-        render_same_scale_silhouette_sheet([os.path.abspath(p) for p in opts["silhouette_sheet"]], out_p)
+        render_same_scale_silhouette_sheet([os.path.abspath(p) for p in opts["silhouette_sheet"]], out_p, cols=opts["cols"])
         return
 
     blend_path = bpy.data.filepath
