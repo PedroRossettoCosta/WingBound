@@ -1,6 +1,7 @@
 """Do FootLock and the crossfade survive a hit with a full turn and low hop, and a heavy with a real leap?
 
     python tools/mocap/test_spin_leap.py [case text] [-v]
+    python tools/mocap/test_spin_leap.py --set Handmade [fast|slow|heavy] [-v]      the same checks on a real set
 
 Builds both moves from the TCSwordMocap clip (no wild clip needed): spin = strike 2 with a 360 degree turn of the whole body and
 a 0.5 stud hop in the middle of it, leap = the heavy with the hips 1.2 studs higher. Then plays them through play_sword_set.
@@ -141,6 +142,18 @@ def cuts():
 def main():
     if "--cuts" in sys.argv:
         return cuts()
+    if "--set" in sys.argv:
+        name = sys.argv[sys.argv.index("--set") + 1]
+        S = P.load_set(name)
+        rows, fps = P.load_clip(S["clip"])
+        plans = {"fast": [(0.3 + i * 25 / 60, "light", i + 1) for i in range(5)], "slow": [(0.3 + i * 0.9, "light", i + 1) for i in range(5)], "heavy": [(0.3, "heavy", 0)]}
+        for k, plan in plans.items():
+            if any(x in sys.argv for x in plans) and k not in sys.argv:
+                continue
+            print(name, k)
+            for label, move in MOVES:
+                run(label, S, rows, fps, plan, move, plan[-1][0] + 1.4)
+        return
     want = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("-") else ""
     for sign in (1, -1):
         S, rows, fps, a, b = build(sign)
