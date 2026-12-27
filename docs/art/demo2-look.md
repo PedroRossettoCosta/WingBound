@@ -41,3 +41,29 @@ Today unparryable is 255,91,16 and damage is 255,60,60: close. Separate them by 
 | Parry it | attacker | white **outline** + faint fill (0.65) | holds through the windup, off at contact (no fade) |
 | Dodge it | attacker | **orange 255,150,0** outline + faint fill (0.75) | same |
 | Damage taken | victim | solid **red fill, no outline** | 0.10 to 0.12 s, fades |
+
+## 2. Light look "Bright" (next to today's golden afternoon)
+
+Add as `ConfigWorld.Lighting.Presets.Bright`, same keys as `Epic`; `Epic` stays unchanged. Based on Capi #73, softened: #73's contrast 0.5 and saturation 0.5 are already in `CapiHighContrast` and risk crushing the parry, dodge and damage colours.
+
+| Key | Golden (`Epic`, today) | **Bright** |
+| --- | --- | --- |
+| ClockTime / GeographicLatitude | 16.3 / 38 | 14.2 / 38 |
+| Brightness / ExposureCompensation | 3 / 0.1 | 3.4 / 0 |
+| Ambient | 70,74,88 | 124,145,170 |
+| OutdoorAmbient | 128,134,150 | 160,175,220 |
+| ColorShift_Top / Bottom | 255,214,170 / 0,0,0 | 255,242,222 / 90,100,120 |
+| ShadowSoftness | 0.2 | 0.6 |
+| Atmosphere Density / Offset | 0.32 / 0.1 | 0.24 / 0.15 |
+| Atmosphere Color / Decay | 199,182,170 / 92,108,140 | 190,210,240 / 126,148,188 |
+| Atmosphere Glare / Haze | 0.35 / 1.8 | 0.15 / 1.0 |
+| Bloom Intensity / Size / Threshold | 0.35 / 20 / 1.8 | 0.6 / 24 / 2.0 |
+| Contrast / Saturation | 0.12 / 0.02 | 0.2 / 0.22 |
+| TintColor | 255,248,240 | 250,246,255 |
+| SunRays Intensity / Spread | 0.06 / 0.6 | 0.06 / 0.65 |
+| EnvironmentScale / SunAngularSize | 1 / 16 | 1 / 12 |
+| CloudCover / CloudDensity / CloudColor | 0.62 / 0.35 / 255,236,214 | 0.5 / 0.3 / 255,255,255 |
+
+- Keep `LightingStyle = Realistic` and the sky that is in the place (no new skybox).
+- To compare in one fight, a key that swaps the two presets would help (Developer), like P for sword sets.
+- Seen in the recording (golden): the training yard sits in a flat blue shadow. `Bright` should lift it; check that white telegraphs still read on the pale bridge and yard stone.
