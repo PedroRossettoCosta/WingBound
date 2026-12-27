@@ -19,13 +19,33 @@ local COLORS = {
 	Unparryable = Color3.fromRGB(255, 91, 16),
 	Sparks = Color3.fromRGB(255, 202, 99),
 	Hit = Color3.fromRGB(255, 60, 60),
-	Block = Color3.fromRGB(120, 170, 255),
-	Parry = Color3.fromRGB(255, 225, 70),
+	Block = Config.Impact.BlockColor,
+	Parry = Config.Impact.ParryGold,
 	Break = Color3.fromRGB(255, 120, 30),
 }
 
 local FXController = {}
 local Impact = Config.Impact
+local touch = game:GetService("UserInputService").TouchEnabled
+local emissions: {{time: number, count: number}} = {}
+local used = 0
+
+-- One sliding second across all nearby fighters, glints and dragon fire.
+function FXController.emit(emitter: ParticleEmitter, count: number)
+	if touch then
+		local now = os.clock()
+		while emissions[1] and emissions[1].time <= now - 1 do
+			used -= emissions[1].count
+			table.remove(emissions, 1)
+		end
+		count = math.min(count, Impact.PhoneParticlesPerSecond - used)
+		if count <= 0 then return end
+		used += count
+		table.insert(emissions, {time = now, count = count})
+	end
+	emitter:Emit(count)
+end
+
 local Mocap = require(Shared:WaitForChild("Modules"):WaitForChild("MocapPlayer"))
 export type Reaction = {release: number, strong: boolean, down: boolean, side: number, variant: number?}
 
@@ -124,6 +144,55 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 	h.Adornee, h.Enabled = model, true
 end
 
+local ring: {{anchor: Attachment, spark: ParticleEmitter}} = {}
+local punchStart = -math.huge
+local punchCamera: Camera? = nil
+local baseFov = 0
+local appliedFov = 0
+
+local function buildRing()
+	for _ = 1, Impact.RingCount do
+		local anchor = Instance.new("Attachment")
+		anchor.Name = "WB_Parry"
+		anchor.Parent = Workspace.Terrain
+		local spark = Instance.new("ParticleEmitter")
+		spark.Rate = 0
+		spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		spark.EmissionDirection = Enum.NormalId.Front
+		spark.Color = ColorSequence.new(Impact.ParryGold)
+		spark.Speed = NumberRange.new(Impact.RingSpeed)
+		spark.Lifetime = NumberRange.new(Impact.RingLifetime)
+		spark.Size = NumberSequence.new(Impact.RingSize, 0)
+		spark.LightEmission = 1
+		spark.Parent = anchor
+		table.insert(ring, {anchor = anchor, spark = spark})
+	end
+end
+
+local function parryRing(target: BasePart)
+	local frame = target.CFrame
+	local center = target.Position + Vector3.yAxis * Impact.RingHeight + frame.LookVector * Impact.RingForward
+	for i, ray in ring do
+		local angle = i * math.pi * 2 / #ring
+		local spoke = frame.RightVector * math.cos(angle) + frame.UpVector * math.sin(angle)
+		local point = center + spoke * Impact.RingRadius
+		ray.anchor.WorldCFrame = CFrame.lookAt(point, point + spoke, frame.LookVector)
+		FXController.emit(ray.spark, 1)
+	end
+end
+
+local function updatePunch(camera: Camera?, now: number)
+	-- Remove only our offset, preserving changes by other camera controllers.
+	if punchCamera and punchCamera.FieldOfView == appliedFov then punchCamera.FieldOfView = baseFov end
+	punchCamera = nil
+	local u = (now - punchStart) / Impact.ParryFovTime
+	if not camera or u >= 1 or Impact.ReducedMotion then return end
+	baseFov = camera.FieldOfView
+	camera.FieldOfView = math.max(1, baseFov - Impact.ParryFov * (1 - u)^2)
+	appliedFov = camera.FieldOfView
+	punchCamera = camera
+end
+
 local function createBurst(): Burst
 	local anchor = Instance.new("Attachment")
 	anchor.Name = "WB_Burst"
@@ -179,16 +248,17 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.anchor.WorldCFrame = CFrame.lookAt(point, point + cut, up)
 	slot.start = os.clock()
 	slot.direction = if strong and not Impact.ReducedMotion then cut else Vector3.zero
-	slot.sparks.Color = ColorSequence.new(Color3.new(1,1,1),color)
-	slot.sparks.Speed = if strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
-	slot.sparks:Emit(if strong then Impact.HeavySparks else Impact.Sparks)
-	slot.light.Enabled = not Impact.ReducedMotion
+	local block = color == COLORS.Block
+	slot.sparks.Color = if block then ColorSequence.new(color) else ColorSequence.new(Color3.new(1,1,1),color)
+	slot.sparks.Speed = if block then Impact.BlockSpeed elseif strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
+	FXController.emit(slot.sparks, if block then Impact.BlockSparks elseif strong then Impact.HeavySparks else Impact.Sparks)
+	slot.light.Enabled = not block and not Impact.ReducedMotion
 	slot.light.Color, slot.light.Brightness = color, Impact.Brightness
 	if strong then
 		local feet = slot.dust.Parent :: Attachment
 		local hum = target.Parent and target.Parent:FindFirstChildOfClass("Humanoid")
 		feet.WorldPosition = target.Position - Vector3.yAxis * (target.Size.Y/2 + (if hum then hum.HipHeight else 0))
-		slot.dust:Emit(Impact.DustCount)
+		FXController.emit(slot.dust, Impact.DustCount)
 	end
 	for i,line in slot.lines do
 		line.Transparency = 1
@@ -255,6 +325,7 @@ local function render(dt: number)
 		end
 	end
 	local camera = Workspace.CurrentCamera
+	updatePunch(camera, now)
 	if not camera then return end
 	if previousCamera and camera.CFrame == previousCamera then camera.CFrame = previousBase end
 	previousCamera = nil
@@ -297,12 +368,23 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	soundCue:Fire(kind,a,b,extra)
 	local target = rootOf(a)
 	if not target then return end
+	if kind == Net.FX.Parry then
+		flash(a, COLORS.Parry, Impact.ParryFlash, if Impact.ReducedMotion then Impact.ParryReducedFill else Impact.ParryFill)
+		if not Impact.ReducedMotion then
+			parryRing(target)
+			if me and (a == me or b == me) then
+				kickStart = -math.huge
+				punchStart = os.clock()
+			end
+		end
+		return
+	end
 	local strong = hit and type(extra) == "table" and extra.strong == true
 	local cut = FXController.direction(b, extra)
 	if hit then flash(a, COLORS.Hit, Impact.Flash, 0.12) end
-	local color = if hit then COLORS.Sparks elseif kind == Net.FX.Block then COLORS.Block else COLORS.Parry
+	local color = if hit then COLORS.Sparks else COLORS.Block
 	burst(target,cut,color,strong)
-	if me and (a == me or b == me) and not Impact.ReducedMotion then
+	if hit and me and (a == me or b == me) and not Impact.ReducedMotion then
 		kickStart = os.clock()
 		kickOffset = cut * (if a == me then 1 else -0.65) * (if strong then Impact.HeavyKick else Impact.LightKick)
 	end
@@ -383,6 +465,7 @@ function FXController:Init()
 		h.Parent = _fxFolder
 		table.insert(flashes,{highlight=h,started=-math.huge,duration=1,fill=1,rim=1})
 	end
+	if not Impact.ReducedMotion then buildRing() end
 	for _=1,Impact.BurstPool do table.insert(bursts,createBurst()) end
 end
 

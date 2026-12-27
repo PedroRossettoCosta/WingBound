@@ -5,6 +5,8 @@ local Tags = game:GetService("CollectionService")
 local CAS = game:GetService("ContextActionService")
 local UIS = game:GetService("UserInputService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CombatFX = require(script.Parent:WaitForChild("FXController"))
+local Impact = require(Shared:WaitForChild("Config")).Impact
 local C = require(Shared:WaitForChild("ConfigDragon"))
 local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
@@ -34,7 +36,7 @@ local function flame(origin: Vector3, aim: Vector3)
 	fire.Enabled = false
 	fire.Parent = nozzle
 	nozzle.Parent = workspace
-	fire:Emit(60)
+	CombatFX.emit(fire, Impact.BreathCount)
 	game:GetService("Debris"):AddItem(nozzle, 1)
 end
 

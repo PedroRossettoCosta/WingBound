@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Net = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Net"))
 local UISkin = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("UISkin"))
+local Impact = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")).Impact
 local ConfigUI = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigUI"))
 
 local touch = game:GetService("UserInputService").TouchEnabled
@@ -216,12 +217,12 @@ local function onFx(kind: string, a: Instance?, b: Instance?, _extra: any)
 	end
 	if kind == Net.FX.Parry then
 		if a == me then
-			showFeedback("PARRY!", Color3.fromRGB(255, 230, 80))
+			showFeedback("PARRY!", Impact.ParryGold)
 		elseif b == me then
-			showFeedback("Parried!", Color3.fromRGB(255, 120, 80))
+			showFeedback("Parried!", Impact.ParryGold)
 		end
 	elseif kind == Net.FX.Block and a == me then
-		showFeedback("Blocked", Color3.fromRGB(140, 190, 255))
+		showFeedback("Blocked", Impact.BlockColor)
 	elseif kind == Net.FX.PostureBreak then
 		if a == me then
 			showFeedback("Posture broken!", Color3.fromRGB(255, 110, 30))
