@@ -891,7 +891,23 @@ local function accelerationLean(layer: any, root: BasePart, dt: number): CFrame
 	return CFrame.Angles(tilt.Z, 0, -tilt.X)
 end
 
-local FREE_BOTH = { Left = true, Right = true }
+-- For a style with clipFeet: how FootLock should judge the clip's own steps at this moment of the swing.
+local function clipSwing(action: any, elapsed: number): FootLock.ClipSwing
+	local C = Config.ClipFeet
+	local w = action.windup or 0.3
+	local def = (Config.Attacks :: any)[action.attackName or ""] :: Config.AttackDef?
+	local distance = if def then def.lunge or 0 else 0
+	if action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
+		distance *= 2 -- the finisher lunges twice as far (lungeSelf)
+	end
+	if elapsed < w * LUNGE_START then
+		return { id = action, limit = C.MAX_ERROR, phase = "before" }
+	elseif elapsed <= w + 2 * C.LAG then
+		return { id = action, limit = C.MAX_ERROR + C.LAG * distance / (w * (1 - LUNGE_START)), phase = "lunge" }
+	end
+	return { id = action, limit = C.MAX_ERROR, phase = "after" }
+end
+
 -- Returns true when mocap drove this frame.
 local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
 	local action = state.action :: any
@@ -944,7 +960,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	s.mocapPrevAction = action
 
 	local key: any, target: { [string]: CFrame }, fade: number
-	local free: { [string]: boolean }? = nil
+	local clipFeet: FootLock.ClipSwing? = nil
 	-- a swing keeps the style it started with, so switching styles (P) cannot make it jump
 	if action and not action.swordSet then action.swordSet = SwordSets.current() end
 	local set: SwordSets.SwordSet = if action then action.swordSet else SwordSets.current()
@@ -996,15 +1012,17 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		end
 		local t = attackTime(set.timing[hit], elapsed, w, r, action.swingStart)
 		s.lastStrike, s.mocapPrevFinish, s.mocapSwing = hit, t, swing
-		s.mocapClipFeet = set.clipFeet == true
-		if s.mocapClipFeet then free = FREE_BOTH end
+		clipFeet = if set.clipFeet then clipSwing(action, elapsed) else nil
+		s.mocapClipId = if clipFeet then action else nil
 		key, target = action, MocapPlayer.sample(swing, t)
 		fade = if action.swingStart then set.chainFade else set.attackFade
 	elseif s.mocapLingerUntil and now < s.mocapLingerUntil then
 		-- keep the swing drifting on (half speed) instead of freezing while it waits for the next click
 		local lt = s.mocapLingerT + (now - (s.mocapLingerStart or now)) * 0.5
 		s.mocapPrevFinish = lt
-		if s.mocapClipFeet then free = FREE_BOTH end
+		if s.mocapClipId then
+			clipFeet = { id = s.mocapClipId, limit = Config.ClipFeet.MAX_ERROR, phase = "after" }
+		end
 		key, target, fade = "linger", MocapPlayer.sample(s.mocapSwing or combo, lt), MOCAP_FADE_ATTACK
 	else
 		key = "loco"
@@ -1113,7 +1131,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt, free, key == "loco", thrustDrop)
+		pose = FootLock.step(state.model, pose, dt, nil, key == "loco", thrustDrop, clipFeet)
 	else
 		FootLock.reset(state.model)
 	end
