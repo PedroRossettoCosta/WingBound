@@ -2,7 +2,7 @@
 
 Pedro, after playing the all-in-one test: "our animations are way better than the forge gui but im still not satisfied with our sword fighting one, can we swarm that so that we can have various agents making it better and more realistic, also look at the lighting and fighting details that make hits feel more impactful". The team is back on, for this file only. No ForgeGUI. No new downloads: if you need a file from the internet, send the Producer the link, license and size and carry on.
 
-Base branch: `feat/demo2`. Work on your own branch, merge `origin/feat/demo2` first, push your branch, never `main`. Only the Producer drives Studio. Recording of today's sword combo (first 5 s = ours): `C:/Users/USER/Documents/GitHub/WingBound/art/captures/2026-12-26_current_combo.mp4`.
+Base branch: `feat/demo2`. Work on your own branch, merge `origin/feat/demo2` first, push your branch, never `main`. Only the Producer drives Studio. Recording of today's sword combo (first 5 s = ours): `C:/Users/USER/Documents/GitHub/WingBound/art/mocap/captures/2026-12-26_current_combo.mp4`.
 
 ## What Pedro wants from the sword (his own words over time)
 - Realistic, weighty, not gliding. The whole body moves: big hip and torso turns, legs included, height changes.
@@ -32,6 +32,8 @@ Base branch: `feat/demo2`. Work on your own branch, merge `origin/feat/demo2` fi
 | S8 review | Engineer | Reviews S2 to S5 as they arrive | PASS or findings |
 
 ## S5 impact list (Capi #80 "How to make a sword hit feel heavy" and #270 "Anime hit feel")
+Pedro picked #80 himself: "bigger hit reaction (defender sent flying), red flash instead of white, screen shake + hit stop, then slash trails and sparks. The point of the reel: the flash and the freeze-frame matter as much as the swing animation itself." So do 1, 2 and 3 first and make them clearly visible.
+For 2 we own real capture in `C:/Users/USER/Documents/GitHub/WingBound/art/mocap/motifect/json`: `stagger_backward`, `hit_react_body`, `hit_react_chest`, `hit_react_face`, `knocked_to_knees`, `knockdown_fall`, `get_up`. Convert with `tools/mocap/retarget.py --unarmed --in-place`. Finisher and heavy on a normal enemy: sent flying back, knocked down, gets up. The Captain only staggers. Players are never knocked down for longer than today's stun.
 1. Hit stop on **both** fighters: about 3 frames (0.05 s) light, 0.09 heavy and finisher, release together. Attacker side exists in `AnimController.hitStop`.
 2. Bigger reaction on the one who is hit: directional flinch by the side the blade comes from, a real stagger and short push back on the finisher and heavy. Knockback is decided by the server, small, never through walls or off the outpost cliff.
 3. Red flash instead of white on damage, 0.08 to 0.12 s. White stays the parry telegraph and red also means unparryable today: keep the two readable, propose a fix if they clash.
