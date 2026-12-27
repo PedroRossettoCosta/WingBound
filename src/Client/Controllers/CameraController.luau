@@ -1,7 +1,7 @@
 --!strict
 -- Shift-lock style combat camera: the character always faces where the camera looks,
 -- the mouse is locked to the center and the camera sits over the right shoulder.
--- Left Ctrl frees the mouse (for menus) and locks it again.
+-- Caps Lock frees the mouse (for menus) and locks it again. (Left Ctrl is "fly down", which swallowed the key.)
 -- Roblox's own Shift Lock option is turned off in StarterPlayer (Shift is our sprint key).
 
 local Players = game:GetService("Players")
@@ -13,7 +13,7 @@ local Workspace = game:GetService("Workspace")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local RENDER_STEP_NAME = "WB_ShiftLock"
-local TOGGLE_KEY = Enum.KeyCode.LeftControl
+local TOGGLE_KEY = Enum.KeyCode.CapsLock
 
 local CameraController = {}
 
@@ -52,8 +52,8 @@ function CameraController:Init() end
 function CameraController:Start()
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
 
-	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed or input.KeyCode ~= TOGGLE_KEY then
+	UserInputService.InputBegan:Connect(function(input)
+		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() then
 			return
 		end
 		_locked = not _locked
