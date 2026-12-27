@@ -368,9 +368,12 @@ function tasks.Attacks(p, a, t)
 			continue
 		end
 		local clean = true
+		local dashed = false
 		for i = 1, rng:NextInteger(chain[1], chain[2]) do
 			local windup = if i == 1 then t.windup or C.Windup else rng:NextNumber(quick[1], quick[2])
-			local dash = rng:NextNumber() < (t.dash or 0)
+			-- Two sweeps in a row need time for the dash to come back.
+			local dash = rng:NextNumber() < (t.dash or 0) and not (dashed and windup < C.DashAgain)
+			dashed = dash
 			local fooled = t.fooled == true
 			if rng:NextNumber() < (t.feint or 0) then
 				clean = attack(p, a, rng:NextNumber() < 0.5, math.max(windup, 0.8), 0, true, fooled)

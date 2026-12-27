@@ -60,6 +60,7 @@ return table.freeze({
 	LungeGap = 5, -- a striking dragon stops this many studs before the player
 	LungeMax = 14,
 	FireDelay = 0.15, -- lets the last step reach the server
+	DashAgain = 1.1, -- shortest time between two sweeps (the dash cooldown is 0.9)
 	EarlyPressPenalty = 0.45, -- pressing too early delays the accepted window, so mashing never works
 	BondSeconds = 2,
 	LandingRadius = 25,
