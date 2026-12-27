@@ -33,7 +33,7 @@ The recording opens in the middle of an earlier combo; its hits 2 to 4 are at 0.
 
 ## Targets for all three sets
 - Chest turn past the target: 75 degrees at most. Head within 30 degrees of the enemy.
-- At contact: blade tip 5 to 6 studs ahead, less than 1 stud to the side, front foot already down.
+- At contact: blade tip 5 to 6 studs ahead, less than 1 stud to the side, front foot already down. **The thrust may reach 7** (changed after Mocap round 2: the 5 to 6 limit made the arm fold).
 - Guard: hips about 70 degrees side-on, torso about 50, right foot in front, not too low, sword arm fairly straight, left arm loose.
 - Combo cancel shows the clip only up to 50% of recovery (0.16 s after contact). **The next wind-up must start from that frame**, not from the end of the recovery.
 - Wind-up is only 0.25 s, so put most of the wind-up into the previous follow-through.
@@ -66,6 +66,7 @@ One copy per set. Score each line 0 to 5: 0 = as bad as the recording's worst mo
 | --- | --- | --- | --- | --- |
 | `Weight` | waiting | | | |
 | `Mocap` (round 1, `82e3a86`) | 64 | 1: blade through the left upper arm for one frame | The heavy; hips lead every hit | Feet slide when the lunge is skipped |
+| `Mocap` (round 2, `375db87`) | 77 | none | The heavy; five clear cuts; feet hold the floor | The thrust arm is folded at contact |
 | `Handmade` | waiting | | | |
 
 **What to combine:** decided once all three are scored.
@@ -92,3 +93,25 @@ Checked: every 60 fps frame of the fast combo, side and game camera, and every s
 **Small:** the tip reaches 6.9 studs on hit 1 and 7.1 on the thrust, past the 5 to 6 target. Look at it with a close enemy in Studio.
 
 **Keep for the final mix:** the heavy, the hip lead and the 5 cut lines.
+
+## Mocap, round 2 (Kestrel, `375db87`)
+Checked: every 60 fps frame of the fast combo from the side and the game camera, as stills. The feet were scored on the Engineer's switch: round 2's clip played through `agent/engineer` `4e89887` offline, with the full lunge and with none, every third frame from the side. The heavy was only measured again, not looked at again. Not seen at real speed or in Studio.
+
+| Line | Round 1 | Round 2 | Points | Why |
+| --- | --- | --- | --- | --- |
+| Weighty, not gliding | 3 | 4 | 20 | At most 0.24 studs of slide per foot over the whole combo, with or without the lunge. Legs never cross |
+| Whole body moves | 4 | 4 | 16 | Unchanged, still good |
+| Swings really swing | 3 | 4 | 16 | Hits 1 and 4 now show the blade from behind at contact. Hits 2 and 3 show it just after or just before |
+| Smooth between hits | 3 | 4 | 12 | No still moments in the fast combo, softer start. Knees still snap 50 to 80 degrees in one frame at some steps |
+| Thrust | 2 | 2 | 4 | Good step and level blade, but the arm does not extend |
+| Stance | 3 | 4 | 4 | The left arm hangs and swings naturally |
+| Heavy | 5 | 5 | 5 | Same move |
+| **Total** | **64** | **77** | | |
+
+**Claims checked:** blade never in the body, left arm or legs: true, also with the Engineer's feet. No dead hold: true for fast clicks. Tip 5.8 to 6.0: true without the lunge, up to 6.2 with it.
+
+- **Thrust.** At contact the hand is 0.67 studs from the shoulder, the most folded moment of the whole thrust (a straight arm is about 1.8). It opens only afterwards, so it looks like a raised guard, from the side and from behind. My 5 to 6 stud target caused this; the thrust may now reach 7. Fix: shoulder to hand at least 1.5 at contact, blade within 5 degrees of level.
+- **Thrust pointing up.** 12 degrees up without the lunge, about 1 degree with the full lunge, because the lunge leans the body. Fixing the arm should fix this too.
+- **Hit 1 early and high.** Acceptable. Without the lunge the tip is at head height at contact and level with the chest 1 to 2 frames later. A contact one frame later in the clip would be better.
+
+**Good enough for Pedro to judge: yes.** Fix the thrust arm first if it is quick. Otherwise show it now and tell Pedro that the thrust is still being worked on.
