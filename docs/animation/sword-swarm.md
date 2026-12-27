@@ -92,10 +92,10 @@ Score each line 0 to 5: 0 = as bad as the first recording, 3 = Pedro would accep
 | Set | WILD points | Old sheet | Note |
 | --- | --- | --- | --- |
 | `Wild` (`b1c403b`) | **79**, no fails | | Wild 4, weight 4, arcs 4, rhythm 4, flow 4, finisher 3, heavy 4 |
+| `Handmade` (`86bbf0c`) | **65**, no fails | | Wild 3, weight 4, arcs 3, rhythm 4, flow 3, finisher 2, heavy 3 |
 | `Mocap` (round 2, `375db87`) | 42, fails the first line | 77 | Wild 1, weight 3, arcs 2, rhythm 2, flow 4, finisher 1, heavy 4. Keep the heavy as a base, the joins and the feet |
 | `Mocap` (round 1, `82e3a86`) | not scored | 64 | |
 | `Weight` | waiting | | |
-| `Handmade` | waiting | | |
 
 ### `Wild` rough, hits 1 to 3 (Kestrel, `ba9de44`): the right amount of wild
 Not scored yet, hits 4, 5 and the heavy are missing. Every frame viewed as stills, game camera and side. Keep this level: real crouch, free turn, blade behind the body on both sides. Corrections:
@@ -113,7 +113,19 @@ The three earlier corrections are in: hit 1 coils with the blade down the back, 
 2. **The charge still has a bent sword arm and a stiff free arm.** Shoulder to hand is about 1.35 right after contact and shrinks to 1.19 in the skid. Hold at least 1.5 from contact to the end of the skid. The free arm stands out flat to the left for 0.2 s: throw it back and down.
 3. **Hits 2 and 3 look alike from behind**: same long arm out to the right at the same height. Drop hit 3 to waist height (tip about 0.5 below the body centre at contact, now about 1 above) with lower hips. Leave hit 2 rising.
 
-**What to combine:** decided once the wild versions are scored.
+### `Handmade`, all six moves (Rook, `86bbf0c`): 65 of 100
+Rendered from the committed clip with the team's own player and cameras. Checked as stills: hits 4 and 5 every frame, hits 1 to 3 and the heavy every second frame. Not seen at real speed or in Studio.
+
+Good: hit 1 coils the chest to -59, hit 4 leaps with both feet off the ground, the landings are deep. Blade never in the body or limbs, feet slide at most 0.13 studs in the fast combo, eyes on the enemy at contact.
+
+**Corrections, most important first**
+1. **The sword arm stays folded, so the cuts look small from behind.** Shoulder to hand is 0.9 to 1.1 at all five contacts (full length is about 1.83; `Wild` has about 1.8 in hits 1 to 4). Reach at least 1.6 from contact through the follow-through in hits 1 to 4, and at least 1.5 in the thrust.
+2. **The charge hides itself.** From 2.25 s to about 2.6 s the free arm covers the head and upper back, and the sword arm folds back to 0.98. Throw the free arm back and down, and keep the sword arm long through the skid.
+3. **The heavy hides its blade for about 0.3 s after contact** (0.97 to 1.30 s) in one still pose. Let the cut finish diagonally outside the right foot, as hit 4 already does at 2.00 to 2.10 s.
+
+Look for in Studio: from hit 3 to hit 4 the hips rise about 1.5 studs in 4 frames (1.63 to 1.70 s), which may look like a pop.
+
+**What to combine:** `Wild` is the default. It should borrow from `Handmade` hit 4: the leap with both feet off the ground, and the finish that sweeps the blade out to the right, which also solves the first `Wild` correction. `Weight` is not scored yet.
 
 ---
 
