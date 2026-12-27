@@ -3,7 +3,17 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-26, 23:30)
+## Current state (updated 2026-12-27, night)
+- **This block wins over everything below it.** Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`. `WingBound_BASE.rbxl` is the input of `patch_place.py` and now holds the dragon models.
+- **Pedro's play-test (12-27):** all sword sets become fighting styles the player chooses, except Mocap ("they look ass"). Parry sound is good. Fist hit sound is fine, swords need their own flesh sounds. Golden light stays. Each dragon gets its own tasks, Black the hardest and rarest. Trials must be hard and every dragon attack must be visible. Enemies must not attack all at once. No endless parry. Flying must be smooth. The BestWalkAnimR6 pack is not wanted (removed, in no place file).
+- **The six V2 dragons are in the game.** Uploaded to Pedro's account through "Tycoon basico" (unchanged): Red 130383308013812, Brown 72567221422666, Green 79110399711301, Navy 108708102022254, White 96313578346517, Black 81345115323830. They sit in `ReplicatedStorage.DragonModels.<Id>` (place file only). `DragonRig.buildFromModel` keeps their bone root and Motor6Ds. Seats per dragon: `ConfigDragon.SeatHeight`, `SeatForward`.
+- **Trials** (`TrialService`, `ConfigQuest.Trials`): six different ones with chains, fake-outs, tight windows; white = block only, orange = dash only. Dragons act the attacks (`DragonActs`, Rook) with a lunge, claw marks, tail bar and fireballs. O jumps to the trials (Studio only). In Studio all six are always there (`ShowAllInStudio`).
+- **Checked in Play by the Producer with a test bot (12-27):** all six trials can be finished; mashing block fails Brown in 8 s; dashing at everything fails Navy in 7 s. Parry: mashing 0 of 7, well timed 7 of 8. Four Raiders attack one at a time, at least 1.2 s apart. Style menu at the rack works. Sword hits play the blade cues, fists the old ones. Flying Navy: 1,141 frames, no jerks, rider fixed to the saddle.
+- **Not checked:** how hard the trials feel for a person, blade sounds by ear, flying the other five, phones, two players, whether the uploaded models load for other accounts.
+- **Studio tip:** if everything in the 3D view is white (also in old files), that Studio's renderer is stuck. Open a new Studio.
+- **Next:** Pedro's play-test; missing sounds (footsteps, landing, hurt, woods); staged landing; bridge beauty corner.
+
+## Older state (2026-12-26, 23:30)
 - **Newest, 23:30 (wins over the lines below):** the demo now STARTS on the sword style "Wild" (first name in `SwordSets.order` is the default; P switches, the oldest is called "Old"). In and checked in Play by the Producer: Wild round 3 (Kestrel, combo and heavy, standing), walking-attack foot fix (Engineer, checked with Wild round 1), sharper parry sound (plays in sync, nobody confirmed it by ear), gold parry (T-041, 8 of 8 parries in a row against the Sparring Partner), light switch L between golden and "Bright" (T-042). Handmade round 2 is merged but not looked at in Studio.
 - **Checked in Play after 23:30:** Wild heavy shows the blade at contact now (Kestrel ed77c9b, close to the dummy; from longest range not checked, the tip may look short there); feet stay on the floor walking back and sideways (Engineer 02d059f).
 - **Open:** the parry burst is still white and sits at the sword tip instead of where the blades meet (Developer).
@@ -68,6 +78,8 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - Verified by automated playtest 2026-11-28: parry, block, missed tap = hit, no press = hit, light combo + finisher, heavy, posture break = 2x damage, sprint speed/stamina, dash dodges unparryable sweep, block can't stop the sweep. No console errors.
 
 ## Log
+
+- **2026-12-27 (night):** harder trials with visible attacks, six V2 dragons uploaded and in the game, blade hit sounds, fighting styles (T-045), parry guard (T-043), enemy turns (T-044), smooth flight (T-046), dragon acts (T-047), merged `agent/artist-3d`. Two sweeps in a row now always leave time for the dash cooldown.
 ### 2026-12-27 (Developer)
 - T-043 (95b321a) adds missed-press parry windows and separate cooldowns. T-044 (99522b3) queues NPCs per target, with Captain priority and orbiting waiters. T-045 adds four cosmetic rack styles remembered across respawns for this session. Use P in Studio. Offline timing, queue and style validation passed. Studio sparring, multiplayer spacing and style replication, touch and gamepad checks pending.
 
