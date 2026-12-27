@@ -47,6 +47,7 @@ local function enter(p: Player, s: Session, step: string)
 	p:SetAttribute("QuestStep", step)
 	p:SetAttribute("YardRackUnavailable", nil)
 	p:SetAttribute("YardReleaseHint", nil)
+	p:SetAttribute("YardCooldownHintUntil", nil)
 	if step == "Done" then
 		Dragon.dismount(p)
 		objective(p, "The outpost is safe. To be continued", nil)
@@ -219,6 +220,7 @@ local function update(p: Player, s: Session)
 			return
 		end
 		local text = if p:GetAttribute("YardReleaseHint") then "Let go, then press again!"
+			elseif os.clock() < (p:GetAttribute("YardCooldownHintUntil") or 0) then "Wait a moment, then press once!"
 			else string.format("Press Block when your partner swings  %d/%d", count, C.YardDefenses)
 		objective(p, text, nearestSparring(pos))
 	elseif step == "Trial" then

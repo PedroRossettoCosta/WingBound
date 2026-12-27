@@ -5,6 +5,8 @@ return table.freeze({
 	YardNeedsSword = true,
 	YardDefenses = 3,
 	YardFreshWindow = 1.0,
+	LessonPressIgnoresCooldown = true,
+	YardCooldownHintSeconds = 2,
 	InputGap = 0.12,
 	SpawnLift = 4,
 	WaveSpacing = 5, -- studs between neighboring player spawns
