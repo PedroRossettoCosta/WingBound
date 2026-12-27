@@ -1,8 +1,7 @@
 --!strict
 -- Weapon displays: any Model tagged "WeaponDisplay" with a `Weapon` attribute and a ProximityPrompt inside
 -- (WeaponRack next to the spawn). Players start with nothing (fists); triggering the prompt picks the weapon
--- up, triggering it again while holding that weapon puts it back. The client only changes the prompt's text
--- (WeaponController); the server decides everything here.
+-- up and opens the style picker. Using it again allows changing style or returning the sword.
 -- Only "Sword" exists for now.
 
 local CollectionService = game:GetService("CollectionService")
@@ -13,6 +12,14 @@ local CombatService = require(script.Parent:WaitForChild("CombatService"))
 local TAG = "WeaponDisplay"
 local Sword = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Config")).Sword
 
+local Modules = game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Modules")
+local Net = require(Modules:WaitForChild("Net"))
+local Sets = require(Modules:WaitForChild("SwordSets"))
+local studio = game:GetService("RunService"):IsStudio()
+local styleRemote: RemoteEvent
+local lastStyle: {[Player]: number} = {}
+local choices: {[Player]: string} = {}
+local openRack: {[Player]: Model} = {}
 local WeaponService = {}
 
 local _lastUse: { [Player]: number } = {}
@@ -27,28 +34,29 @@ local function promptPosition(display: Model, prompt: ProximityPrompt): Vector3?
 	return nil
 end
 
-local function onTriggered(display: Model, prompt: ProximityPrompt, player: Player)
-	local t = os.clock()
-	if t - (_lastUse[player] or -math.huge) < Sword.PROMPT_DEBOUNCE then
-		return
-	end
-	_lastUse[player] = t
+local function atRack(display: Model, prompt: ProximityPrompt, player: Player): Model?
 	local character = player.Character
-	if not character or player:GetAttribute("Mounted") or not CollectionService:HasTag(display, TAG) then return end
+	if not character or player:GetAttribute("Mounted") or display:GetAttribute("Weapon") ~= "Sword"
+		or not CollectionService:HasTag(display, TAG) then return nil end
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local position = promptPosition(display, prompt)
 	if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart") or not position
 		or not ((root.Position - position).Magnitude <= prompt.MaxActivationDistance + Sword.PROMPT_MARGIN) then
-		return
+		return nil
 	end
-	if display:GetAttribute("Weapon") == "Sword" then
-		if character:FindFirstChild("WB_Sword") then
-			CombatService.unequipSword(character)
-		else
-			CombatService.equipSword(character)
-		end
-	end
+	return character
+end
+
+local function onTriggered(display: Model, prompt: ProximityPrompt, player: Player)
+	local t = os.clock()
+	if t - (_lastUse[player] or -math.huge) < Sword.PROMPT_DEBOUNCE then return end
+	_lastUse[player] = t
+	local character = atRack(display, prompt, player)
+	if not character then return end
+	if not character:FindFirstChild("WB_Sword") and not CombatService.equipSword(character) then return end
+	openRack[player] = display
+	styleRemote:FireClient(player)
 end
 
 -- Only advertise prompts that actually have a server pickup handler.
@@ -77,15 +85,57 @@ local function setupDisplay(display: Instance)
 		warn("[WeaponService] " .. display:GetFullName() .. " has no ProximityPrompt")
 		return
 	end
+	if display:GetAttribute("Weapon") == "Sword" then prompt.HoldDuration = Sword.STYLE_HOLD end
 	local connection = prompt.Triggered:Connect(function(player: Player)
 		onTriggered(display, prompt, player)
 	end)
 	connected[display] = {prompt = prompt, connection = connection}
 end
 
-function WeaponService:Init() end
+local function selectStyle(player: Player, name: unknown)
+	local t = os.clock()
+	if t - (lastStyle[player] or -math.huge) < Sword.STYLE_DEBOUNCE then return end
+	lastStyle[player] = t
+	local character = player.Character
+	if not character or type(name) ~= "string" then return end
+	local choice = name
+	if studio and name == "Cycle" then
+		local index = table.find(Sets.order, choices[player] or Sets.order[1]) or 1
+		choice = Sets.order[index % #Sets.order + 1]
+	else
+		local display = openRack[player]
+		local entry = display and connected[display]
+		if not display or not entry or atRack(display, entry.prompt, player) ~= character
+			or not character:FindFirstChild("WB_Sword") then return end
+		if name == "Return" then
+			openRack[player] = nil
+			CombatService.unequipSword(character)
+			return
+		end
+	end
+	if not table.find(Sets.order, choice) then return end
+	openRack[player] = nil
+	choices[player] = choice
+	character:SetAttribute("SwordStyle", choice)
+end
+
+local function watch(player: Player)
+	local function spawnStyle(character: Model)
+		openRack[player] = nil
+		character:SetAttribute("SwordStyle", choices[player] or Sets.order[1])
+	end
+	player.CharacterAdded:Connect(spawnStyle)
+	if player.Character then spawnStyle(player.Character) end
+end
+
+function WeaponService:Init()
+	styleRemote = Net.get("SwordStyle")
+	styleRemote.OnServerEvent:Connect(selectStyle)
+end
 
 function WeaponService:Start()
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do watch(player) end
 	for _, display in CollectionService:GetTagged(TAG) do
 		setupDisplay(display)
 	end
@@ -97,6 +147,7 @@ function WeaponService:Start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		_lastUse[player] = nil
+		lastStyle[player], choices[player], openRack[player] = nil, nil, nil
 	end)
 end
 

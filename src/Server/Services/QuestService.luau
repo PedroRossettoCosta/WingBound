@@ -254,6 +254,17 @@ local function input(p: Player, action: unknown, value: unknown)
 		return
 	end
 	if s.resetting then return end
+	-- Testing only: jump straight to the bonding trial.
+	if action == "TestTrial" and game:GetService("RunService"):IsStudio() then
+		local character = p.Character
+		if character and p:GetAttribute("Mounted") ~= true then
+			p:SetAttribute("DragonId", nil)
+			p:SetAttribute("DragonName", nil)
+			enter(p, s, "Trial")
+			character:PivotTo(marker("WoodsEntrance") + Vector3.yAxis * C.SpawnLift)
+		end
+		return
+	end
 	local now = os.clock()
 	if action == "CancelBond" then
 		if s.step == "Trial" and now - s.lastCancel >= C.InputGap then

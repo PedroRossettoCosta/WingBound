@@ -8,14 +8,45 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local CombatFX = require(script.Parent:WaitForChild("FXController"))
 local Impact = require(Shared:WaitForChild("Config")).Impact
 local C = require(Shared:WaitForChild("ConfigDragon"))
+local RideTrack = require(Shared:WaitForChild("Modules"):WaitForChild("RideTrack"))
 local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 local TouchLayout = require(Shared:WaitForChild("Modules"):WaitForChild("TouchLayout"))
 local player = Players.LocalPlayer
 local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", Down = "Arrow", Fire = "Fire"}
+local RIDE_STEP = "WB_Ride"
 local Controller = {}
 
-local function flame(origin: Vector3, aim: Vector3)
+-- The server flies the dragon (DragonService); every client shows each ride smoothly from the positions it sends.
+-- Dragon and rider are placed together from one CFrame, right before the camera reads the rider.
+local tracks: {[Model]: RideTrack.Track} = {}
+
+local function showRides(dt: number)
+	for dragon, track in tracks do
+		local root = dragon.PrimaryPart
+		if not dragon.Parent or not root then
+			tracks[dragon] = nil
+			continue
+		end
+		local cf = RideTrack.sample(track, dt)
+		if not cf then continue end
+		root.CFrame = cf
+		local id = dragon:GetAttribute("Rider")
+		local rider = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		local seat = rider and rider:GetAttribute("Mounted") == true and rider.Character
+			and rider.Character:FindFirstChild("HumanoidRootPart")
+		if seat and seat:IsA("BasePart") and seat.Anchored then
+			seat.CFrame = cf + Vector3.yAxis * ((dragon:GetAttribute("RiderHeight") or C.Saddle) :: number)
+		end
+	end
+end
+
+local function flame(origin: Vector3, aim: Vector3, dragon: Model?)
+	-- a flying dragon is shown a moment behind the server: start the fire where it is seen
+	local shown = dragon and tracks[dragon] and dragon.PrimaryPart
+	if dragon and shown then
+		origin = shown.Position + Vector3.yAxis * ((dragon:GetAttribute("RiderHeight") or C.Saddle) :: number)
+	end
 	local nozzle = Instance.new("Part")
 	nozzle.Anchored = true
 	nozzle.Transparency = 1
@@ -43,6 +74,17 @@ end
 function Controller:Start()
 	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
 	remote.OnClientEvent:Connect(flame)
+	local moveRemote = Shared:WaitForChild("DragonMove") :: UnreliableRemoteEvent
+	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number)
+		if not dragon or not dragon.Parent then return end -- not streamed in here
+		local track = tracks[dragon]
+		if not track then
+			track = RideTrack.new()
+			tracks[dragon] = track
+		end
+		RideTrack.push(track, t, pos, yaw)
+	end)
+	Run:BindToRenderStep(RIDE_STEP, Enum.RenderPriority.Camera.Value - 1, showRides)
 	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
 	powerRemote.OnClientEvent:Connect(function(power: string?)
 		Controller.Power = power

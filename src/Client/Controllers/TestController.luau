@@ -51,22 +51,40 @@ function TestController:Start()
 	end
 	label.Activated:Connect(toggleLighting)
 
-	local index = 1
-	local function show()
-		local set = SwordSets.sets[SwordSets.order[index]]
-		b.Text = `Sword: {set.label} (P)`
+	local trial = label:Clone()
+	trial.Name = "TrialShortcut"
+	trial.Position = b.Position + UDim2.fromOffset(0, 46)
+	trial.Size = UDim2.fromOffset(150, 36)
+	trial.Text = "Dragon trials (O)"
+	trial.Parent = gui
+	local function goTrial()
+		local remote = ReplicatedStorage:FindFirstChild("QuestInput")
+		if remote and remote:IsA("RemoteEvent") then remote:FireServer("TestTrial") end
 	end
-	local function nextSet()
-		index = index % #SwordSets.order + 1
-		workspace:SetAttribute("SwordSet", SwordSets.order[index])
+	trial.Activated:Connect(goTrial)
+
+	local player = Players.LocalPlayer
+	local remote = require(Shared:WaitForChild("Modules"):WaitForChild("Net")).get("SwordStyle")
+	local function show()
+		b.Text = `Sword: {SwordSets.current(player.Character).label} (P)`
+	end
+	local function watch(character: Model)
+		character:GetAttributeChangedSignal("SwordStyle"):Connect(show)
 		show()
+	end
+	player.CharacterAdded:Connect(watch)
+	if player.Character then watch(player.Character) end
+	local function nextSet()
+		remote:FireServer("Cycle")
 	end
 	b.Activated:Connect(nextSet)
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or UserInputService:GetFocusedTextBox() then return end
 		if input.KeyCode == Enum.KeyCode.L then
 			toggleLighting()
-		elseif input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
+		elseif input.KeyCode == Enum.KeyCode.O then
+			goTrial()
+		elseif not player:GetAttribute("ChoosingStyle") and (input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft) then
 			nextSet()
 		end
 	end)

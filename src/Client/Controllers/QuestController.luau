@@ -102,6 +102,7 @@ local function refreshChoices()
 	for index, button in _choiceButtons do
 		local label = choices[index]
 		button.Text = if typeof(label) == "string" and label ~= "" then label else string.format("Trial %d", index)
+		button.Visible = label ~= "" -- "" = this dragon is not in the woods right now
 	end
 end
 
@@ -490,7 +491,7 @@ function QuestController:Start()
 	refreshChoices()
 	_player:GetAttributeChangedSignal("TrialChoices"):Connect(refreshChoices)
 	local warning, trial = dialog(modals,"The bonding trial",
-		"Parry or dodge the swipes, then hold to bond.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.",false)
+		"Earn its trust. White glow: block. Orange glow: dash.\nEvery mistake costs a heart.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.",false)
 	local decline = option(trial,"Not yet",1,false,function() sendQuestInput("Decline") end)
 	option(trial,"I am ready",2,true,function() sendQuestInput("Ready") end)
 	local failure, year = dialog(modals,"Your first year begins again",
@@ -518,18 +519,25 @@ function QuestController:Start()
 	local cue = makeLabel(gui,"Swipe","",UDim2.fromScale(.5,.33),UDim2.fromOffset(240,56),20)
 	cue.AnchorPoint = center
 	cue.Visible = false
+	local orange = Color3.fromRGB(255,150,0)
 	local last = 0
 	RunService.RenderStepped:Connect(function()
 		local now = os.clock()
 		local swipe = _player:GetAttribute("SwipeAt")
-		cue.Visible = typeof(swipe) == "number"
-		if cue.Visible then
+		local plain = _player:GetAttribute("TrialCue")
+		cue.Visible = typeof(swipe) == "number" or typeof(plain) == "string"
+		if typeof(swipe) ~= "number" then
+			if typeof(plain) == "string" then
+				cue.Text = plain
+				cue.TextColor3 = orange
+			end
+		else
 			local left = swipe - Workspace:GetServerTimeNow()
-			local ready = left <= C.DefenseCue
-			cue.TextColor3 = if ready then gold else Color3.new(1,1,1)
-			-- Round up so the first 0.0 frame cannot precede the advertised instant.
-			local seconds = math.ceil(math.max(0, left) * 10) / 10
-			cue.Text = string.format("Swipe in %.1f", seconds) .. (if ready then "\nPARRY OR DASH!" else "")
+			local ready = left <= (_player:GetAttribute("SwipeWindow") or C.DefenseCue)
+			local dash = _player:GetAttribute("SwipeDash") == true
+			cue.TextColor3 = if dash then orange else Color3.new(1,1,1)
+			cue.Text = (if dash then "DASH" else "BLOCK") .. (if ready then "!" else "...")
+			cue.TextSize = if ready then 34 else 20
 		end
 		if _bondActive then
 			_bondFill.Size = UDim2.fromScale(math.min(1,(now-_bondStartedAt)/BOND_HOLD_SECONDS),1)
