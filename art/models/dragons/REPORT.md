@@ -1,5 +1,42 @@
 # Dragon Models Report (3D Artist)
 
+## S7 dragons (Navy, White, Black): DONE
+
+- **Status:** `DONE` (Demo 2 Swarm task S7: built Dark Navy Blue, White with Blue Eyes, and Black v2 dragons from `art/concepts/dragon_04_dark_navy_blue_epic.png`, `dragon_05_white_blue_eyes_epic.png`, `dragon_06_black_epic.png`, and the Art Director specs in `docs/T-030-review-1.md` + `docs/T-030-review-2.md`; committed and pushed in small steps on `agent/artist-3d`; Red, Green, and Brown files and all 17 bone names left 100% untouched).
+- **Branch:** `agent/artist-3d` (merged with `origin/feat/demo2` at `406d4fe`; pushed only `agent/artist-3d`, never `main`).
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (Pedro's open Blender window untouched; zero ForgeGUI, zero Studio, zero downloads, zero paid tools; all Red, Green, Brown, and v1 `WB_Dragon_*` assets verified untouched via `git diff 406d4fe`).
+
+### S7 Asset & Technical Verification Summary
+| Asset | Working Name | Size Tier | Triangles (`<=20,000`) | Bones (17-bone contract) | Standing Bounds (studs) | `minZ` | Body UV Density | Baked Maps (`1024×1024`) | glTF |
+| --- | --- | --- | ---: | ---: | --- | ---: | ---: | --- | --- |
+| `WB_DragonV2_Small_DarkNavyBlue` | Stormwing v2 | Small (`0.90x`) | **19,246** | 17 | `24.9W × 19.4L × 14.5H` | `-0.00` | **34.7 px/stud** (`53.5%`, `98` low-px) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Large_WhiteBlueEyes` | Frostspire v2 | Large (`1.30x`) | **19,243** | 17 | `41.7W × 23.2L × 27.2H` | `0.00` | **32.7 px/stud** (`53.6%`, `55` low-px) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+| `WB_DragonV2_Large_Black` | Nightwarden v2 | Large (`1.35x`) | **19,246** | 17 | `41.5W × 26.1L × 24.9H` | `0.00` | **31.8 px/stud** (`54.6%`, `34` low-px) | 5 PNGs (Body `alb/nrm/rgh`, Wings `alb/rgh`) | 3 prims, 0 warn |
+
+*(Approved Red `19,246`, Green `19,246`, and Brown `19,244` remain completely untouched from `06bb65b`.)*
+
+### What Was Checked By Eye (Renders in `art/models/dragons/renders/`)
+1. **Dark Navy Blue (`s7_r2` compare, side, silhouette, front wings, front breast):**
+   - Sleekest build (`slim_body 0.85`, `slim_limbs 0.88`, head `0.6` forward), straight `4.2`-stud steel needle horns at `5°` up + flared cheek fins, long low horizontal blade wings (`span 1.12, height 0.68, sag 0.25`) with crisp deep bays and spotless front/back matte slate-navy leather, deep navy scales `#273A58`/`#4A6998`, pale silver-ice chest V-column & tail underside stripe, electric cyan eyes `#38E4FF`, warm brown leather saddle `#643E2D`/`#7B4F3B` (`>60%` lighter contrast, matching concept).
+   - **Polish applied in `r2`:** Reworked initial paddle-like `spined_vertical_fin` into a swept curved vertical rudder sail (`2.0` tall) with 4 curved fin-ray spines matching `dragon_04_dark_navy_blue_epic.png`, and widened cheek-fin flare.
+   - **Honest differences:** Concept horns angle steeper (`~35°`), whereas we kept the Art Director's `5°`-up straight needle spec so Navy's horn silhouette separates unmistakably from all five other dragons; in strict side silhouette, the upper tip of the tail rudder fin sits right near the lower inner wing margin (cleanly distinct in `side.png` and `compare.png`).
+2. **White with Blue Eyes (`s7_r2` compare, side, silhouette, front wings, front breast):**
+   - Towering regal build (`1.30x`, neck/head `+1.2` higher), tall vertical cathedral-sail wings (`span 1.05, height 1.20, sag 0.22`, `27.2H`), dorsal frost crystals (`0.9` tall, strictly clear of saddle), luminous pearl-white scales (`#D2E0EC`/`#EBF3FA`) with cool frost-blue shadow crevices (`cool_white_ao` floor `0.48`, zero muddy grey) and clearly blue frost-leather wing membranes (`#8EC0E3`) for sky readability, sapphire blue eyes `#1274FF`, warm brown leather saddle `#643E2D`/`#7B4F3B` (`>70%` darker contrast, matching concept).
+   - **Polish applied in `r2`:** Widened the `3.8`-stud ivory-to-glacier-blue antler crown into a regal lyre splay with two clearly separated curved tines (`1.4` and `1.0`), thickened the `2.2`-stud `40°` crystal-fork tail prongs and dropped standing `Tail1` to `-16°` so the fork clears the lower wing edge completely in both `side.png` and `silhouette.png`, and deepened cool frost crevices slightly for brow crispness.
+   - **Honest differences:** Under direct overhead front key light (`front_wings.png`), the crown of the snout still catches a bright highlight (`~#F4F8FC`); the hip crease shadow is faintly visible in `side.png` (same continuous-body topology as Red/Green/Brown).
+3. **Black (`s7_r2` compare, side, silhouette, front wings, front breast):**
+   - Largest heavy apex war-dragon (`1.35x`, `slim_body 1.18`, `slim_limbs 1.15`, head `-1.2` lower, boxy heavy skull `[HEAD_CHECK] = 80.0%` muzzle depth + jaw/chin spikes), wide curved bull horns (`2.2` out sideways then forward & up, base `1.2`) + brow spikes (`0.8`), back spikes (`0.7`, clear of saddle), ragged deep-bay wings (`sag 0.30`) with curved `1.6`-stud wrist war-claws and spotless front/back smoky charcoal-umber membranes (`#523D37`), lifted obsidian charcoal scales (`#2A2C34`/`#505462` — crisp individual scale bevels, never unreadable black mush), muted slate-plum chest V-column (`#594E5F`), glowing amber eyes `#FF9E14`, warm brown leather saddle (`#643E2D`/`#7B4F3B`, `>100%` lighter contrast, matching concept and Review 2's `>=30%` rule; noted that Review 1's `#3A2A24` would have blended into Black's charcoal body).
+   - **Polish applied in `r2`:** Fixed a hollow air gap spotted in `r1` between the `twin_bone_flange` lobes and the tail spine so the weathered organic bone flanges (`1.8 × 1.2 × 0.35`, non-metallic `#7B695A`) fuse solidly into the tail spine, dropped standing `Tail1` to `-22°` so the tail tip clears Black's deep trailing wingtip cleanly in `side.png` and `silhouette.png`, thickened bull-horn mid-shafts, and deepened obsidian tone slightly.
+   - **Honest differences:** In the 3/4 Hero angle (`compare.png`), the tail tip still peeks partly behind the right wing's trailing edge (100% clear in `side.png` and `silhouette.png`); brow spikes sit close to the heavy bull-horn bases and read subtly; Black's Body UV density is `31.8 px/stud` (`0.2` below `32` due to Black's largest `567.1` sq-stud torso area, with only `34` low-px faces); faint hip fold line in `side.png`.
+4. **Full 6-Dragon Same-Scale Silhouette Sheet (`WB_DragonV2_s7_silhouettes_6.png`, `2176×1248`, `720×620` per dragon, 3×2 grid `Green | Navy | Brown` / `Red | White | Black`):**
+   - Verified at exact shared orthographic scale (`ortho_w = 36.68`) and shared `z = 0` ground baseline: Small (`Green`, `Navy`) < Medium (`Brown`, `Red`) < Large (`White`, `Black`) scale progression reads immediately at a glance, every dragon has deep scalloped wing bays (`>=15%`), and any two of the six dragons separate unmistakably by wing + horn + neck outline alone even without their unique tail tips.
+
+### What Was NOT Tested
+- **Not imported into Roblox Studio** (no Studio turn / Demo 2 rule: do not touch Studio).
+- **Not tested in-engine** under Roblox lighting/skyboxes (including White's visibility against live Roblox daytime skybox), runtime `Motor6D`/`SkinnedMesh` animation playback on the 17 bones, rider saddle seat alignment, or mobile/phone normal-map fallback in Roblox.
+
+---
+
 ## PAUSE CHECKPOINT (2026-12-26 08:58)
 
 - **Where I stopped:** Finished all four steps of `T-030 brown 2: READY FOR REVIEW` (`06bb65b` on `agent/artist-3d`, synced with `origin`). No background commands running; stopped cleanly before starting the final three dragons.

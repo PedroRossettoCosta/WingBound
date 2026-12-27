@@ -1,13 +1,16 @@
-# WingBound Dragon Assets — Source & Licence Ledger (T-012, T-022 & T-030)
+# WingBound Dragon Assets — Source & Licence Ledger (T-012, T-022, T-030 & S7)
 
 All assets in `art/models/dragons/` are **100% original procedural 3D models and baked procedural textures** created in Blender 5.3 headless from scratch, with zero external models, downloads, ForgeGUI calls, or third-party assets.
 
-## v2 Realistic & Epic (T-022 & T-030 Shared Script)
+## v2 Realistic & Epic (T-022, T-030 & S7 Shared Script)
 | Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Baked Textures (<=1024px) | Source | Author | Licence |
 | --- | --- | --- | ---: | --- | --- | --- | --- |
 | `WB_DragonV2_Medium_Red` | Ember Crest v2 | Medium (`1.05x` ref, `31.4W×18.8L×17.6H`) | 19,246 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `33.6 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
 | `WB_DragonV2_Small_Green` | Verdant Glider v2 | Small (`0.85x` = `0.81x` Red, `23.7W×15.3L×14.6H`) | 19,246 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `34.4 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
 | `WB_DragonV2_Medium_Brown` | Canyon Ridgeback v2 | Medium (`1.00x` = `0.952x` Red, `27.9W×18.2L×16.4H`) | 19,244 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `31.4 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Small_DarkNavyBlue` | Stormwing v2 | Small (`0.90x` = `0.857x` Red, `24.9W×19.4L×14.5H`) | 19,246 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `34.7 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Large_WhiteBlueEyes` | Frostspire v2 | Large (`1.30x` = `1.238x` Red, `41.7W×23.2L×27.2H`) | 19,243 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `32.7 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
+| `WB_DragonV2_Large_Black` | Nightwarden v2 | Large (`1.35x` = `1.286x` Red, `41.5W×26.1L×24.9H`) | 19,246 | 5 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `31.8 px/stud`; Wings: `albedo`, `roughness`) | Procedural (`build_dragon_v2.py` + nominal-radius low-poly NumPy scale synthesis & same-mesh Cycles bump-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
 
 ## v1 Chunky Stylized (T-012, kept untouched)
 | Asset Base Name | Working Name (placeholder) | Body / Scale | Triangles (<10k) | Source | Author | Licence |
