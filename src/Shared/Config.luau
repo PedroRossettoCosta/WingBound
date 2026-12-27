@@ -44,6 +44,12 @@ Config.Impact = table.freeze({
 	BlendIn = 0.055,
 	BlendOut = 0.12,
 	FlinchRoll = 13,
+	-- Light-hit waist pitch, twist and roll in degrees. Twist and roll follow the cut.
+	LightFlinches = {
+		Vector3.new(-5, 6, 13),
+		Vector3.new(3, 12, 9),
+		Vector3.new(-8, 3, 16),
+	},
 	PushDistance = 3.6,
 	PushTime = 0.20,
 	PathStep = 0.6,
