@@ -295,6 +295,8 @@ end
 Config.Sword = table.freeze({
 	PROMPT_MARGIN = 4, -- studs of movement and replication tolerance
 	PROMPT_DEBOUNCE = 0.5,
+	STYLE_DEBOUNCE = 0.25,
+	STYLE_HOLD = 0.4,
 	BACK_SHEATH_C0 = backFrame(BACK_GUARD - BACK_BLADE * 1.01), -- Handle, relative to UpperTorso
 	BACK_SCABBARD_C0 = backFrame(BACK_GUARD + BACK_BLADE * 2.16), -- scabbard centre, mouth at the guard
 	BACK_BLADE_DIR = BACK_BLADE,

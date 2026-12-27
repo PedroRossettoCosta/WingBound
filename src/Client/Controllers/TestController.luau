@@ -63,15 +63,19 @@ function TestController:Start()
 	end
 	trial.Activated:Connect(goTrial)
 
-	local index = 1
+	local player = Players.LocalPlayer
+	local remote = require(Shared:WaitForChild("Modules"):WaitForChild("Net")).get("SwordStyle")
 	local function show()
-		local set = SwordSets.sets[SwordSets.order[index]]
-		b.Text = `Sword: {set.label} (P)`
+		b.Text = `Sword: {SwordSets.current(player.Character).label} (P)`
 	end
-	local function nextSet()
-		index = index % #SwordSets.order + 1
-		workspace:SetAttribute("SwordSet", SwordSets.order[index])
+	local function watch(character: Model)
+		character:GetAttributeChangedSignal("SwordStyle"):Connect(show)
 		show()
+	end
+	player.CharacterAdded:Connect(watch)
+	if player.Character then watch(player.Character) end
+	local function nextSet()
+		remote:FireServer("Cycle")
 	end
 	b.Activated:Connect(nextSet)
 	UserInputService.InputBegan:Connect(function(input, processed)
@@ -80,7 +84,7 @@ function TestController:Start()
 			toggleLighting()
 		elseif input.KeyCode == Enum.KeyCode.O then
 			goTrial()
-		elseif input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft then
+		elseif not player:GetAttribute("ChoosingStyle") and (input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft) then
 			nextSet()
 		end
 	end)

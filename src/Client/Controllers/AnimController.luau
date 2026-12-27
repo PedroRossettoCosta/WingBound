@@ -999,8 +999,8 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local key: any, target: { [string]: CFrame }, fade: number
 	local clipFeet: FootLock.ClipSwing? = nil
 	-- a swing keeps the style it started with, so switching styles (P) cannot make it jump
-	if action and not action.swordSet then action.swordSet = SwordSets.current() end
-	local set: SwordSets.SwordSet = if action then action.swordSet else SwordSets.current()
+	if action and not action.swordSet then action.swordSet = SwordSets.current(state.model) end
+	local set: SwordSets.SwordSet = if action then action.swordSet else SwordSets.current(state.model)
 	local swing = MocapPlayer.get(set.clip) or combo
 	if action and not set.finisherStrike and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
 		s.lastStrike = nil
