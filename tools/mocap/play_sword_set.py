@@ -238,7 +238,7 @@ class Feet:
                 best, side = err + (10 if lead > 0.1 else 0), s
         if side:
             g = leg[side]
-            g.update(frm=g["planted"], frot=g["prot"], to=f[side]["ankle"] + vel * time * 0.6, t=0.0)
+            g.update(frm=g["planted"], frot=g["prot"], to=f[side]["ankle"] + vel * time * 0.6, t=0.0, lead=None)
         out = {}
         for s, g in leg.items():
             a = f[s]
@@ -254,7 +254,10 @@ class Feet:
                 op = leg[o]["to"] if leg[o]["to"] is not None else leg[o]["planted"]
                 if dirn is not None and op is not None:
                     gap = flat(to - op) @ dirn
-                    if flat(a["ankle"] - f[o]["ankle"]) @ dirn > 0:
+                    ahead = flat(a["ankle"] - f[o]["ankle"]) @ dirn
+                    if g["lead"] is None or abs(ahead) > 0.35:
+                        g["lead"] = ahead > 0
+                    if g["lead"]:
                         to = to + dirn * max(0, 0.35 - gap)
                     else:
                         to = to - dirn * max(0, gap + 0.35)

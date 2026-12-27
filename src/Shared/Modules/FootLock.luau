@@ -33,6 +33,7 @@ type Leg = {
 	stepFrom: Vector3?,
 	stepTo: Vector3?,
 	stepT: number,
+	lead: boolean?, -- this step goes in front of the other foot (along the travel direction)
 	-- the clip's own steps
 	shown: Vector3?, -- where the ankle was put last frame (world)
 	pin: Vector3?, -- the spot this foot is held on while the clip has it on the ground
@@ -523,6 +524,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			leg.stepFromRot = leg.plantedRot
 			leg.stepTo = fk[bestSide].ankle + vel * stepTime * STEP_LEAD
 			leg.stepT = 0
+			leg.lead = nil
 		end
 	end
 
@@ -539,7 +541,13 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		if not otherPos then
 			return target
 		end
-		local isLead = (flat(fk[side].ankle) - flat(fk[otherSide].ankle)):Dot(dirn2) > 0
+		-- with the feet nearly side by side, keep the choice made earlier in this step (switching makes the foot jump)
+		local ahead = (flat(fk[side].ankle) - flat(fk[otherSide].ankle)):Dot(dirn2)
+		local leg = rig.legs[side]
+		if leg.lead == nil or math.abs(ahead) > MIN_GAP then
+			leg.lead = ahead > 0
+		end
+		local isLead = leg.lead
 		local gap = (flat(target) - flat(otherPos :: Vector3)):Dot(dirn2)
 		if isLead and gap < MIN_GAP then
 			return target + dirn2 * (MIN_GAP - gap)
