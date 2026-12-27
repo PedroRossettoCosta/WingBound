@@ -82,6 +82,24 @@ SwordSets.sets = {
 		attackFade = 0.065,
 		chainFade = 0.05,
 	},
+	-- Kestrel, ROUGH (hits 1 to 3 only, not in `order` yet): one unbroken take, body and arms as recorded and pushed further.
+	-- Built by tools/mocap/build_sword_wild.py. Long coil, violent release, short hang.
+	Wild = {
+		label = "Wild",
+		clip = "TCSwordWild",
+		timing = {
+			{ wind = { {0, 0.050}, {0.60, 0.190}, {1, 0.300} }, rec = { {0, 0.300}, {0.5, 0.460}, {1, 0.560} } },
+			{ wind = { {0, 0.720}, {0.45, 0.860}, {1, 0.980} }, rec = { {0, 0.980}, {0.5, 1.140}, {1, 1.240} } },
+			{ wind = { {0, 1.420}, {0.10, 1.520}, {0.75, 1.860}, {1, 2.000} }, rec = { {0, 2.000}, {0.5, 2.160}, {1, 2.260} } },
+		},
+		strikes = { 1, 2, 3, 1, 2 },
+		heavyStrike = 3,
+		finisherStrike = 2,
+		chains = { [2] = true, [3] = true },
+		attackFade = 0.10,
+		chainFade = 0.03,
+		clipFeet = true,
+	},
 } :: { [string]: SwordSet }
 
 -- What is wrong with a set, or nil. A bad set would raise an error on every animation frame.
