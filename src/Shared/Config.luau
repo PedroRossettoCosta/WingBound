@@ -253,6 +253,9 @@ Config.Camera = table.freeze({
 })
 
 Config.NPC = table.freeze({
+	PATH_HEIGHT = 0.8, -- a target this much higher or lower needs a path, so nobody steps off the side of stairs
+	PATH_REFRESH = 0.7, -- seconds between path searches
+	PATH_REACH = 2.5, -- studs from a waypoint before taking the next one
 	-- How close a player must be before each NPC type engages. Training NPCs only fight up close.
 	AGGRO_RANGE = table.freeze({ Dummy = 0, Sparring = 8, Raider = 35, Captain = 35 }),
 	LEASH_RANGE = 50, -- NPC gives up and walks home if dragged this far from its spot

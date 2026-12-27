@@ -3,7 +3,19 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-27, night)
+## Current state (updated 2026-12-27, 19:20)
+- **Newest (wins over the lines below): the look and sound pass Pedro asked for from the reel.** Golden hour, layered fog, snow, photo stone, worn steel sword, lit lanterns, carved standing stones, dragon statues, new north meadow. New sounds: `docs/sound-ids.md`.
+- **Guides give the tasks now:** Warden Orla (bridge), Instructor Bram (yard), Keeper Linnet (woods), Scout Fenn (outpost). Text and places in `ConfigGuide`, logic in `GuideService`, speech box in `GuideController`. Each except Orla holds the task until heard; a talk happens once per visit to the game. If a guide is missing the task runs anyway.
+- **Outfits:** `World/OutfitBuilder` dresses guides, raiders, Captain and the sparring partner with welded parts (no hit or weight change).
+- **Raiders find the way:** `NPCService.walkTo` uses paths around walls and up stairs (measured: 5 s to a player on the terrace; before, never).
+- **Studio test keys:** K = outpost fights, O = trials, P = sword style, L = light.
+- **Checked in Play by the Producer:** bridge to yard to woods task order, talks skip with Enter, raiders, Captain, end card (enemies beaten by command, not by fighting), landing sound, flat fire arena, 60 fps on Pedro's PC with 671,000 triangles in the woods.
+- **Not checked:** sounds by ear, a real phone, two players, other accounts, a full fair fight at the outpost.
+- **ForgeGUI: 28,786 credits left (19:00).** The Producer went under Pedro's 80,000 floor by not checking. No paid calls until Pedro says so.
+- **Material trap:** if a `WB_*` material shows blank after a reload, its hidden texture bundle is broken. Uploading the same picture gives the same id; change the pixels a little, upload, rebuild the variant in BASE (`WB_Flagstone` was fixed this way).
+- **Next:** staged dragon landing, fly the other five dragons, phone check.
+
+### Earlier on 2026-12-27
 - **This block wins over everything below it.** Branch `feat/demo2`, place `WingBound-dev/WingBound_DEMO2.rbxl`. `WingBound_BASE.rbxl` is the input of `patch_place.py` and now holds the dragon models.
 - **Pedro's play-test (12-27):** all sword sets become fighting styles the player chooses, except Mocap ("they look ass"). Parry sound is good. Fist hit sound is fine, swords need their own flesh sounds. Golden light stays. Each dragon gets its own tasks, Black the hardest and rarest. Trials must be hard and every dragon attack must be visible. Enemies must not attack all at once. No endless parry. Flying must be smooth. The BestWalkAnimR6 pack is not wanted (removed, in no place file).
 - **The six V2 dragons are in the game.** Uploaded to Pedro's account through "Tycoon basico" (unchanged): Red 130383308013812, Brown 72567221422666, Green 79110399711301, Navy 108708102022254, White 96313578346517, Black 81345115323830. They sit in `ReplicatedStorage.DragonModels.<Id>` (place file only). `DragonRig.buildFromModel` keeps their bone root and Motor6Ds. Seats per dragon: `ConfigDragon.SeatHeight`, `SeatForward`.

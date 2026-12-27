@@ -1,5 +1,5 @@
 --!strict
--- Studio only: small test buttons. P / D-pad left = next sword style. L = switch lighting.
+-- Studio only: small test buttons. P / D-pad left = next sword style. L = switch lighting. O = trials. K = outpost.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -62,8 +62,22 @@ function TestController:Start()
 		if remote and remote:IsA("RemoteEvent") then remote:FireServer("TestTrial") end
 	end
 	trial.Activated:Connect(goTrial)
+	local outpost = trial:Clone()
+	outpost.Name = "OutpostShortcut"
+	outpost.Position = trial.Position + UDim2.fromOffset(156, 0)
+	outpost.Size = UDim2.fromOffset(120, 36)
+	outpost.Text = "Outpost (K)"
+	outpost.Parent = gui
+	local function goOutpost()
+		local remote = ReplicatedStorage:FindFirstChild("QuestInput")
+		if remote and remote:IsA("RemoteEvent") then remote:FireServer("TestOutpost") end
+	end
+	outpost.Activated:Connect(goOutpost)
 
 	local player = Players.LocalPlayer
+	player:GetAttributeChangedSignal("QuestModal"):Connect(function()
+		gui.Enabled = player:GetAttribute("QuestModal") ~= true
+	end)
 	local remote = require(Shared:WaitForChild("Modules"):WaitForChild("Net")).get("SwordStyle")
 	local function show()
 		b.Text = `Sword: {SwordSets.current(player.Character).label} (P)`
@@ -84,6 +98,8 @@ function TestController:Start()
 			toggleLighting()
 		elseif input.KeyCode == Enum.KeyCode.O then
 			goTrial()
+		elseif input.KeyCode == Enum.KeyCode.K then
+			goOutpost()
 		elseif not player:GetAttribute("ChoosingStyle") and (input.KeyCode == Enum.KeyCode.P or input.KeyCode == Enum.KeyCode.DPadLeft) then
 			nextSet()
 		end
