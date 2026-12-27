@@ -466,13 +466,13 @@ local function setupTrail(model: Model): Trail?
 	glint.Speed = NumberRange.new(0)
 	glint.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.5),
-		NumberSequenceKeypoint.new(0.3, 2.6),
+		NumberSequenceKeypoint.new(0.3, Impact.GlintPeak),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	glint.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(1, 0.6) })
 	glint.Rotation = NumberRange.new(0, 45)
 	glint.RotSpeed = NumberRange.new(180)
-	glint.LightEmission = 1
+	glint.LightEmission = Impact.ParryEmission
 	glint.LockedToPart = true
 	glint.Parent = a1
 	return trail
@@ -682,6 +682,9 @@ local function parryStop(model: Model?, attacker: boolean)
 	if state.trail then
 		state.trail.Enabled = false
 		state.trail:Clear()
+		local tip = state.trail.Attachment1
+		local glint = tip and tip:FindFirstChild("WB_Glint")
+		if glint and glint:IsA("ParticleEmitter") then glint:Clear() end
 	end
 	state.parry = {
 		release = os.clock() + (if attacker then Impact.ParryAttackerStop else Impact.ParryDefenderStop),
@@ -2037,7 +2040,7 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 		-- Glint at the coil: the "parry now" tell (red = unparryable, dodge it).
 		local delayToCoil = w * KEY_TIMES.coil - (Workspace:GetServerTimeNow() - serverStart)
 		task.delay(math.max(0, delayToCoil), function()
-			if state.action and state.action.keys == keys then
+			if not state.parry and state.action and state.action.keys == keys then
 				emitGlint(state, def.unparryable == true)
 			end
 		end)
