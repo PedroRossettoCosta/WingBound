@@ -24,7 +24,16 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current" }
+-- Weight uses independent segments. Each starts at the preceding 50% cancel
+-- pose, leaving the second half of recovery free to return to guard.
+local function weightTiming(start: number): Timing
+	return {
+		wind = { {0, start}, {1, start + 0.5} },
+		rec = { {0, start + 0.5}, {0.5, start + 0.75}, {1, start + 1} },
+	}
+end
+
+SwordSets.order = { "Current", "Weight" }
 SwordSets.sets = {
 	Current = {
 		label = "Current",
@@ -38,6 +47,21 @@ SwordSets.sets = {
 		strikes = { 1, 2, 3, 4, 2 },
 		chains = { [2] = true, [3] = true },
 		attackFade = 0.12,
+		chainFade = 0.05,
+	},
+	Weight = {
+		label = "Weight",
+		clip = "TCSwordWeight",
+		clipFeet = true,
+		timing = {
+			weightTiming(0), weightTiming(1.25), weightTiming(2.5),
+			weightTiming(3.75), weightTiming(5), weightTiming(6.25),
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		finisherStrike = 5,
+		heavyStrike = 6,
+		chains = {}, -- never interpolate across the unused return-to-guard frames
+		attackFade = 0.065,
 		chainFade = 0.05,
 	},
 } :: { [string]: SwordSet }
