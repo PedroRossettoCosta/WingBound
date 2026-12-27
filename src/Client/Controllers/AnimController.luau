@@ -220,7 +220,7 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
-local TRAIL_LIFETIME = 0.18
+local TRAIL_LIFETIME = Config.Impact.TrailLifetime
 local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
 local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
 local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
@@ -436,10 +436,10 @@ local function setupTrail(model: Model): Trail?
 	trail.Attachment1 = a1
 	trail.Lifetime = TRAIL_LIFETIME
 	trail.MinLength = 0.05
-	trail.LightEmission = 0.7
+	trail.LightEmission = 0.45
 	trail.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 200, 255))
-	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
-	trail.WidthScale = NumberSequence.new(1, 0.4)
+	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - Config.Impact.TrailOpacity), NumberSequenceKeypoint.new(1, 1) })
+	trail.WidthScale = NumberSequence.new(Config.Impact.TrailWidth, 0)
 	trail.Enabled = false
 	trail.Parent = blade
 

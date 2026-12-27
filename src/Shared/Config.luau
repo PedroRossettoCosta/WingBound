@@ -10,6 +10,16 @@ local Config = {}
 local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
+Config.Impact = table.freeze({
+	ReducedMotion = false,
+	TrailLifetime = 0.095,
+	TrailWidth = 0.15, -- fraction of blade length
+	TrailOpacity = 0.54,
+	LightStop = 0.05,
+	HeavyStop = 0.09,
+	Flash = 0.10,
+})
+
 Config.Combat = table.freeze({
 	MIN_HORIZONTAL_LOOK = 0.01,
 	MELEE_UPPER_RAY = 2,
