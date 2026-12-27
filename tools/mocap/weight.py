@@ -86,9 +86,9 @@ READY = V([.74, .02, -2.36, -9, 12])
 WIND = V([[1.63, 1.32, -.36, 101, 48], [-.65, .68, -1.39, -102, 9],
           [1.52, -.52, -.83, 101, -32], [.16, 2.04, -1.12, -6, 111],
           [1.68, -.75, -.44, -7, 1], [1.06, 2.15, -.50, 66, 120]])
-CONTACT = V([[1.84, .18, -1.76, -15, -15], [1.79, .45, -1.59, -14, 4],
-             [1.76, -.16, -1.74, -15, 18], [1.88, .04, -1.82, -16, -16],
-             [1.94, -.51, -1.64, -14, 12], [1.9, -.1, -1.85, -17, -18]])
+CONTACT = V([[2.05, .20, -1.75, -20, 6], [1.79, .45, -1.59, -14, 4],
+             [1.76, -.16, -1.74, -15, 18], [2.08, .11, -1.75, -21, 8],
+             [1.94, -.51, -1.64, -14, 12], [2.07, .01, -1.78, -21, 7]])
 FOLLOW = V([[-.71, -.20, -2.14, -71, -27], [1.98, .39, -.82, 78, -7],
             [-.67, 1.62, -1.24, -62, 48], [.65, -.55, -2.43, -27, -23],
             [1.50, -.28, -2.84, -10, 7], [.18, -.56, -2.47, -45, -21]])
@@ -114,8 +114,10 @@ def feet(i, t):
     # Extend the trailing leg before gathering from the long lunge.
     if i == 4:
         rear += .52 * ease((t-.78)/.28) * (1-recover)
+    # On the long heavy step the rear heel peels up just before root travel.
+    heel = .10*ease((t-.47)/.13)*(1-ease((t-.60)/.18)) if i == 5 else 0
     return (V([.56, -2.86+.26*math.sin(math.pi*front)+.07*math.sin(math.pi*recover), -lead]),
-            V([-.55, -2.86+.22*math.sin(math.pi*back)+(.13*(1-recover)*ease((t-.85)/.15) if i==4 else 0), rear]))
+            V([-.55, -2.86+heel+.22*math.sin(math.pi*back)+(.13*(1-recover)*ease((t-.85)/.15) if i==4 else 0), rear]))
 
 
 def cut(start, hit, follow, t, begin, finish):
@@ -168,14 +170,19 @@ def pose(i, t, source, grip):
     # shoulder and elbow attachments rather than the bounding box centre.
     waist = offset - Y + body @ V([0,.4,0])
     shoulder = waist + torso @ V([.972,1.447,0])
-    wrist = cut(WIND[i], CONTACT[i], FOLLOW[i], t, .60, 1.24)
-    wrist[3:] = cut(WIND[i], CONTACT[i], FOLLOW[i], t, .71, 1.30)[3:]
+    follow_at = 1.30 if i == 2 else 1.24
+    wrist = cut(WIND[i], CONTACT[i], FOLLOW[i], t, .60, follow_at)
+    wrist[3:] = cut(WIND[i], CONTACT[i], FOLLOW[i], t, .68 if i == 2 else .71, 1.30)[3:]
     if t < .60:
         wrist = mix(hand0,WIND[i],ease(t/.60))
-    if i == 4 and 1 < t < 1.30:
+    # Withdraw the point as soon as the shoulder arrives. Otherwise a long
+    # pause leaves too little time for the elbow to fold back into guard.
+    if i == 4 and t >= 1.17:
+        wrist = sample([(1.17,FOLLOW[i]),(1.54,END[i]),(2,READY)],t)
+    elif i == 4 and 1 < t:
         # The tip arrives first, then the shoulder follows into full extension.
-        wrist[:3] = mix(CONTACT[i,:3],FOLLOW[i,:3],ease((t-1)/.17))
-    if t > 1.30:
+        wrist = mix(CONTACT[i],FOLLOW[i],ease((t-1)/.17))
+    elif t > 1.30:
         wrist = sample([(1.30,FOLLOW[i]),(1.50,END[i]),(2,READY)],t)
     local_elbow = V(ATT["RightLowerArm","RightElbow"])
     raw_elbow = mix(raw["RightLowerArm"].point(local_elbow), adjacent["RightLowerArm"].point(local_elbow), u)

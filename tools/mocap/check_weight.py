@@ -11,6 +11,15 @@ for side in ("Left", "Right"):
         BOXES[side+bone] = (.45, .55, .45)
 
 
+def interpolate(a, b, u):
+    # Match shortest-arc quaternion interpolation between consecutive poses.
+    qa, qb = [row[:60].reshape(15,4) for row in (a,b)]
+    qb = qb*np.where((qa*qb).sum(1,keepdims=True)<0,-1,1)
+    theta = np.arccos((qa*qb).sum(1,keepdims=True).clip(0,1))
+    q = (1-u)*np.sinc((1-u)*theta/np.pi)*qa + u*np.sinc(u*theta/np.pi)*qb
+    return np.r_[q.ravel(),(1-u)*a[60:]+u*b[60:]]
+
+
 def check():
     _, grip, data = read(DEST)
     assert len(data) == 450
@@ -43,8 +52,16 @@ def check():
                 else:
                     chest = max(chest,yaw)
             lowest = min(lowest,tip[1])
-            if any(seg_box_hits(sword.point(V([0,-.3,0])), tip, w[p], V(h)) for p,h in BOXES.items()):
-                collisions.append(start+j)
+            for u in (0, .25, .5, .75):
+                if j == 74 and u:
+                    continue
+                sub = world(interpolate(data[start+j],data[start+j+1],u)) if u else w
+                blade = sub["RightHand"] * grip
+                base = blade.point(V([0,-.3,0]))
+                end = blade.point(V([0,-4.4,0]))
+                for p, h in BOXES.items():
+                    if seg_box_hits(base,end,sub[p],V(h)):
+                        collisions.append((i+1,j+u,p))
             for side, goal in zip(("Right","Left"),feet(i,t)):
                 foot = w[side+"Foot"].point(V(ATT[side+"Foot",side+"Ankle"]))
                 foot[2] -= travel(i,t)
