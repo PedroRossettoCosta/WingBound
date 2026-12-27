@@ -23,6 +23,7 @@ function WorldTerrain.setup()
 	terrain:SetMaterialColor(Enum.Material.Rock, PALETTE.BasaltCliff)
 	terrain:SetMaterialColor(Enum.Material.Slate, PALETTE.CliffSlate)
 	terrain:SetMaterialColor(Enum.Material.Grass, PALETTE.CliffGrass)
+	-- Terrain.GrassLength (0.2, short so it never hides attack marks) is saved in the place: scripts may not write it.
 end
 
 function WorldTerrain.cliff(cf: CFrame, size: Vector3, options: CliffOptions)
@@ -66,6 +67,117 @@ function WorldTerrain.cliff(cf: CFrame, size: Vector3, options: CliffOptions)
 		end
 		terrain:FillBlock(cf * CFrame.new(0, half.Y - 3, 0), Vector3.new(size.X - 8, 4, size.Z - 8), Enum.Material.Grass)
 	end
+end
+
+-- Snow on top of rock and grass, soft at the edge. Only the material of top voxels changes, never the shape.
+function WorldTerrain.snow(low: Vector3, high: Vector3, line: number)
+	local region = Region3.new(low, high):ExpandToGrid(4)
+	local origin = region.CFrame.Position - region.Size * 0.5
+	local materials, occupancy = terrain:ReadVoxels(region, 4)
+	local size = materials.Size
+	local fade = ConfigWorld.Snow.FADE
+	for x = 1, size.X do
+		for z = 1, size.Z do
+			local patch = math.noise(x * 0.17 + 0.5, z * 0.17 + 0.5, 7.3) * fade
+			for y = size.Y - 1, 1, -1 do
+				if origin.Y + y * 4 < line + patch then
+					break
+				end
+				if occupancy[x][y][z] > 0 and occupancy[x][y + 1][z] < 0.4 then
+					materials[x][y][z] = Enum.Material.Snow
+				end
+			end
+		end
+	end
+	terrain:WriteVoxels(region, 4, materials, occupancy)
+end
+
+-- Fog bank: slow, wide, soft puffs that take the color of the light.
+function WorldTerrain.fogBank(parent: Instance, name: string, pos: Vector3, area: Vector3, puff: number, rate: number)
+	local bank = Instance.new("Part")
+	bank.Name = name
+	bank.Size = area
+	bank.Position = pos
+	bank.Transparency = 1
+	bank.Anchored = true
+	bank.CanCollide = false
+	bank.CanQuery = false
+	bank.CanTouch = false
+	bank.CastShadow = false
+	local fog = Instance.new("ParticleEmitter")
+	fog.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	fog.Size = NumberSequence.new(puff * 0.7, puff)
+	fog.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.3, 0.72),
+		NumberSequenceKeypoint.new(0.7, 0.72),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	fog.Color = ColorSequence.new(ConfigWorld.Fog.COLOR)
+	fog.LightInfluence = 0.6
+	fog.Rate = rate
+	fog.Lifetime = NumberRange.new(12, 16)
+	fog.Speed = NumberRange.new(0, 0.3)
+	fog.Acceleration = Vector3.new(0.16, 0, 0.08)
+	fog.Rotation = NumberRange.new(0, 360)
+	fog.RotSpeed = NumberRange.new(-5, 5)
+	fog.Parent = bank
+	bank.Parent = parent
+end
+
+export type Trail = { a: Vector2, b: Vector2, width: number }
+export type Glade = { center: Vector2, radius: number, burnt: boolean }
+
+-- Real ground for the woods: photo forest floor, worn dirt trails and loose needle patches that blend into each other.
+-- `top` is the flat walking height. The solid ForestFloor part keeps the exact height for feet and markers.
+-- Glades have no grass blades, so attack marks on the ground stay easy to see.
+function WorldTerrain.forestFloor(low: Vector2, high: Vector2, top: number, trails: { Trail }, glades: { Glade })
+	local FLOOR, PATH, NEEDLES, GLADE, BURNT = 30, 31, 32, 33, 34
+	terrain:SetMaterialSlot(GLADE, Enum.Material.LeafyGrass, "", PALETTE.ForestMoss)
+	terrain:SetMaterialSlot(BURNT, Enum.Material.Basalt, "", PALETTE.ObsidianRock)
+	terrain:SetMaterialSlot(FLOOR, Enum.Material.Grass, "WB_ForestFloor", Color3.fromRGB(226, 220, 196))
+	terrain:SetMaterialSlot(PATH, Enum.Material.Ground, "", PALETTE.ForestPath)
+	terrain:SetMaterialSlot(NEEDLES, Enum.Material.Mud, "", Color3.fromRGB(96, 72, 50))
+	-- 16 voxels thick, or streaming may drop it.
+	local region = Region3.new(Vector3.new(low.X, -64, low.Y), Vector3.new(high.X, 4, high.Y)):ExpandToGrid(4)
+	local origin = region.CFrame.Position - region.Size * 0.5
+	local voxels = terrain:ReadVoxelChannels(region, 4, { "SolidMaterialIndex", "SolidOccupancy" })
+	local index, occupancy = voxels.SolidMaterialIndex, voxels.SolidOccupancy
+	local size = voxels.Size
+	for x = 1, size.X do
+		local wx = origin.X + x * 4 - 2
+		for z = 1, size.Z do
+			local wz = origin.Z + z * 4 - 2
+			local rough = math.noise(wx * 0.09, wz * 0.09, 3.1)
+			local slot = if math.noise(wx * 0.035, wz * 0.035, 11.7) > 0.22 then NEEDLES else FLOOR
+			for _, trail in trails do
+				local ab = trail.b - trail.a
+				local p = Vector2.new(wx, wz)
+				local t = math.clamp((p - trail.a):Dot(ab) / math.max(ab:Dot(ab), 0.01), 0, 1)
+				if (p - trail.a - ab * t).Magnitude < trail.width * 0.5 + rough * 4 then
+					slot = PATH
+					break
+				end
+			end
+			for _, glade in glades do
+				if (Vector2.new(wx, wz) - glade.center).Magnitude < glade.radius + rough * 5 then
+					slot = if glade.burnt then BURNT else GLADE
+					break
+				end
+			end
+			for y = 1, size.Y do
+				if occupancy[x][y][z] < 0.99 then
+					-- Measured: the surface lies at the voxel's top + (occupancy - 0.5) * 4.
+					local fill = math.clamp((top - (origin.Y + y * 4)) / 4 + 0.5, 0, 1)
+					if fill > occupancy[x][y][z] then
+						index[x][y][z] = slot
+						occupancy[x][y][z] = fill
+					end
+				end
+			end
+		end
+	end
+	terrain:WriteVoxelChannels(region, 4, { SolidMaterialIndex = index, SolidOccupancy = occupancy })
 end
 
 return WorldTerrain

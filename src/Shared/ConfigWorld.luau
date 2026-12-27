@@ -65,6 +65,22 @@ local ConfigWorld = {}
 
 ConfigWorld.WORLD_FOLDER_NAME = "Slice"
 ConfigWorld.MAX_PART_BUDGET = 3000
+ConfigWorld.STONE_PHOTO_GAIN = 1.75 -- the stone photos are about half as bright as the built-in stone
+
+-- Snow lies on every upward rock face above LINE, broken up by FADE studs of noise.
+ConfigWorld.Snow = table.freeze({ LINE = 52, FADE = 16, OUTPOST_LINE = 60 })
+
+-- Low rolling fog. Every bank stays below the path it lies next to, so it never hides a jump edge or an attack.
+ConfigWorld.Fog = table.freeze({
+	COLOR = Color3.fromRGB(255, 226, 192),
+	CHASM_LAYERS = 4, -- thin sheets, LAYER_STEP apart: together they fade the canyon out with depth
+	LAYER_STEP = 3.4,
+	CHASM_BANKS = 8,
+	CHASM_SIZE = 32,
+	CHASM_RATE = 2.4,
+	WOODS_SIZE = 13,
+	WOODS_RATE = 1.2,
+})
 
 -- Visual palette: deep slate stonework, sunlit limestone trim, crimson/gold college banners, rich pine canopy.
 ConfigWorld.Palette = table.freeze({
@@ -86,11 +102,11 @@ ConfigWorld.Palette = table.freeze({
 	FlameGold = Color3.fromRGB(255, 176, 84),
 	BeaconCyan = Color3.fromRGB(98, 224, 245),
 	CheckpointGlow = Color3.fromRGB(255, 206, 84),
-	ChasmMist = Color3.fromRGB(162, 184, 214),
-	ChasmDeep = Color3.fromRGB(120, 136, 160),
+	ChasmMist = Color3.fromRGB(240, 210, 180),
+	ChasmDeep = Color3.fromRGB(232, 198, 168),
 	ForestGrass = Color3.fromRGB(70, 86, 46),
 	ForestMoss = Color3.fromRGB(82, 100, 54),
-	ForestPath = Color3.fromRGB(118, 94, 68),
+	ForestPath = Color3.fromRGB(122, 104, 80),
 	PineDark = Color3.fromRGB(44, 70, 42),
 	PineMid = Color3.fromRGB(51, 77, 44),
 	PineBright = Color3.fromRGB(58, 84, 46),
@@ -110,35 +126,36 @@ ConfigWorld.Lighting = table.freeze({
 	Presets = table.freeze({
 		-- Late golden afternoon (docs/style-guide.md, item 1). Needs Lighting.LightingStyle = Realistic in the place file.
 		Epic = table.freeze({
-			ClockTime = 16.3,
-			GeographicLatitude = 38,
-			Brightness = 3,
-			Ambient = Color3.fromRGB(70, 74, 88),
-			OutdoorAmbient = Color3.fromRGB(128, 134, 150),
-			ColorShift_Top = Color3.fromRGB(255, 214, 170),
+			-- Golden hour. This latitude puts the low sun ahead and to the left while crossing the bridge.
+			ClockTime = 17.0,
+			GeographicLatitude = -12,
+			Brightness = 3.2,
+			Ambient = Color3.fromRGB(98, 94, 102),
+			OutdoorAmbient = Color3.fromRGB(160, 150, 154),
+			ColorShift_Top = Color3.fromRGB(255, 198, 134),
 			ColorShift_Bottom = Color3.fromRGB(0, 0, 0),
 			ShadowSoftness = 0.2,
 			GlobalShadows = true,
-			ExposureCompensation = 0.1,
-			AtmosphereDensity = 0.32,
-			AtmosphereOffset = 0.1,
-			AtmosphereColor = Color3.fromRGB(199, 182, 170),
-			AtmosphereDecay = Color3.fromRGB(92, 108, 140),
-			AtmosphereGlare = 0.35,
-			AtmosphereHaze = 1.8,
+			ExposureCompensation = 0.15,
+			AtmosphereDensity = 0.34,
+			AtmosphereOffset = 0.05,
+			AtmosphereColor = Color3.fromRGB(250, 214, 174),
+			AtmosphereDecay = Color3.fromRGB(188, 146, 112),
+			AtmosphereGlare = 0.6,
+			AtmosphereHaze = 2.1,
 			BloomIntensity = 0.35,
 			BloomSize = 20,
 			BloomThreshold = 1.8,
 			Contrast = 0.12,
-			Saturation = 0.02,
-			TintColor = Color3.fromRGB(255, 248, 240),
-			SunRaysIntensity = 0.06,
-			SunRaysSpread = 0.6,
+			Saturation = 0.04,
+			TintColor = Color3.fromRGB(255, 247, 234),
+			SunRaysIntensity = 0.12,
+			SunRaysSpread = 0.8,
 			EnvironmentScale = 1,
 			SunAngularSize = 16,
 			CloudCover = 0.62,
 			CloudDensity = 0.35,
-			CloudColor = Color3.fromRGB(255, 236, 214),
+			CloudColor = Color3.fromRGB(255, 224, 190),
 		}) :: LightingPreset,
 		-- Studio comparison, docs/art/demo2-look.md section 2.
 		Bright = table.freeze({

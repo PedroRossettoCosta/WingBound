@@ -41,7 +41,7 @@ local function detectYardCenter(): Vector3
 	return COLLEGE.YARD_FALLBACK_CENTER
 end
 
-local WINDOW_WARM_COLOR = Color3.fromRGB(255, 180, 90)
+local WINDOW_WARM_COLOR = Color3.fromRGB(255, 150, 60)
 
 local function buildPyramidRoof(
 	ctx: WorldParts.BuilderContext,

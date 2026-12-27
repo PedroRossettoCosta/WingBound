@@ -30,35 +30,6 @@ local function pointToSegmentDist(p: Vector2, seg: Segment2D): number
 	return (p - proj).Magnitude
 end
 
-local function buildTrailSegment(
-	ctx: WorldParts.BuilderContext,
-	parent: Instance,
-	name: string,
-	fromPos: Vector3,
-	toPos: Vector3,
-	width: number,
-	layerIndex: number
-)
-	local delta = Vector3.new(toPos.X - fromPos.X, 0, toPos.Z - fromPos.Z)
-	local len = delta.Magnitude
-	if len < 0.5 then
-		return
-	end
-	local mid = Vector3.new((fromPos.X + toPos.X) * 0.5, WOODS.FLOOR_Y + 0.06 + layerIndex * 0.003, (fromPos.Z + toPos.Z) * 0.5)
-	local cf = CFrame.lookAt(mid, Vector3.new(toPos.X, mid.Y, toPos.Z))
-	WorldParts.part(ctx, {
-		name = name,
-		size = Vector3.new(width, 0.2, len + width * 0.4),
-		cframe = cf,
-		color = PALETTE.ForestPath,
-		material = Enum.Material.Ground,
-		canCollide = false,
-		canQuery = false,
-		castShadow = false,
-		parent = parent,
-	})
-end
-
 local function buildTrailLantern(ctx: WorldParts.BuilderContext, parent: Instance, name: string, pos: Vector3)
 	WorldParts.part(ctx, {
 		name = name .. "_Post",
@@ -122,21 +93,7 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 			true,
 			false
 		)
-	else
-		-- Subtle decorative clearing ring pad so players immediately recognize the bonding arena floor.
-		WorldParts.cylinder(
-			ctx,
-			parent,
-			clearing.name .. "_Ground",
-			Vector3.new(c.X, c.Y - 0.14, c.Z),
-			r - 2,
-			0.22,
-			if clearing.theme == "Scorched" then PALETTE.ObsidianRock else PALETTE.ForestMoss,
-			if clearing.theme == "Scorched" then Enum.Material.Basalt else Enum.Material.LeafyGrass,
-			false,
-			false
-		)
-	end
+	end -- low clearings are painted into the ground (WorldTerrain.forestFloor)
 
 	-- Theme landmarks arranged cleanly around the outer perimeter (radius ~ r - 4) so the center stays clear for combat.
 	local ringR = r - 4
@@ -231,6 +188,10 @@ local function buildMossyBoulder(
 	yawDeg: number
 )
 	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	if WorldParts.prop(ctx, parent, name, "Boulder", base * CFrame.new(0, -0.6 * scale, 0), 4.2 * scale) then
+		WorldParts.prop(ctx, parent, name .. "_Fern", "Fern", base * CFrame.new(3.4 * scale, 0, 1.5 * scale), 2.2 * scale)
+		return
+	end
 	WorldParts.part(ctx, {
 		name = name .. "_Rock",
 		size = Vector3.new(5.0 * scale, 3.2 * scale, 4.4 * scale),
@@ -267,6 +228,9 @@ local function buildFallenLog(
 	yawDeg: number
 )
 	local cf = CFrame.new(groundPos + Vector3.new(0, diameter * 0.42, 0)) * CFrame.Angles(0, math.rad(yawDeg), 0)
+	if WorldParts.prop(ctx, parent, name, "Log", cf * CFrame.new(0, -diameter * 0.55, 0), diameter * 2.6) then
+		return
+	end
 	WorldParts.part(ctx, {
 		name = name .. "_Trunk",
 		size = Vector3.new(length, diameter, diameter),
@@ -472,7 +436,7 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	local floorD = WOODS.MAX_Z - WOODS.MIN_Z + 8
 	local floorMidX = (WOODS.MIN_X + WOODS.MAX_X) * 0.5
 	local floorMidZ = (WOODS.MIN_Z + WOODS.MAX_Z) * 0.5
-	WorldParts.topBlock(
+	local solidFloor = WorldParts.topBlock(
 		ctx,
 		woodsFolder,
 		"ForestFloor",
@@ -483,6 +447,8 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 		true,
 		false
 	)
+
+	solidFloor.Transparency = 1 -- the ground players see is Terrain (WorldTerrain.forestFloor)
 
 	-- Smooth approach road connecting East Woods Gate (X=68) flush against ForestFloor west edge (X=92) with zero Z-fighting.
 	WorldParts.topBlock(
@@ -521,10 +487,24 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	}
 
 	local trailSegments: { Segment2D } = {}
-	for i, seg in trailSpecs do
-		buildTrailSegment(ctx, trailsFolder, `Trail_{i}`, seg.from, seg.to, seg.width, i)
-		table.insert(trailSegments, { a = Vector2.new(seg.from.X, seg.from.Z), b = Vector2.new(seg.to.X, seg.to.Z) })
+	local painted: { WorldTerrain.Trail } = {}
+	for _, seg in trailSpecs do
+		local a, b = Vector2.new(seg.from.X, seg.from.Z), Vector2.new(seg.to.X, seg.to.Z)
+		table.insert(trailSegments, { a = a, b = b })
+		table.insert(painted, { a = a, b = b, width = seg.width })
 	end
+	local glades: { WorldTerrain.Glade } = {}
+	for _, clearing in WOODS.CLEARINGS do
+		local center = Vector2.new(clearing.center.X, clearing.center.Z)
+		table.insert(glades, { center = center, radius = clearing.radius - 1, burnt = clearing.theme == "Scorched" })
+	end
+	WorldTerrain.forestFloor(
+		Vector2.new(WOODS.MIN_X - 4, WOODS.MIN_Z - 4),
+		Vector2.new(WOODS.MAX_X + 4, WOODS.MAX_Z + 4),
+		WOODS.FLOOR_Y,
+		painted,
+		glades
+	)
 
 	-- Warm lantern guideposts at trail junctions so the woods are atmospheric and easy to navigate.
 	local lanternSpots = {
@@ -605,6 +585,19 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	buildFallenLogs(ctx, decorFolder)
 	buildRimPines(ctx, treesFolder)
 	buildValleyRidges(ctx, woodsFolder)
+	WorldTerrain.snow(
+		Vector3.new(WOODS.MIN_X - 40, 40, WOODS.MIN_Z - 60),
+		Vector3.new(WOODS.MAX_X + 60, 110, WOODS.MAX_Z + 60),
+		ConfigWorld.Snow.LINE
+	)
+
+	-- Knee-high fog between the trees, away from the clearings where people fight.
+	local fog = ConfigWorld.Fog
+	local fogFolder = WorldParts.folder(woodsFolder, "Fog")
+	for i, spot in { Vector2.new(140, -50), Vector2.new(140, 55), Vector2.new(215, 0), Vector2.new(262, -70), Vector2.new(265, 70), Vector2.new(335, 0) } do
+		WorldTerrain.fogBank(fogFolder, `WoodsFog_{i}`, Vector3.new(spot.X, 1, spot.Y), Vector3.new(48, 1, 40), fog.WOODS_SIZE, fog.WOODS_RATE)
+		ctx.partCount += 1
+	end
 
 	return woodsFolder
 end
