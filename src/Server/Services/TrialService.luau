@@ -27,7 +27,7 @@ type Attempt = {
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
 local ORANGE = Color3.fromRGB(255, 150, 0)
-local FIRE = Color3.fromRGB(255, 62, 0) -- neon and bloom make it lighter on screen
+local FIRE = Color3.fromRGB(255, 85, 0) -- neon and bloom make it lighter on screen
 local FLAT = Vector3.new(1, 0, 1)
 
 local active: {[Player]: Attempt} = {}
@@ -489,11 +489,13 @@ function tasks.Stones(p, a, t)
 		local fire: (() -> boolean)? = nil
 		local nextFire = os.clock() + 1.5
 		local standing: number? = nil
+		local touching: number? = nil
+		local since = 0
 		for index, stone in stones do
 			if distance(a, stone.Position) <= 3 then standing = index end
 		end
 		while true do
-			say(p, a, string.format("Walk over the stones in the same order  %d/%d", step - 1, t.count))
+			say(p, a, string.format("Stop on the stones in the same order  %d/%d", step - 1, t.count))
 			coroutine.yield()
 			if t.fire and os.clock() >= nextFire then
 				nextFire = os.clock() + rng:NextNumber(2, 3.2)
@@ -506,6 +508,9 @@ function tasks.Stones(p, a, t)
 			for index, stone in stones do
 				if distance(a, stone.Position) <= 3 then on = index end
 			end
+			-- Running across a stone (away from fire) does not count, stopping on it does.
+			if on ~= touching then touching, since = on, os.clock() end
+			if on and on ~= standing and os.clock() - since < C.StoneHold then continue end
 			if on and on ~= standing then
 				if on == order[step] then
 					stones[on].Color = bright
