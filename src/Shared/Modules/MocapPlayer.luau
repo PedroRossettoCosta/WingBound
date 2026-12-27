@@ -157,6 +157,30 @@ function MocapPlayer.blend(a: { [string]: CFrame }, b: { [string]: CFrame }, w: 
 	return out
 end
 
+-- Blend the hips from one turn to another without unwinding a spin the wrong way round. A plain Lerp takes the
+-- shortest way and changes its mind when the goal passes 180 degrees. This keeps the way it started with for the whole
+-- fade (memo: a new empty table per fade), and a body that is still spinning (spin: signed degrees/s about up, 0 if
+-- not) finishes its turn when that is not much further than going back.
+local FINISH_TURN = math.rad(135)
+export type TurnMemo = { axis: Vector3?, long: boolean? }
+function MocapPlayer.blendTurn(a: CFrame, b: CFrame, w: number, spin: number, memo: TurnMemo): CFrame
+	local axis, angle = (a.Rotation:Inverse() * b.Rotation):ToAxisAngle()
+	if angle < 1e-4 then
+		return a:Lerp(b, w)
+	end
+	local long
+	if memo.axis then
+		long = axis:Dot(memo.axis) < 0 and (angle > math.pi / 2 or memo.long == true)
+	else
+		long = angle > FINISH_TURN and axis.Y * spin < 0
+	end
+	if long then
+		axis, angle = -axis, 2 * math.pi - angle
+	end
+	memo.axis, memo.long = axis, angle > math.pi
+	return a.Rotation * CFrame.fromAxisAngle(axis, angle * w) + a.Position:Lerp(b.Position, w)
+end
+
 -- One hit of a multi-hit combo clip: { start, strike, finish } in clip seconds. Hits chain end-to-start.
 function MocapPlayer.segment(clip: Clip, hit: number): (number, number, number)
 	local s = clip.strikes

@@ -24,7 +24,7 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current", "Mocap", "Weight", "Handmade" }
+SwordSets.order = { "Current", "Mocap", "Weight", "Handmade", "Wild" }
 SwordSets.sets = {
 	Current = {
 		label = "Current",
@@ -102,6 +102,27 @@ SwordSets.sets = {
 		clipFeet = true, -- the steps are keyed for the 1.5 / 3 / 4 stud lunges
 		attackFade = 0.12,
 		chainFade = 0.05,
+	},
+	-- Kestrel: not fencing. Shoulder drop, rip up, full turn in the air, falling chop, low charge; heavy = leap. Hits 1 to 3 are one
+	-- unbroken recording pushed further. Built by tools/mocap/build_sword_wild.py. Long coil, violent release, short hang.
+	Wild = {
+		label = "Wild",
+		clip = "TCSwordWild",
+		timing = {
+			{ wind = { {0, 0.050}, {0.60, 0.190}, {1, 0.300} }, rec = { {0, 0.300}, {0.5, 0.460}, {1, 0.560} } },
+			{ wind = { {0, 0.720}, {0.45, 0.860}, {1, 0.983} }, rec = { {0, 0.983}, {0.5, 1.140}, {1, 1.240} } },
+			{ wind = { {0, 1.420}, {0.07, 1.500}, {1, 2.000} }, rec = { {0, 2.000}, {0.5, 2.160}, {1, 2.260} } },
+			{ wind = { {0, 2.560}, {0.07, 2.565}, {0.42, 2.680}, {0.72, 2.790}, {1, 2.917} }, rec = { {0, 2.917}, {0.5, 3.080}, {1, 3.180} } },
+			{ wind = { {0, 3.400}, {0.32, 3.500}, {0.62, 3.590}, {1, 3.733} }, rec = { {0, 3.733}, {0.5, 3.950}, {1, 4.250} } },
+			{ wind = { {0, 4.750}, {1, 5.383} }, rec = { {0, 5.383}, {0.27, 5.540}, {1, 5.960} } }, -- heavy: Dragon drop
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		heavyStrike = 6,
+		finisherStrike = 5,
+		chains = { [2] = true, [3] = true, [4] = true, [5] = true },
+		attackFade = 0.10,
+		chainFade = 0.03,
+		clipFeet = true,
 	},
 } :: { [string]: SwordSet }
 

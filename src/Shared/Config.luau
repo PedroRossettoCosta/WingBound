@@ -40,9 +40,16 @@ Config.Impact = table.freeze({
 	FallTime = 0.36,
 	FloorBlend = 0.12,
 	RiseTime = 0.66,
+	KnockdownImmunity = 1.5, -- after standing up
 	BlendIn = 0.055,
 	BlendOut = 0.12,
 	FlinchRoll = 13,
+	-- Light-hit waist pitch, twist and roll in degrees. Twist and roll follow the cut.
+	LightFlinches = {
+		Vector3.new(-5, 6, 13),
+		Vector3.new(3, 12, 9),
+		Vector3.new(-8, 3, 16),
+	},
 	PushDistance = 3.6,
 	PushTime = 0.20,
 	PathStep = 0.6,
@@ -172,6 +179,7 @@ Config.ClipFeet = table.freeze({
 	LAG = 0.035, -- seconds the body may run behind the clip during the lunge (adds LAG x lunge speed to MAX_ERROR)
 	DOWN_HEIGHT = 0.08, -- studs above standing height at which a foot still counts as on the ground
 	BLEND = 0.07, -- seconds a lifted foot takes from the held spot back to the clip
+	SPIN_SPEED = 450, -- degrees/s the clip turns the hips: from here on the feet always follow the clip (also in a leap)
 })
 
 Config.Camera = table.freeze({

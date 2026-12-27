@@ -27,7 +27,7 @@ local COLORS = {
 local FXController = {}
 local Impact = Config.Impact
 local Mocap = require(Shared:WaitForChild("Modules"):WaitForChild("MocapPlayer"))
-export type Reaction = {release: number, strong: boolean, down: boolean, side: number}
+export type Reaction = {release: number, strong: boolean, down: boolean, side: number, variant: number?}
 
 -- The server owns displacement and the downed interval. These clips only
 -- change joint poses, including a short crossfade between prone poses.
@@ -55,8 +55,17 @@ function FXController.sampleReaction(hit: Reaction, clock: number): ({[string]: 
 	else
 		if hit.side < 0 then clip = Mocap.mirrored(clip) end
 		pose = Mocap.sample(clip, clip.length * elapsed / duration)
-		local roll = math.rad(Impact.FlinchRoll) * hit.side * math.sin(math.pi * elapsed / duration)
-		pose.Waist = CFrame.Angles(0, 0, roll) * pose.Waist
+		local pulse = math.sin(math.pi * elapsed / duration)
+		local pitch, twist, roll = 0, 0, Impact.FlinchRoll
+		if not hit.strong then
+			local bend = Impact.LightFlinches[hit.variant or 1]
+			pitch, twist, roll = bend.X, bend.Y, bend.Z
+		end
+		pose.Waist = CFrame.Angles(
+			math.rad(pitch) * pulse,
+			math.rad(twist) * hit.side * pulse,
+			math.rad(roll) * hit.side * pulse
+		) * pose.Waist
 	end
 	return pose, weight
 end
@@ -76,7 +85,7 @@ end
 local soundCue = Instance.new("BindableEvent")
 FXController.SoundCue = soundCue.Event
 
-type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number}
+type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number, breakStart: number?, breakDuration: number?}
 type Burst = {anchor: Attachment, light: PointLight, sparks: ParticleEmitter,
 	dust: ParticleEmitter, lines: {Part}, start: number, direction: Vector3}
 local flashes: {Flash} = {}
@@ -94,6 +103,7 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 	for _, candidate in flashes do
 		if candidate.highlight.Adornee == model then
 			if color == COLORS.Break and candidate.highlight.FillColor == COLORS.Hit then
+				candidate.breakStart, candidate.breakDuration = now, duration
 				candidate.highlight.OutlineColor = color
 				candidate.rim = 0
 				return
@@ -105,6 +115,8 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 	end
 	-- Sweep warning = orange-red rim. Damage = saturated red fill with no rim.
 	local h = slot.highlight
+	if h.Adornee ~= model then slot.breakStart, slot.breakDuration = nil, nil end
+	if color == COLORS.Break then slot.breakStart, slot.breakDuration = now, duration end
 	slot.started, slot.duration, slot.fill = now, duration, fill
 	slot.rim = if color == COLORS.Hit then 1 else 0
 	h.FillColor, h.OutlineColor = color, color
@@ -216,6 +228,12 @@ local function render(dt: number)
 	for _, slot in flashes do
 		local h = slot.highlight
 		if not h.Enabled then continue end
+		local start, duration = slot.breakStart, slot.breakDuration
+		if start and duration and now < start + duration and now >= slot.started + slot.duration then
+			-- Resume the original fade without extending the break.
+			slot.started, slot.duration, slot.fill, slot.rim = start, duration, 0.45, 0
+			h.FillColor, h.OutlineColor = COLORS.Break, COLORS.Break
+		end
 		local k = math.clamp((now-slot.started)/slot.duration,0,1)
 		h.FillTransparency = slot.fill + (1-slot.fill)*k*k
 		h.OutlineTransparency = slot.rim + (1-slot.rim)*k*k

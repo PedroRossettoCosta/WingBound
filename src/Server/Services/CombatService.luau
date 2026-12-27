@@ -58,6 +58,7 @@ export type Entity = {
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
+	knockdownReadyAt: number,
 
 	sprintHeld: boolean,
 	sprinting: boolean,
@@ -263,7 +264,12 @@ local function pushBack(e: Entity, away: Vector3)
 			local delta = direction * step
 			local nextPos = root.Position + delta
 			local edge = nextPos + direction * Impact.EdgeMargin
-			if workspace:Blockcast(root.CFrame, Impact.PathBox, delta, params)
+			-- Blockcast misses walls already overlapping the starting box.
+			local probe = direction * (step + Impact.PathBox.Z / 2)
+			if workspace:Raycast(root.Position, probe, params)
+				or workspace:Raycast(root.Position + side, probe, params)
+				or workspace:Raycast(root.Position - side, probe, params)
+				or workspace:Blockcast(root.CFrame, Impact.PathBox, delta, params)
 				or not supported(nextPos) or not supported(edge)
 				or not supported(edge + side) or not supported(edge - side) then return end
 			root.AssemblyLinearVelocity = Vector3.zero
@@ -294,6 +300,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 				local count = (player:GetAttribute("YardDefenses") or 0) + 1
 				player:SetAttribute("YardDefenses", math.min(count, QuestConfig.YardDefenses))
 				player:SetAttribute("YardReleaseHint", nil)
+				player:SetAttribute("YardCooldownHintUntil", nil)
 			else
 				player:SetAttribute("YardReleaseHint", true)
 			end
@@ -335,12 +342,19 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local strong = finisher or def == ATTACKS.PlayerHeavy or def == ATTACKS.FistHeavy or def == ATTACKS.NpcHeavy
 	local interrupt = canInterrupt(attacker, target)
 	local behavior = target.model:GetAttribute("Behavior")
-	local down = strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
+	local recovering = strong and t < target.knockdownReadyAt
+	local down = not recovering and strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
 	fx(Net.FX.Hit, target.model, attacker.model, {
 		attack = attackName, strong = strong, finisher = finisher, down = down,
+		interrupt = interrupt and not (recovering and counterHit),
 		side = if attacker.comboIndex % 2 == 0 then -1 else 1,
 	})
-	if not interrupt or not isAlive(target) then return end
+	-- A protected windup keeps both its animation and its lunge.
+	if recovering or not interrupt or not isAlive(target) then return end
+	if counterHit and target.isNpc then
+		local lunge = target.root:FindFirstChild("WB_Lunge")
+		if lunge and lunge:IsA("Attachment") then lunge:Destroy() end
+	end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
@@ -351,7 +365,9 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	if down then
-		stun(target, Impact.HeavyStop + Impact.FallTime + Impact.FloorBlend + Impact.RiseTime)
+		local duration = Impact.HeavyStop + Impact.FallTime + Impact.FloorBlend + Impact.RiseTime
+		target.knockdownReadyAt = t + duration + Impact.KnockdownImmunity
+		stun(target, duration)
 		local away = (target.root.Position - attacker.root.Position) * Vector3.new(1, 0, 1)
 		task.delay(Impact.HeavyStop, pushBack, target, away)
 	elseif strong and target.isNpc and behavior == "Captain" then
@@ -604,6 +620,7 @@ local function lungeNpc(e: Entity, def: Config.AttackDef, token: number)
 		end
 		local duration = def.windup * (1 - LUNGE_START)
 		local attachment = Instance.new("Attachment")
+		attachment.Name = "WB_Lunge"
 		attachment.Parent = root
 		local velocity = Instance.new("LinearVelocity")
 		velocity.Attachment0 = attachment
@@ -613,9 +630,8 @@ local function lungeNpc(e: Entity, def: Config.AttackDef, token: number)
 		velocity.PlaneVelocity = Vector2.new(look.Unit.X, look.Unit.Z) * (travel / duration)
 		velocity.MaxForce = math.huge
 		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-		velocity.Parent = root
+		velocity.Parent = attachment
 		task.delay(duration, function()
-			velocity:Destroy()
 			attachment:Destroy()
 		end)
 	end)
@@ -896,6 +912,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
+		knockdownReadyAt = 0,
 		sprintHeld = false,
 		sprinting = false,
 		phase = "Idle",

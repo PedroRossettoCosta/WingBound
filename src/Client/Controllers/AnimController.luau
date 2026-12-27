@@ -277,6 +277,7 @@ type State = {
 	isNpc: boolean,
 	trail: Trail?,
 	impact: CombatFX.Reaction?,
+	lightVariant: number?,
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
 	stanceLowerW: number, -- how much the combat stance owns the legs (1 standing, low while walking)
@@ -1113,10 +1114,24 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		s.mocapFrom = table.clone(state.lastWritten)
 		s.mocapFadeStart = now
 		s.mocapFadeDur = fade
+		s.mocapTurn = {}
+		s.mocapTurnSpin = if math.abs(s.mocapSpin or 0) > Config.ClipFeet.SPIN_SPEED then s.mocapSpin else 0
 	end
 	local k = math.clamp((now - (s.mocapFadeStart or 0)) / math.max(s.mocapFadeDur or fade, 1e-3), 0, 1)
 	k = k * k * (3 - 2 * k) -- smoothstep
 	local pose = if s.mocapFrom and k < 1 then MocapPlayer.blend(s.mocapFrom, target, k) else target
+	if k < 1 and s.mocapFrom and s.mocapFrom.Root and target.Root then
+		pose = table.clone(pose)
+		pose.Root = MocapPlayer.blendTurn(s.mocapFrom.Root, target.Root, k, s.mocapTurnSpin, s.mocapTurn)
+	end
+	-- how fast the hips turn right now, for the next crossfade
+	if pose.Root and dt > 0 then
+		local look = pose.Root.LookVector
+		local yaw = math.atan2(-look.X, -look.Z)
+		local last = s.mocapYaw or yaw
+		s.mocapSpin = math.deg((yaw - last + math.pi) % (2 * math.pi) - math.pi) / dt
+		s.mocapYaw = yaw
+	end
 
 	-- Feet: pin planted feet to the ground while standing/walking on the ground (not attacking, sprinting
 	-- or in the air), so the walk doesn't glide.
@@ -1577,6 +1592,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 	local hasSword = model:GetAttribute("HasSword") == true
 
 	local defending = if isMe then InputController.isDefending else model:GetAttribute("Defending") == true
+	if defending and state.impact and Players:GetPlayerFromCharacter(model) then state.impact = nil end
 	local broken = model:GetAttribute("Broken") == true
 	state.blockW += ((if defending and not broken then 1 else 0) - state.blockW) * math.min(1, dt * BLOCK_BLEND_SPEED)
 	state.brokenW += ((if broken then 1 else 0) - state.brokenW) * math.min(1, dt * BROKEN_BLEND_SPEED)
@@ -1965,6 +1981,11 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
+	if kind == Net.FX.Parry or kind == Net.FX.Dash then
+		local model = asModel(a)
+		local state = model and _states[model]
+		if model and state and Players:GetPlayerFromCharacter(model) then state.impact = nil end
+	end
 	if kind == Net.FX.Sheath then
 		local model = asModel(a)
 		local state = model and getState(model)
@@ -1988,13 +2009,19 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		local release = hitStop(asModel(b), if strong then Impact.HeavyStop else Impact.LightStop)
 		local model = asModel(a)
 		local state = model and getState(model)
-		if kind == Net.FX.Hit and state and type(extra) == "table" then
+		if kind == Net.FX.Hit and state and type(extra) == "table" and extra.interrupt ~= false then
 			local prior = state.impact
 			if not prior or not prior.down or extra.down then
 				local root = state.model:FindFirstChild("HumanoidRootPart")
 				local cut = CombatFX.direction(b, extra)
 				local side = if root and root:IsA("BasePart") and cut:Dot(root.CFrame.RightVector) > 0 then -1 else 1
-				state.impact = {release = release, down = extra.down, strong = strong, side = side}
+				if not strong then
+					state.lightVariant = (state.lightVariant or 0) % #Impact.LightFlinches + 1
+				end
+				state.impact = {
+					release = release, down = extra.down, strong = strong, side = side,
+					variant = state.lightVariant,
+				}
 			end
 		end
 	elseif kind == Net.FX.Stagger then

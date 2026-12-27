@@ -100,9 +100,9 @@ class Feet:
 
     def __init__(self):
         self.C = clip_feet_config()
-        self.leg = {s: dict(planted=None, prot=None, frm=None, frot=None, to=None, t=0.0, shown=None, pin=None, off=None, offt=0.0, lift=0.0, hop=False) for s in self.SIDES}
+        self.leg = {s: dict(planted=None, prot=None, frm=None, frot=None, to=None, t=0.0, shown=None, pin=None, off=None, offt=0.0, lift=0.0, hop=False, srot=None, rfrom=None, rt=0.0) for s in self.SIDES}
         self.sink, self.lean, self.swing, self.off = 0.0, np.zeros(3), None, True
-        self.mode, self.lt = "step", 0.0
+        self.mode, self.lt, self.look = "step", 0.0, None
         self.len = {s: (np.linalg.norm(rt.att(s + "UpperLeg", s + "Knee") - rt.att(s + "UpperLeg", s + "Hip")),
                         np.linalg.norm(rt.att(s + "LowerLeg", s + "Ankle") - rt.att(s + "LowerLeg", s + "Knee"))) for s in self.SIDES}
         rest = fk(np.array([0, 0, 0, 1.0] * 15 + [0, 0, 0]))
@@ -123,13 +123,30 @@ class Feet:
                 self.swing, self.off = clip[0], False
             if clip[2] != "lunge" and speed > self.C["WALK_SPEED"]:
                 self.off = True
-        use = clip is not None and not self.off
+        use, follow, rots = clip is not None and not self.off, False, {}
+        if clip:
+            look = flat(-quat_to_mat(row[:4])[:, 2])
+            if np.linalg.norm(look) > 0.1:
+                look = unit(look)
+                if self.look is not None:
+                    follow = np.degrees(np.arccos(np.clip(look @ self.look, -1, 1))) / dt > self.C["SPIN_SPEED"]
+                self.look = look
+            follow = follow or min(raw[s]["ankle"][1] for s in self.SIDES) - pos[1] - self.rest > self.C["DOWN_HEIGHT"]
+            use = use or follow
         target = {}
         if use:
             for s, g in self.leg.items():
                 c = raw[s]["ankle"]
                 if g["off"] is None:
                     g["off"], g["offt"], g["pin"], g["hop"] = (g["shown"] - c if g["shown"] is not None else np.zeros(3)), 0.0, None, False
+                    g["rfrom"], g["rt"] = g["srot"], 0.0
+                ft = raw[s]["ft"]
+                if g["rfrom"] is not None:
+                    g["rt"] += dt
+                    ft = turn(g["rfrom"], ft, smooth(g["rt"] / self.C["BLEND"]))
+                    if g["rt"] >= self.C["BLEND"]:
+                        g["rfrom"] = None
+                rots[s] = ft
                 g["offt"] += dt
                 if g["offt"] >= self.C["BLEND"]:
                     g["hop"] = False
@@ -140,7 +157,7 @@ class Feet:
                         g["off"], g["offt"] = np.array([0, g["off"][1] * ease, 0]), 0.0
                         ease = 1
                     if np.linalg.norm(g["pin"] - flat(c)) > clip[1]:
-                        if clip[2] == "before":  # the clip moved the foot, not the body: take a quick step to it
+                        if clip[2] == "before" or follow:  # the clip moved the foot, not the body: take a quick step to it
                             g["off"], g["offt"], g["hop"] = g["pin"] - flat(c) + np.array([0, g["off"][1] * ease, 0]), 0.0, True
                             target[s] = c + g["off"]
                             g["pin"] = None
@@ -155,12 +172,13 @@ class Feet:
                     target[s] = c + g["off"] * ease
                     if g["hop"]:
                         target[s] = target[s] + [0, HOP * np.sin(np.pi * g["offt"] / self.C["BLEND"]), 0]
-                g["planted"], g["prot"] = flat(target[s]), raw[s]["ft"]
+                g["planted"], g["prot"] = flat(target[s]), ft
                 g["frm"] = g["to"] = g["frot"] = None
-        if not use or self.off:
+        use = use and (follow or not self.off)
+        if not use:
             for g in self.leg.values():
-                g["pin"] = g["off"] = None
-        goal = 0 if use and not self.off else min(speed / 6, 1) * 0.22
+                g["pin"] = g["off"] = g["rfrom"] = None
+        goal = 0 if use else min(speed / 6, 1) * 0.22
         self.sink += (goal - self.sink) * min(1, dt * 8)
         self.lean = self.lean + (np.array([vel[2], 0, -vel[0]]) * np.radians(6) / 7 - self.lean) * min(1, dt * 6)
         sink = self.sink
@@ -172,15 +190,15 @@ class Feet:
         row[60:63] = L @ row[60:63] - [0, sink, 0]
         f, lt = self.chain(row, pos)
         feet = {}
-        if use and not self.off:
+        if use:
             for s in self.SIDES:
-                feet[s] = (target[s], raw[s]["ft"], f[s]["knee"])
+                feet[s] = (target[s], rots[s], f[s]["knee"])
         else:
             # a swing that gave up the clip's feet stands on the floor: no clip lift, no tilt from the lean
             ground = pos[1] + self.rest if clip else None
             feet = self.planted(f, vel, speed, dt, sink, walking, ground)
         # changing between the three ways of standing eases the height, so the foot does not pop
-        mode = "clip" if use and not self.off else "held" if clip else "step"
+        mode = "clip" if use else "held" if clip else "step"
         if mode != self.mode:
             for s, g in self.leg.items():
                 g["lift"] = g["shown"][1] - feet[s][0][1] if g["shown"] is not None else 0.0
@@ -196,7 +214,7 @@ class Feet:
             for j, m in ((s + "Hip", lt.T @ ul), (s + "Knee", ul.T @ ll), (s + "Ankle", ll.T @ ft)):
                 i = rt.JOINT_ORDER.index(j) * 4
                 row[i:i + 4] = mat_to_quat(m)
-            self.leg[s]["shown"] = ank
+            self.leg[s]["shown"], self.leg[s]["srot"] = ank, ft
         return row
 
     def planted(self, f, vel, speed, dt, sink, walking, ground):
@@ -220,7 +238,7 @@ class Feet:
                 best, side = err + (10 if lead > 0.1 else 0), s
         if side:
             g = leg[side]
-            g.update(frm=g["planted"], frot=g["prot"], to=f[side]["ankle"] + vel * time * 0.6, t=0.0)
+            g.update(frm=g["planted"], frot=g["prot"], to=f[side]["ankle"] + vel * time * 0.6, t=0.0, lead=None)
         out = {}
         for s, g in leg.items():
             a = f[s]
@@ -236,7 +254,10 @@ class Feet:
                 op = leg[o]["to"] if leg[o]["to"] is not None else leg[o]["planted"]
                 if dirn is not None and op is not None:
                     gap = flat(to - op) @ dirn
-                    if flat(a["ankle"] - f[o]["ankle"]) @ dirn > 0:
+                    ahead = flat(a["ankle"] - f[o]["ankle"]) @ dirn
+                    if g["lead"] is None or abs(ahead) > 0.35:
+                        g["lead"] = ahead > 0
+                    if g["lead"]:
                         to = to + dirn * max(0, 0.35 - gap)
                     else:
                         to = to - dirn * max(0, gap + 0.35)
@@ -272,6 +293,30 @@ def blend(a, b, k):
     return o
 
 
+def blend_turn(a, b, w, spin, memo):
+    """MocapPlayer.blendTurn for two root quaternions"""
+    A, B = quat_to_mat(a), quat_to_mat(b)
+    q = mat_to_quat(A.T @ B)
+    q = q if q[3] >= 0 else -q
+    n = np.linalg.norm(q[:3])
+    if n < 1e-5:
+        return b if w >= 0.5 else a
+    axis, ang = q[:3] / n, 2 * np.arctan2(n, q[3])
+    if "axis" in memo:
+        flip = axis @ memo["axis"] < 0 and (ang > np.pi / 2 or memo["long"])
+    else:
+        flip = ang > np.radians(135) and axis[1] * spin < 0
+    if flip:
+        axis, ang = -axis, 2 * np.pi - ang
+    memo["axis"], memo["long"] = axis, ang > np.pi
+    return mat_to_quat(A @ quat_to_mat(np.append(axis * np.sin(ang * w / 2), np.cos(ang * w / 2))))
+
+
+def yaw(q):
+    m = quat_to_mat(q)
+    return np.degrees(np.arctan2(m[0, 2], m[2, 2]))
+
+
 def fk(row):
     w = {"HumanoidRootPart": rt.CF()}
     for i, j in enumerate(rt.JOINT_ORDER):
@@ -283,7 +328,7 @@ def fk(row):
 
 def play(S, rows, fps, attacks, guard, move=None):
     """attacks: (time, "light" | "heavy", combo). move: dict(lunge, walk, side, lag, raw). Returns rows, body position, events."""
-    move = {**dict(lunge=1.0, walk=0.0, side=False, lag=1, raw=False), **(move or {})}
+    move = {**dict(lunge=1.0, walk=0.0, side=False, lag=1, raw=False, stop=None, plain=False), **(move or {})}
     feet = None if move["raw"] else Feet()
     way = np.array([1.0, 0, 0]) if move["side"] else np.array([0, 0, -1.0])
     LAG = clip_feet_config()["LAG"]
@@ -296,6 +341,7 @@ def play(S, rows, fps, attacks, guard, move=None):
     cur, prev_t, last, linger = None, 0.0, None, -9
     pos, queue, swings = np.zeros(3), [np.zeros(3)] * int(move["lag"]), 0
     todo = list(attacks)
+    memo, turn_from, spin, turn_spin, last_yaw, limit_spin = {}, None, 0, 0, None, clip_feet_config()["SPIN_SPEED"]
     for f in range(int(end * FPS)):
         now = f / FPS
         if todo and now >= todo[0][0] - 1e-6:
@@ -306,6 +352,8 @@ def play(S, rows, fps, attacks, guard, move=None):
             cur = dict(t0=t0, w=w, r=r, s=strike, start=prev_t if chained else None, lunge=lunge * (2 if kind == "light" and combo == 5 else 1), n=combo, hit=False)
             frm, fade0, dur, linger = shown, now, S["chain"] if chained else S["fade"], -9
             swings += 1
+        if cur and move["stop"] and now >= move["stop"]:  # cut off by a block, dash or stagger
+            cur, linger = None, -9
         if cur and now - cur["t0"] > cur["w"] + cur["r"]:
             linger, lin0, lint, cur = now + 0.35, now, prev_t, None
             frm, fade0, dur, key = shown, now, 0.12, "linger"
@@ -325,7 +373,15 @@ def play(S, rows, fps, attacks, guard, move=None):
                 frm, fade0, dur, key = shown, now, 0.4, "idle"
             target = guard
         k = np.clip((now - fade0) / dur, 0, 1)
-        shown = blend(frm, target, k * k * (3 - 2 * k))
+        k = k * k * (3 - 2 * k)
+        if turn_from is not frm:
+            turn_from, memo, turn_spin = frm, {}, spin if abs(spin) > limit_spin else 0
+        shown = blend(frm, target, k)
+        if k < 1 and not move["plain"]:
+            shown[:4] = blend_turn(frm[:4], target[:4], k, turn_spin, memo)
+        y = yaw(shown[:4])
+        spin = ((y - (y if last_yaw is None else last_yaw) + 180) % 360 - 180) * FPS
+        last_yaw = y
         vel, limit, phase = way * move["walk"], 0, "after"
         if cur:
             e, fast = now - cur["t0"], cur["lunge"] / (0.4 * cur["w"])
