@@ -14,7 +14,7 @@ export type SwordSet = {
 	heavyStrike: number?, -- nil = same table as the lights (combo 0)
 	finisherStrike: number?, -- nil = the procedural thrust
 	chains: { [number]: boolean }, -- strikes that continue from the clip time where the previous one stopped
-	clipFeet: boolean?, -- true = the clip's own footwork during a swing; nil = planted feet with procedural steps
+	clipFeet: boolean?, -- true = the clip's own steps while the body moves as they expect (Config.ClipFeet); nil = planted feet with procedural steps
 	attackFade: number,
 	chainFade: number,
 }
@@ -24,7 +24,7 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current", "Handmade" }
+SwordSets.order = { "Current", "Mocap", "Weight", "Handmade" }
 SwordSets.sets = {
 	Current = {
 		label = "Current",
@@ -40,16 +40,58 @@ SwordSets.sets = {
 		attackFade = 0.12,
 		chainFade = 0.05,
 	},
-	-- Keyed by hand (tools/blender/handmade_sword.py). Strikes: 1 down from the right, 2 rising backhand,
-	-- 3 overhead, 4 flat backhand, 5 thrust, 6 two-handed overhead (heavy).
+	-- Kestrel: cuts from recordings (T.C. Sword, Mixamo one-handed, Unreal punch); steps, hip height and turn limits by hand, near
+	-- recorded speed. Built by tools/mocap/build_sword_mocap.py; clip seconds = game seconds from coil to end of cut.
+	Mocap = {
+		label = "Mocap",
+		clip = "TCSwordMocap",
+		timing = {
+			{ wind = { {0, 0.030}, {0.45, 0.400}, {1, 0.533} }, rec = { {0, 0.533}, {0.5, 0.700}, {1, 0.800} } },
+			{ wind = { {0, 0.967}, {0.45, 1.117}, {1, 1.250} }, rec = { {0, 1.250}, {0.5, 1.417}, {1, 1.517} } },
+			{ wind = { {0, 1.683}, {0.45, 1.833}, {1, 1.967} }, rec = { {0, 1.967}, {0.5, 2.133}, {1, 2.233} } },
+			{ wind = { {0, 2.400}, {0.45, 2.550}, {1, 2.683} }, rec = { {0, 2.683}, {0.5, 2.850}, {1, 2.950} } },
+			{ wind = { {0, 3.117}, {0.45, 3.267}, {1, 3.400} }, rec = { {0, 3.400}, {0.5, 3.567}, {1, 3.867} } },
+			{ wind = { {0, 4.167}, {1, 4.800} }, rec = { {0, 4.800}, {0.4, 5.033}, {1, 5.450} } }, -- heavy: leaping overhead
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		heavyStrike = 6,
+		finisherStrike = 5,
+		chains = { [2] = true, [3] = true, [4] = true, [5] = true },
+		attackFade = 0.08,
+		chainFade = 0.03,
+		clipFeet = true,
+	},
+	-- Weight uses independent segments. Each starts at the preceding 50% cancel
+	-- pose, leaving the second half of recovery free to return to guard.
+	Weight = {
+		label = "Weight",
+		clip = "TCSwordWeight",
+		clipFeet = true,
+		timing = {
+			{ wind = { {0, 0}, {1, 0.5} }, rec = { {0, 0.5}, {0.5, 0.75}, {1, 1} } },
+			{ wind = { {0, 1.25}, {1, 1.75} }, rec = { {0, 1.75}, {0.5, 2}, {1, 2.25} } },
+			{ wind = { {0, 2.5}, {1, 3} }, rec = { {0, 3}, {0.5, 3.25}, {1, 3.5} } },
+			{ wind = { {0, 3.75}, {1, 4.25} }, rec = { {0, 4.25}, {0.5, 4.5}, {1, 4.75} } },
+			{ wind = { {0, 5}, {1, 5.5} }, rec = { {0, 5.5}, {0.5, 5.75}, {1, 6} } },
+			{ wind = { {0, 6.25}, {1, 6.75} }, rec = { {0, 6.75}, {0.5, 7}, {1, 7.25} } },
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		finisherStrike = 5,
+		heavyStrike = 6,
+		chains = {}, -- never interpolate across the unused return-to-guard frames
+		attackFade = 0.065,
+		chainFade = 0.05,
+	},
+	-- Keyed by hand (tools/blender/handmade_sword.py), our own work. 1 shoulder drop, 2 rip up, 3 full turn, 4 falling chop,
+	-- 5 charge, 6 leaping two-handed overhead (heavy).
 	Handmade = {
 		label = "Handmade",
 		clip = "SwordHandmade",
 		timing = {
-			{ wind = { {0, 0.15}, {0.42, 0.26}, {1, 0.40} }, rec = { {0, 0.40}, {0.5, 0.56}, {1, 0.82} } },
-			{ wind = { {0, 0.90}, {0.42, 1.01}, {1, 1.15} }, rec = { {0, 1.15}, {0.5, 1.31}, {1, 1.57} } },
-			{ wind = { {0, 1.65}, {0.42, 1.76}, {1, 1.90} }, rec = { {0, 1.90}, {0.5, 2.06}, {1, 2.32} } },
-			{ wind = { {0, 2.40}, {0.42, 2.51}, {1, 2.65} }, rec = { {0, 2.65}, {0.5, 2.81}, {1, 3.07} } },
+			{ wind = { {0, 0.15}, {0.42, 0.26}, {1, 0.40} }, rec = { {0, 0.40}, {0.5, 0.56}, {1, 0.76} } },
+			{ wind = { {0, 0.90}, {0.42, 1.01}, {1, 1.15} }, rec = { {0, 1.15}, {0.5, 1.31}, {1, 1.51} } },
+			{ wind = { {0, 1.65}, {0.42, 1.76}, {1, 1.90} }, rec = { {0, 1.90}, {0.5, 2.06}, {1, 2.26} } },
+			{ wind = { {0, 2.40}, {0.42, 2.51}, {1, 2.65} }, rec = { {0, 2.65}, {0.5, 2.81}, {1, 3.01} } },
 			{ wind = { {0, 3.15}, {0.48, 3.27}, {1, 3.40} }, rec = { {0, 3.40}, {0.35, 3.51}, {1, 3.78} } },
 			{ wind = { {0, 4.47}, {0.76, 4.95}, {1, 5.10} }, rec = { {0, 5.10}, {1, 5.68} } },
 		},

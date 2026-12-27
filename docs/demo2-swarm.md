@@ -10,6 +10,19 @@ Base branch: `feat/demo2`. Work on your own branch, merge `origin/feat/demo2` fi
 - Swings really swing the sword. Smooth from one hit into the next: end pose is the next wind-up. 5-hit light combo that ends in a thrust. No ugly pose after the thrust.
 - Dislikes: AI-looking or procedural poses that look "horrific/unrealistic", crossed or tangled legs.
 
+## New direction, overrides everything above and the first score sheet: WILD (Pedro, 2026-12-26, late evening)
+"i want the sword animation to look a bit more "wild" rn it just looks like fencing". He said this while playing "Mocap".
+
+Think of a young dragon rider who throws the whole body into every cut, not a duelist scoring points. "A bit more": raw and dangerous, still real weight, never silly or random.
+- **Big arcs from big coils.** The blade starts behind the shoulder or hip and ends behind the body on the other side. No small wrist cuts, no point aimed at the enemy between hits.
+- **Momentum runs through.** Every cut pulls the body along: the shoulder drops, the back foot drags or swings round, the rider almost loses balance and turns that into the next cut.
+- **At least one hit with a full turn or a leap** in the middle of the combo, and a heavy that leaves the ground. Clear highs and lows: deep crouch, then up and over.
+- **Uneven rhythm** inside the fixed server times: long coil, violent release, short hang. Not five equal beats.
+- **Loose, alive body:** free arm thrown out for balance, head and hair follow late, a shake or shoulder roll at the end.
+- **The finisher stays a thrust, but not a fencing lunge:** charge in low, shoulder behind the blade, whole body behind it, skid to a stop.
+- Allowed now: chest turning past 75 degrees, also a full spin, if the head whips back to the enemy before contact; tip reach up to 7 studs; two hands on the grip if the sword does not change place in the right hand.
+- Still fixed: server timing and contact moments, combo cancel at 0.16 s after contact, right leg forward in the idle stance, no crossed legs in a held pose, blade never through the body, feet do not slide.
+
 ## How the slots work
 `src/Shared/Modules/SwordSets.luau`: one entry per sword style (clip, timing curves, strike order, heavy strike, finisher). In Studio, P flips between them, so Pedro compares them in the same fight. A clip is a module in `src/Shared/Mocap` with the format `tools/mocap/retarget.py` writes (15 joint quaternions + Root offset per frame, fps, `grip`, `strikes`).
 - Add your own set, with your own clip name. Do not edit `Current` or another set.

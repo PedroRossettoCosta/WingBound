@@ -1,127 +1,138 @@
 # Key poses of the Handmade sword set (read by handmade_sword.py). Times are seconds from each contact.
-# -0.14 = end of the wind-up, 0 = contact, +0.16 = where a fast click takes over (must already be the next wind-up).
+# "Wild": the whole body is thrown into every cut. -0.13 = deepest coil, 0 = contact, +0.16 = where a fast click takes
+# over (already the next coil). Hit 3 is a full turn to the right, so from there on every yaw is written 360 lower (O).
+import math
+
+O = -360
 FL = (-0.45, -0.95, 0)
-GUARD = dict(hips=(0, 0, 2.02), hipsR=(4, 0, 68), chestR=(6, 0, 48), headR=(0, 0, 8), hand=(0.55, 1.75, 3.0), blade=(-15, 28),
-             lhand=(-0.15, 0.15, -1.45), two=0, elbow=(0.7, -0.65, 0.5), footR=(0.50, 1.15, 0), footRR=(0, 25), footL=FL, footLR=(0, 75))
-GUARD_OVER = dict(GUARD, blade=(-195, 152))  # same guard, blade angles written "over the top" (after the overhead)
-key(0, 0, **GUARD)
+EL = (0.7, -0.65, 0.5)
+BODY = dict(hips=(0, 0, 2.02), hipsR=(4, 0, 68), chestR=(6, 0, 48), headR=(0, 0, 8), hand=(0.55, 1.75, 3.0), blade=(-15, 28),
+            lhand=(-0.15, 0.15, -1.45), two=0, elbow=EL)
+FEET = dict(footR=(0.50, 1.15, 0), footRR=(0, 25), footL=FL, footLR=(0, 75))
+OVER = dict(BODY, blade=(-195, 152))  # the same guard, blade angles written "over the top" (after an overhead)
+TURNED = dict(BODY, hipsR=(4, 0, 68 + O), chestR=(6, 0, 48 + O), headR=(0, 0, 8 + O), blade=(-195 + O, 152))
+key(0, 0, **BODY, **FEET)
 
 
-def step(c, land, start, lift=0.30):
-    """The game moves the body 1.5 studs during the last 0.1 s before contact, and plays these feet as they are. So both
-    feet are off the ground while it moves: the front foot swings and lands just before contact (then gives way at body
-    speed, so it stands still on the ground), the back foot pushes off, trails and is drawn up after the hit."""
-    key(c, -0.21, footR=(0.50, start, 0), footRR=(0, 25))
-    key(c, -0.10, footR=(0.52, land - 0.10, lift), footRR=(-14, 22))
-    key(c, -0.02, footR=(0.52, land + 0.31, 0), footRR=(0, 20))
-    key(c, 0.00, footR=(0.52, land, 0), footRR=(0, 20))
-    key(c, -0.11, footL=(-0.45, -0.95, 0), footLR=(4, 72))
-    key(c, -0.05, footL=(-0.45, -1.20, 0.08), footLR=(24, 64))
-    key(c, 0.02, footL=(-0.45, -1.25, 0.16), footLR=(30, 60))
-    key(c, 0.08, footL=(-0.45, -1.02, 0.14), footLR=(14, 64))
-    key(c, 0.14, footL=(-0.45, -0.95, 0), footLR=(0, 70))
+def step(c, land, start, lift=0.32, o=0, back=-0.95):
+    """Both feet are off the ground while the game moves the body (last 0.1 s before contact)."""
+    key(c, -0.21, footR=(0.50, start, 0), footRR=(0, 25 + o))
+    key(c, -0.10, footR=(0.52, land - 0.10, lift), footRR=(-16, 22 + o))
+    key(c, -0.02, footR=(0.52, land + 0.31, 0), footRR=(0, 20 + o))
+    key(c, 0.00, footR=(0.52, land, 0), footRR=(0, 20 + o))
+    key(c, -0.11, footL=(-0.45, back, 0), footLR=(6, 72 + o))
+    key(c, -0.05, footL=(-0.48, back - 0.25, 0.10), footLR=(28, 60 + o))
+    key(c, 0.02, footL=(-0.55, back - 0.30, 0.20), footLR=(38, 56 + o))
+    key(c, 0.08, footL=(-0.52, back - 0.08, 0.16), footLR=(20, 64 + o))
+    key(c, 0.14, footL=(-0.45, back, 0), footLR=(0, 70 + o))
 
 
-# 1: down from the right shoulder to the left hip
+# 1: from behind the right shoulder, down through the enemy, all the way round behind the left hip
 c = C1
-key(c, -0.25, hips=(0.0, 0.0, 2.05), hipsR=(0, 0, 40), chestR=(0, 4, 6), hand=(1.35, 0.55, 4.5), blade=(-85, 62), headR=(0, 0, 2))
-key(c, -0.14, hips=(0.02, -0.08, 2.09), hipsR=(0, 0, 24), chestR=(-3, 7, -18), hand=(1.5, -0.10, 4.75), blade=(-128, 48), lhand=(0.05, 0.75, -1.2))
-key(c, 0.00, hips=(0, 0.05, 1.93), hipsR=(4, 0, 40), chestR=(5, -2, 14), hand=(0.55, 1.52, 3.70), blade=(6, 10), lhand=(-0.3, 0.2, -1.4))
-key(c, 0.06, hips=(-0.02, 0.32, 1.80), hipsR=(8, 0, 60), chestR=(16, -6, 50), hand=(-0.40, 1.40, 3.05), blade=(66, -12), headR=(4, 0, 10))
-key(c, 0.16, hips=(-0.03, 0.34, 1.74), hipsR=(8, 0, 66), chestR=(17, -7, 64), hand=(-0.75, 1.05, 2.70), blade=(112, -20), lhand=(-0.5, -0.5, -1.3))
+key(c, -0.25, hips=(0.0, -0.08, 1.80), hipsR=(6, 3, 14), chestR=(6, 9, -28), headR=(2, 0, 4), hand=(1.45, 0.05, 4.2), blade=(-140, 40))
+key(c, -0.13, hips=(0.0, -0.18, 1.70), hipsR=(6, 4, 4), chestR=(3, 13, -62), headR=(2, 4, -6), hand=(1.20, -0.85, 4.25), blade=(-196, 24), lhand=(-0.2, 1.15, -0.7))
+key(c, 0.00, hips=(0, 0.10, 1.90), hipsR=(5, -3, 44), chestR=(7, -5, 16), headR=(4, 0, 0), hand=(0.55, 1.58, 3.70), blade=(3, 9), lhand=(-1.0, 0.5, -0.8))
+key(c, 0.06, hips=(-0.03, 0.35, 1.70), hipsR=(10, -5, 68), chestR=(18, -12, 62), hand=(-0.55, 1.75, 2.85), blade=(82, -13))
+key(c, 0.16, hips=(-0.05, 0.42, 1.48), hipsR=(12, -6, 82), chestR=(22, -15, 98), headR=(8, -6, 26), hand=(-1.10, 0.85, 2.55), blade=(160, -9), lhand=(-1.0, -0.8, -0.6))
 step(c, 1.25, 1.15)
 
-# 2: rising backhand, left hip to above the right shoulder
+# 2: out of a deep crouch, ripping upward from behind the left hip to behind the right shoulder, up on the toes
 c = C2
-key(c, -0.25, hips=(-0.03, 0.22, 1.72), hipsR=(8, 0, 68), chestR=(16, -8, 69), hand=(-0.85, 0.90, 2.62), blade=(140, -19), headR=(4, 0, 10))
-key(c, -0.14, hips=(-0.03, 0.12, 1.68), hipsR=(8, 0, 58), chestR=(16, -8, 70), hand=(-0.86, 0.78, 2.60), blade=(160, -16), lhand=(-0.4, -0.35, -1.4))
-key(c, 0.00, hips=(0.02, 0.05, 1.86), hipsR=(3, 0, 20), chestR=(4, 0, 30), hand=(0.55, 1.55, 3.45), blade=(6, 12), lhand=(-0.1, 0.3, -1.4))
-key(c, 0.06, hips=(0.03, 0.30, 1.99), hipsR=(1, 0, 22), chestR=(0, 5, 14), hand=(1.05, 1.30, 4.25), blade=(-58, 36), headR=(-4, 0, 2))
-key(c, 0.16, hips=(0.03, 0.26, 2.04), hipsR=(-2, 0, 28), chestR=(-5, 7, 0), hand=(1.40, 0.65, 4.95), blade=(-112, 58), lhand=(-0.6, -0.1, -1.25))
+key(c, -0.25, hips=(-0.05, 0.32, 1.40), hipsR=(14, -6, 84), chestR=(25, -15, 106), headR=(8, -6, 28), hand=(-1.12, 0.65, 2.45), blade=(174, -7))
+key(c, -0.13, hips=(-0.02, 0.15, 1.34), hipsR=(13, -5, 66), chestR=(24, -13, 108), headR=(6, -4, 20), hand=(-1.12, 0.55, 2.42), blade=(186, -4), lhand=(-0.6, -0.9, -0.8))
+key(c, 0.00, hips=(0.02, 0.08, 1.88), hipsR=(2, 0, 18), chestR=(2, 2, 30), headR=(-2, 0, 0), hand=(0.55, 1.58, 3.50), blade=(6, 13), lhand=(-0.5, 0.5, -1.2))
+key(c, 0.06, hips=(0.05, 0.22, 2.12), hipsR=(-3, 4, -8), chestR=(-8, 10, -8), hand=(1.35, 1.05, 4.55), blade=(-72, 42))
+key(c, 0.16, hips=(0.05, 0.20, 2.08), hipsR=(-2, 4, -36), chestR=(-5, 10, -60), headR=(-4, 6, -14), hand=(1.35, -0.55, 4.70), blade=(-158, 42), lhand=(-1.2, 0.6, -0.1))
 step(c, 1.20, 1.25)
 
-# 3: overhead, straight down, the body folds over the front leg
+# 3: the swing carries him round: full jumping turn to the right, head whips round first, long flat backhand
 c = C3
-key(c, -0.25, hips=(0.02, 0.10, 2.07), hipsR=(-3, 0, 36), chestR=(-8, 6, -4), hand=(1.15, 0.25, 5.25), blade=(-166, 48), headR=(-4, 0, 2))
-key(c, -0.14, hips=(0.02, 0.0, 2.10), hipsR=(-2, 0, 44), chestR=(-10, 4, -6), hand=(0.92, 0.25, 5.45), blade=(-180, 40), lhand=(-0.2, 0.8, -1.0))
-key(c, 0.00, hips=(0, 0.08, 1.80), hipsR=(7, 0, 42), chestR=(9, 0, 14), hand=(0.42, 1.58, 3.65), blade=(-178, 172), lhand=(-0.4, 0.0, -1.4))
-key(c, 0.06, hips=(-0.02, 0.45, 1.55), hipsR=(16, 0, 60), chestR=(26, 0, 34), hand=(0.05, 2.35, 2.55), blade=(-176, 192), headR=(12, 0, 6))
-key(c, 0.16, hips=(-0.03, 0.45, 1.50), hipsR=(16, 0, 66), chestR=(27, -3, 54), hand=(-0.50, 1.90, 2.40), blade=(-140, 194), lhand=(-0.7, -0.6, -1.2))
-step(c, 1.40, 1.20, 0.36)
-key(c, -0.50, elbow=(0.7, -0.65, 0.5))
-key(c, -0.22, elbow=(0.8,-0.5,0.3))  # chopping
-key(c, 0.16, elbow=(0.8,-0.5,0.3))
-key(c, 0.40, elbow=(0.7, -0.65, 0.5))
+key(c, -0.25, hips=(0.03, 0.12, 1.90), hipsR=(2, 4, -62), chestR=(2, 8, -78), headR=(0, 4, -20), hand=(1.05, -1.0, 4.35), blade=(-178, 26))
+key(c, -0.14, hips=(0.0, 0.05, 1.85), hipsR=(5, 0, -150), chestR=(6, 5, -142), headR=(2, 0, -78), hand=(-0.05, -1.65, 3.95), blade=(-192, 6), lhand=(-1.0, 0.7, -0.4))
+key(c, -0.07, hips=(0.0, 0.05, 2.35), hipsR=(5, 0, -265), chestR=(6, 0, -240), headR=(0, 0, -300), hand=(-1.55, 0.05, 3.80), blade=(-258, 4))
+key(c, 0.00, hips=(0, 0.08, 1.92), hipsR=(6, 0, -345), chestR=(6, 0, -328), headR=(2, 0, O), hand=(0.55, 1.58, 3.60), blade=(-354, 6), lhand=(-1.1, 0.1, -0.6))
+key(c, 0.06, hips=(0.04, 0.20, 1.68), hipsR=(9, 3, O), chestR=(12, 6, -352), hand=(1.35, 1.35, 3.30), blade=(-430, 3))
+key(c, 0.16, hips=(0.08, 0.12, 1.50), hipsR=(10, 5, O - 20), chestR=(14, 10, O - 38), headR=(4, 2, O - 6), hand=(1.50, -0.05, 3.05), blade=(-498, 6), lhand=(-1.2, 0.5, -0.3))
 
-# 4: flat backhand at chest height, left to right
+
+def spin_foot(x, f, turn, r):
+    a = math.radians(turn)
+    return (x * r * math.cos(a) - f * r * math.sin(a), x * r * math.sin(a) + f * r * math.cos(a))
+
+
+key(c, -0.22, footR=(0.52, 1.20, 0), footRR=(0, 20), footL=FL, footLR=(0, 72))
+for dt, turn, r, lift in ((-0.165, -50, 0.75, 0.10), (-0.14, -100, 0.55, 0.25), (-0.105, -165, 0.45, 0.42), (-0.07, -235, 0.45, 0.50), (-0.045, -290, 0.6, 0.35)):
+    key(c, dt, footR=(*spin_foot(0.5, 1.2, turn, r), lift), footRR=(-10, 20 + turn), footL=(*spin_foot(-0.45, -0.95, turn, r), lift), footLR=(20, 72 + turn))
+key(c, -0.02, footR=(0.52, 1.48, 0), footRR=(0, 20 + O))
+key(c, 0.00, footR=(0.52, 1.20, 0), footRR=(0, 20 + O), footL=(-0.55, -1.05, 0.22), footLR=(30, 60 + O))
+key(c, 0.07, footL=(-0.45, -0.95, 0), footLR=(0, 70 + O))
+
+# 4: deep dip, then up and over: leaping chop, lands folded over the front leg
 c = C4
-key(c, -0.25, hips=(-0.03, 0.25, 1.68), hipsR=(10, 0, 68), chestR=(18, -5, 68), hand=(-0.90, 0.95, 3.05), blade=(-62, 189), headR=(6, 0, 8))
-key(c, -0.14, hips=(-0.03, 0.15, 1.74), hipsR=(8, 0, 58), chestR=(14, -4, 70), hand=(-0.92, 0.80, 3.20), blade=(-32, 185), lhand=(-0.4, -0.4, -1.4))
-key(c, 0.00, hips=(0.02, 0.05, 1.82), hipsR=(4, 0, 20), chestR=(5, 0, 30), hand=(0.72, 1.52, 3.60), blade=(-171, 176), lhand=(-0.2, 0.3, -1.4))
-key(c, 0.06, hips=(0.04, 0.26, 1.88), hipsR=(5, 0, 20), chestR=(6, 3, 12), hand=(1.10, 1.25, 3.65), blade=(-232, 177), headR=(0, 0, 2))
-key(c, 0.16, hips=(0.05, 0.10, 1.92), hipsR=(3, 0, 32), chestR=(4, 5, -8), hand=(1.62, 0.40, 3.30), blade=(-256, 178), lhand=(-0.1, 0.6, -1.3))
-step(c, 1.20, 1.40)
+key(c, -0.25, hips=(0.06, -0.02, 1.40), hipsR=(10, 6, O - 14), chestR=(12, 10, O - 56), headR=(2, 2, O - 6), hand=(1.35, -0.60, 3.10), blade=(O - 160, 16))
+key(c, -0.12, hips=(0.0, 0.0, 2.85), hipsR=(-6, 0, O + 14), chestR=(-16, 4, O - 18), headR=(0, 0, O), hand=(0.88, -0.10, 6.10), blade=(O - 180, 38), lhand=(-0.6, 1.1, -0.2))
+key(c, 0.00, hips=(0, 0.05, 1.92), hipsR=(6, 0, O + 36), chestR=(12, 0, O + 10), headR=(6, 0, O), hand=(0.50, 1.58, 3.75), blade=(O - 177, 171), lhand=(-1.0, 0.1, -0.7))
+key(c, 0.06, hips=(0, 0.32, 1.45), hipsR=(15, 0, O + 42), chestR=(33, 0, O + 20), headR=(14, 0, O), hand=(0.42, 2.55, 2.30), blade=(O - 177, 191))
+key(c, 0.16, hips=(0.03, 0.25, 1.28), hipsR=(17, 2, O + 26), chestR=(34, 3, O - 4), headR=(10, 0, O), hand=(0.95, 2.05, 1.90), blade=(O - 215, 187), lhand=(-1.1, -0.7, -0.3))
+key(c, -0.22, footR=(0.52, 1.20, 0), footRR=(0, 20 + O), footL=FL, footLR=(0, 70 + O))
+key(c, -0.12, footR=(0.52, 1.00, 0.95), footRR=(-10, 20 + O), footL=(-0.48, -0.85, 1.05), footLR=(50, 66 + O))
+key(c, -0.02, footR=(0.52, 1.51, 0.02), footRR=(4, 20 + O))
+key(c, 0.00, footR=(0.52, 1.25, 0), footRR=(0, 20 + O), footL=(-0.50, -1.15, 0.28), footLR=(40, 62 + O))
+key(c, 0.07, footL=(-0.45, -1.00, 0), footLR=(0, 70 + O))
 
-key(c, -0.14, elbow=(0.0,-1.0,0.2))  # backhand: the elbow leads, pointing down
-key(c, 0.06, elbow=(0.0,-1.0,0.2))
-key(c, 0.18, elbow=(0.7, -0.65, 0.5))
-
-# 5: thrust from the right hip, long lunge, then back into the guard
+# 5: rips the blade back low behind him, then charges in behind it, shoulder first, and skids to a stop
 c = C5
-key(c, -0.25, hips=(0.05, -0.15, 1.95), hipsR=(0, 0, 44), chestR=(0, 5, -24), hand=(1.45, -0.20, 2.95), blade=(-196, 177), headR=(0, 0, 2))
-key(c, -0.13, hips=(0.05, -0.25, 1.92), hipsR=(0, 0, 56), chestR=(-2, 5, -30), hand=(1.40, -0.40, 2.90), blade=(-182, 177), lhand=(0.1, 0.9, -1.1))
-key(c, 0.00, hips=(0, 0.02, 1.60), hipsR=(5, 0, 70), chestR=(5, 0, 34), hand=(1.05, 1.60, 3.55), blade=(-172, 178), headR=(4, 0, 12), lhand=(-0.7, -0.7, -1.1))
-key(c, 0.05, hips=(0, 0.38, 1.46), hipsR=(8, 0, 80), chestR=(11, 0, 68), hand=(1.02, 2.75, 3.55), blade=(-172, 178), lhand=(-0.8, -0.9, -0.95))
-key(c, 0.13, hips=(0, 0.42, 1.45), hipsR=(8, 0, 80), chestR=(12, 0, 69), hand=(1.00, 2.85, 3.52), blade=(-172, 177), lhand=(-0.8, -0.9, -0.95))
-key(c, 0.28, hips=(0, 0.25, 1.72), hipsR=(8, 0, 74), chestR=(11, 0, 57), hand=(0.40, 2.15, 3.15), blade=(-188, 166), headR=(2, 0, 10))
-key(c, 0.44, **{k: v for k, v in GUARD_OVER.items() if not k.startswith("foot")})
-key(c, 0.70, **{k: v for k, v in GUARD_OVER.items() if not k.startswith("foot")})
-key(c, -0.20, footR=(0.50, 1.20, 0), footRR=(0, 25))
-key(c, -0.10, footR=(0.52, 1.45, 0.34), footRR=(-18, 20))
-key(c, -0.02, footR=(0.52, 2.0, 0.05), footRR=(-3, 14))
-key(c, 0.00, footR=(0.52, 1.80, 0), footRR=(0, 14))
-key(c, 0.16, footR=(0.52, 1.80, 0), footRR=(0, 14))
-key(c, 0.27, footR=(0.50, 1.45, 0.18), footRR=(-6, 20))
-key(c, 0.38, footR=(0.50, 1.15, 0), footRR=(0, 25))
-key(c, -0.11, footL=(-0.45, -0.95, 0), footLR=(4, 74))
-key(c, -0.04, footL=(-0.45, -1.10, 0.10), footLR=(24, 68))
-key(c, 0.02, footL=(-0.45, -1.30, 0.08), footLR=(18, 68))
-key(c, 0.07, footL=(-0.45, -1.25, 0), footLR=(0, 72))
-key(c, 0.18, footL=(-0.45, -1.25, 0), footLR=(0, 72))
-key(c, 0.30, footL=(-0.45, -1.05, 0.10), footLR=(10, 74))
-key(c, 0.42, footL=FL, footLR=(0, 75))
-key(c, 0.60, footL=FL, footLR=(0, 75))
+key(c, -0.25, hips=(0.06, 0.0, 1.32), hipsR=(17, 4, O + 4), chestR=(28, 8, O - 38), headR=(4, 0, O), hand=(1.50, 0.60, 1.95), blade=(O - 275, 184))
+key(c, -0.13, hips=(0.08, -0.15, 1.36), hipsR=(15, 6, O + 14), chestR=(22, 10, O - 64), headR=(2, 0, O), hand=(1.35, -0.65, 2.35), blade=(O - 300, 180), lhand=(-0.3, 1.2, -0.6))
+key(c, -0.05, hips=(0.03, 0.0, 1.42), hipsR=(16, 2, O + 44), chestR=(22, 4, O - 10), hand=(1.15, 0.55, 2.85), blade=(O - 200, 178))
+key(c, 0.00, hips=(0, 0.22, 1.45), hipsR=(17, 0, O + 62), chestR=(24, -3, O + 34), headR=(8, 0, O + 4), hand=(1.00, 2.10, 3.05), blade=(O - 173, 178), lhand=(-1.0, -0.4, -0.8))
+key(c, 0.05, hips=(0, 0.52, 1.36), hipsR=(20, 0, O + 74), chestR=(29, -5, O + 70), hand=(0.90, 3.35, 3.05), blade=(O - 173, 178))
+key(c, 0.13, hips=(0, 0.60, 1.38), hipsR=(19, 0, O + 76), chestR=(28, -5, O + 74), headR=(8, 0, O + 8), hand=(0.88, 3.45, 3.02), blade=(O - 174, 177), lhand=(-1.0, -1.0, -0.3))
+key(c, 0.28, hips=(0, 0.28, 1.78), hipsR=(8, 2, O + 70), chestR=(10, 9, O + 44), headR=(2, 6, O + 4), hand=(0.85, 2.10, 2.75), blade=(O - 208, 174), lhand=(-0.6, -0.3, -1.2))
+key(c, 0.39, hips=(0, 0.02, 2.06), hipsR=(3, -2, O + 67), chestR=(3, -6, O + 47), headR=(-2, -5, O + 10), hand=(0.60, 1.75, 3.15), blade=(O - 192, 148), lhand=(-0.3, 0.2, -1.4))
+key(c, 0.52, **TURNED)
+key(c, 0.80, **TURNED)
+key(c, 0.80 + 1 / 60, **OVER)
+key(c, -0.22, footR=(0.52, 1.25, 0), footRR=(0, 20 + O))
+key(c, -0.10, footR=(0.52, 1.35, 0.30), footRR=(-18, 20 + O))
+key(c, -0.02, footR=(0.52, 1.90, 0.04), footRR=(-3, 14 + O))
+key(c, 0.00, footR=(0.52, 1.60, 0), footRR=(0, 14 + O))
+key(c, 0.10, footR=(0.52, 1.90, 0), footRR=(0, 14 + O))  # skid
+key(c, 0.17, footR=(0.52, 1.90, 0), footRR=(0, 14 + O))
+key(c, 0.27, footR=(0.50, 1.45, 0.18), footRR=(-6, 20 + O))
+key(c, 0.38, footR=(0.50, 1.15, 0), footRR=(0, 25 + O))
+key(c, -0.12, footL=(-0.45, -1.00, 0), footLR=(6, 70 + O))
+key(c, -0.04, footL=(-0.48, -1.20, 0.14), footLR=(36, 60 + O))
+key(c, 0.03, footL=(-0.50, -1.25, 0.08), footLR=(26, 62 + O))
+key(c, 0.10, footL=(-0.48, -1.10, 0), footLR=(8, 66 + O))
+key(c, 0.19, footL=(-0.48, -1.10, 0), footLR=(4, 68 + O))
+key(c, 0.29, footL=(-0.46, -1.00, 0.10), footLR=(8, 72 + O))
+key(c, 0.40, footL=FL, footLR=(0, 75 + O))
+key(c, 0.80, footR=(0.50, 1.15, 0), footRR=(0, 25 + O), footL=FL, footLR=(0, 75 + O))
+key(c, 0.80 + 1 / 60, **FEET)
 
-key(c, -0.45, elbow=(0.7, -0.65, 0.5))
-key(c, -0.25, elbow=(0.9, -0.6, 0.3))  # thrust: elbow out and under
-key(c, 0.15, elbow=(0.9, -0.6, 0.3))
-key(c, 0.40, elbow=(0.7, -0.65, 0.5))
-
-# Heavy: two hands, high over the head, big step, everything drops
+# Heavy: crouch with the blade dragged behind, both hands, leaps high with an arched back and comes down with everything
 c = CH
-key(c, -0.63, **GUARD_OVER)
-key(c, -0.46, hips=(0, -0.05, 1.88), hipsR=(4, 0, 58), chestR=(4, 0, 34), hand=(0.60, 1.45, 3.7), blade=(-184, 118), two=0.5)
-key(c, -0.26, hips=(0, -0.18, 2.08), hipsR=(-4, 0, 40), chestR=(-10, 0, 0), hand=(0.42, 0.62, 5.45), blade=(-180, 48), two=1, headR=(-6, 0, 4))
-key(c, -0.15, hips=(0, -0.18, 2.12), hipsR=(-4, 0, 42), chestR=(-13, 0, -4), hand=(0.42, 0.50, 5.55), blade=(-180, 38), two=1)
-key(c, 0.00, hips=(0, 0.12, 1.72), hipsR=(8, 0, 34), chestR=(13, 0, 2), hand=(0.42, 1.58, 3.50), blade=(-177, 175), two=1)
-key(c, 0.07, hips=(0, 0.60, 1.38), hipsR=(18, 0, 38), chestR=(34, 0, 6), hand=(0.40, 2.48, 2.15), blade=(-177, 193), two=1, headR=(16, 0, 4))
-key(c, 0.22, hips=(0, 0.60, 1.34), hipsR=(18, 0, 39), chestR=(34, 0, 8), hand=(0.40, 2.43, 2.10), blade=(-177, 194), two=1, headR=(14, 0, 4))
-key(c, 0.40, hips=(0, 0.35, 1.70), hipsR=(11, 0, 60), chestR=(20, 0, 32), hand=(0.36, 1.90, 2.75), blade=(-186, 172), two=0)
-key(c, 0.58, **{k: v for k, v in GUARD_OVER.items() if not k.startswith("foot")})
-key(c, 0.85, **{k: v for k, v in GUARD_OVER.items() if not k.startswith("foot")})
-key(c, -0.32, footR=(0.50, 1.15, 0), footRR=(0, 25))
-key(c, -0.17, footR=(0.52, 1.20, 0.50), footRR=(-20, 20))
-key(c, -0.02, footR=(0.52, 1.92, 0), footRR=(0, 15))
-key(c, 0.00, footR=(0.52, 1.60, 0), footRR=(0, 15))
-key(c, 0.30, footR=(0.52, 1.60, 0), footRR=(0, 15))
-key(c, 0.42, footR=(0.50, 1.35, 0.18), footRR=(-6, 20))
-key(c, 0.54, footR=(0.50, 1.15, 0), footRR=(0, 25))
-key(c, -0.26, footL=(-0.45, -0.95, 0), footLR=(4, 74))
-key(c, -0.16, footL=(-0.45, -1.15, 0.16), footLR=(28, 64))
-key(c, 0.00, footL=(-0.45, -1.05, 0.20), footLR=(20, 64))
-key(c, 0.06, footL=(-0.45, -0.95, 0), footLR=(0, 70))
-key(c, 0.70, footL=FL, footLR=(0, 75))
-key(c, -0.60, elbow=(0.7, -0.65, 0.5))
-key(c, -0.35, elbow=(1.0, -0.05, 0.15))
-key(c, 0.22, elbow=(1.0, -0.15, 0.15))
-key(c, 0.45, elbow=(0.7, -0.65, 0.5))
+key(c, -0.63, **OVER)
+key(c, -0.44, hips=(0.03, -0.12, 1.32), hipsR=(15, 3, 44), chestR=(24, 6, -14), headR=(0, 0, 0), hand=(1.15, 0.45, 2.10), blade=(-280, 180), lhand=(-0.4, 0.9, -1.0), two=0)
+key(c, -0.34, hips=(0.02, -0.05, 1.75), hipsR=(4, 0, 32), chestR=(4, 4, -12), hand=(1.05, 0.75, 4.0), blade=(-245, 120), two=0.6)
+key(c, -0.24, hips=(0, 0.0, 3.35), hipsR=(-8, 0, 28), chestR=(-18, 0, -4), headR=(4, 0, 0), hand=(0.45, 0.45, 6.70), blade=(-182, 42), two=1)
+key(c, -0.13, hips=(0, 0.0, 3.80), hipsR=(-12, 0, 28), chestR=(-24, 0, -6), headR=(12, 0, 0), hand=(0.42, 0.25, 7.05), blade=(-180, 22), two=1)
+key(c, 0.00, hips=(0, 0.10, 1.92), hipsR=(8, 0, 32), chestR=(13, 0, 2), headR=(8, 0, 0), hand=(0.45, 1.60, 3.70), blade=(-177, 174), two=1)
+key(c, 0.07, hips=(0, 0.42, 1.14), hipsR=(22, 0, 36), chestR=(42, 0, 6), headR=(20, 0, 0), hand=(0.42, 2.75, 1.75), blade=(-177, 189), two=1)
+key(c, 0.24, hips=(0, 0.42, 1.10), hipsR=(22, 0, 37), chestR=(41, 0, 8), headR=(14, 0, 0), hand=(0.42, 2.68, 1.68), blade=(-177, 189), two=1)
+key(c, 0.41, hips=(0, 0.25, 1.65), hipsR=(12, 3, 56), chestR=(20, 9, 28), headR=(2, 6, 4), hand=(0.75, 2.05, 2.55), blade=(-196, 172), two=0, lhand=(-0.8, 0.0, -1.0))
+key(c, 0.53, hips=(0, 0.02, 2.05), hipsR=(4, -2, 67), chestR=(4, -6, 46), headR=(-2, -4, 9), hand=(0.60, 1.75, 3.1), blade=(-193, 149))
+key(c, 0.68, **OVER)
+key(c, 0.90, **OVER)
+key(c, -0.38, footR=(0.50, 1.15, 0), footRR=(0, 25), footL=FL, footLR=(0, 75))
+key(c, -0.30, footR=(0.50, 1.00, 0.35), footRR=(20, 24), footL=(-0.46, -0.85, 0.30), footLR=(34, 70))
+key(c, -0.22, footR=(0.50, 0.75, 1.70), footRR=(20, 22), footL=(-0.46, -0.90, 1.80), footLR=(60, 66))
+key(c, -0.12, footR=(0.52, 1.05, 1.95), footRR=(-10, 20), footL=(-0.48, -0.95, 2.05), footLR=(60, 66))
+key(c, -0.02, footR=(0.52, 1.65, 0.12), footRR=(-4, 16))
+key(c, 0.00, footR=(0.52, 1.35, 0), footRR=(0, 16), footL=(-0.50, -1.10, 0.40), footLR=(40, 62))
+key(c, 0.06, footL=(-0.48, -0.95, 0), footLR=(6, 68))
+key(c, 0.32, footR=(0.52, 1.35, 0), footRR=(0, 16), footL=(-0.48, -0.95, 0), footLR=(2, 70))
+key(c, 0.42, footR=(0.51, 1.25, 0.14), footRR=(-6, 20))
+key(c, 0.54, **FEET)
+key(c, 0.90, **FEET)

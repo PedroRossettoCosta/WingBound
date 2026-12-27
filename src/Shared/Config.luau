@@ -10,6 +10,48 @@ local Config = {}
 local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
+Config.Impact = table.freeze({
+	ReducedMotion = false,
+	TrailLifetime = 0.095,
+	TrailWidth = 0.15, -- fraction of blade length
+	TrailOpacity = 0.54,
+	LightStop = 0.05,
+	HeavyStop = 0.09,
+	Flash = 0.10,
+	FlashPool = 10,
+	BurstPool = 5,
+	SpeedLines = 3,
+	LineSpeed = 19,
+	MinCutSpeed = 8,
+	LineTime = 0.10,
+	LightRange = 7,
+	LightTime = 0.08,
+	Brightness = 2.4,
+	HeavySparkSpeed = NumberRange.new(14, 23),
+	SparkSpeed = NumberRange.new(8, 15),
+	Sparks = 7,
+	HeavySparks = 14,
+	DustCount = 6,
+	KickTime = 0.14,
+	LightKick = 0.13,
+	HeavyKick = 0.28,
+	BodyTime = 0.24,
+	StaggerTime = 0.46,
+	FallTime = 0.36,
+	FloorBlend = 0.12,
+	RiseTime = 0.66,
+	BlendIn = 0.055,
+	BlendOut = 0.12,
+	FlinchRoll = 13,
+	PushDistance = 3.6,
+	PushTime = 0.20,
+	PathStep = 0.6,
+	PathBox = Vector3.new(2.6, 4, 2.6),
+	EdgeMargin = 1.6,
+	GroundSlack = 0.65,
+	MinFloorNormal = 0.8,
+})
+
 Config.Combat = table.freeze({
 	MIN_HORIZONTAL_LOOK = 0.01,
 	MELEE_UPPER_RAY = 2,
@@ -54,7 +96,6 @@ Config.Combat = table.freeze({
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
-	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
 })
 
@@ -120,6 +161,17 @@ Config.Stamina = table.freeze({
 	SPRINT_DRAIN = 14, -- per second
 	DASH_COST = 25,
 	MIN_TO_SPRINT = 10,
+})
+
+-- Sword styles with clipFeet (SwordSets): when the clip's own steps are shown. A foot on the ground never slides:
+-- it is held where it landed. If the body does not travel the way the clip expects (lunge shortened or skipped,
+-- player walking), that swing goes over to planted feet with procedural steps. Used by FootLock and AnimController.
+Config.ClipFeet = table.freeze({
+	WALK_SPEED = 3, -- studs/s outside the lunge: faster than this counts as walking
+	MAX_ERROR = 0.8, -- studs a held foot may be off from where the clip wants it
+	LAG = 0.035, -- seconds the body may run behind the clip during the lunge (adds LAG x lunge speed to MAX_ERROR)
+	DOWN_HEIGHT = 0.08, -- studs above standing height at which a foot still counts as on the ground
+	BLEND = 0.07, -- seconds a lifted foot takes from the held spot back to the clip
 })
 
 Config.Camera = table.freeze({

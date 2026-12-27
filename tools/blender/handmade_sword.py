@@ -273,7 +273,7 @@ def solve(ctrls, twist=None):
 
 
 # ---------------------------------------------------------------- what the game shows (client timing, crossfades, lunge; clipFeet = the feet are the clip's own)
-TIMING = {k: {"wind": [(0, c - 0.25), (0.42, c - 0.14), (1, c)], "rec": [(0, c), (0.5, c + 0.16), (1, c + 0.42)]}
+TIMING = {k: {"wind": [(0, c - 0.25), (0.42, c - 0.14), (1, c)], "rec": [(0, c), (0.5, c + 0.16), (1, c + 0.36)]}
           for k, c in enumerate((C1, C2, C3, C4), 1)}
 TIMING[5] = {"wind": [(0, C5 - 0.25), (0.48, C5 - 0.13), (1, C5)], "rec": [(0, C5), (0.35, C5 + 0.11), (1, C5 + 0.38)]}
 TIMING[6] = {"wind": [(0, CH - 0.63), (0.76, CH - 0.15), (1, CH)], "rec": [(0, CH), (1, CH + 0.58)]}
