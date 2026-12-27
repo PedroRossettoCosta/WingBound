@@ -223,7 +223,18 @@ local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
-local TRAIL_LIFETIME = Config.Impact.TrailLifetime
+local function styleTrail(trail: Trail, strong: boolean)
+	local width = if strong then Impact.HeavyTrailWidth else Impact.TrailWidth
+	local opacity = if strong then Impact.HeavyTrailOpacity else Impact.TrailOpacity
+	trail.Lifetime = if strong then Impact.HeavyTrailLifetime else Impact.TrailLifetime
+	trail.Color = if strong then Impact.HeavyTrailColor else Impact.TrailColor
+	trail.Transparency = NumberSequence.new(1 - opacity, 1)
+	trail.WidthScale = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, width),
+		NumberSequenceKeypoint.new(0.5, Impact.TrailMid * width),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+end
 local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
 local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
 local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
@@ -277,6 +288,7 @@ type State = {
 	isNpc: boolean,
 	trail: Trail?,
 	impact: CombatFX.Reaction?,
+	parry: {release: number, attacker: boolean, started: boolean}?,
 	lightVariant: number?,
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
@@ -439,12 +451,10 @@ local function setupTrail(model: Model): Trail?
 	trail.Name = "WB_Trail"
 	trail.Attachment0 = a0
 	trail.Attachment1 = a1
-	trail.Lifetime = TRAIL_LIFETIME
+	styleTrail(trail, false)
 	trail.MinLength = 0.05
-	trail.LightEmission = 0.45
-	trail.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(170, 200, 255))
-	trail.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1 - Config.Impact.TrailOpacity), NumberSequenceKeypoint.new(1, 1) })
-	trail.WidthScale = NumberSequence.new(Config.Impact.TrailWidth, 0)
+	trail.LightEmission = Impact.TrailEmission
+	trail.LightInfluence = 0
 	trail.Enabled = false
 	trail.Parent = blade
 
@@ -473,8 +483,8 @@ local function emitGlint(state: State, unparryable: boolean)
 	local tip = trail and trail.Attachment1
 	local glint = tip and tip:FindFirstChild("WB_Glint")
 	if glint and glint:IsA("ParticleEmitter") then
-		glint.Color = ColorSequence.new(if unparryable then Color3.fromRGB(255, 60, 60) else Color3.fromRGB(255, 255, 230))
-		glint:Emit(2)
+		glint.Color = ColorSequence.new(if unparryable then Impact.UnparryableColor else Impact.WindupColor)
+		CombatFX.emit(glint, Impact.GlintCount)
 	end
 end
 
@@ -664,6 +674,21 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 	end
 end
 
+local function parryStop(model: Model?, attacker: boolean)
+	if not model then return end
+	local state = getState(model)
+	if not state then return end
+	state.impact = nil
+	if state.trail then
+		state.trail.Enabled = false
+		state.trail:Clear()
+	end
+	state.parry = {
+		release = os.clock() + (if attacker then Impact.ParryAttackerStop else Impact.ParryDefenderStop),
+		attacker = attacker, started = false,
+	}
+end
+
 local function hitStop(model: Model?, duration: number): number
 	local state = model and _states[model]
 	local action = state and state.action
@@ -689,7 +714,7 @@ end
 
 local function sampleAction(action: Action, serverNow: number, clockNow: number): (Compiled?, number, number)
 	if action.kind == "Transient" then
-		local e = clockNow - action.start
+		local e = math.max(0, clockNow - action.start)
 		if e >= action.duration then
 			return nil, 0, e
 		end
@@ -745,6 +770,19 @@ local function writeJoint(state: State, name: string, cf: CFrame)
 		(joint :: any).Transform = cf
 		state.lastWritten[name] = cf
 	end
+end
+
+local function throwArm(state: State, elapsed: number)
+	local remaining = Config.Combat.PARRY_STUN - Impact.ParryAttackerStop - elapsed
+	local weight = math.clamp(math.min(elapsed / Impact.ParrySnap, remaining / Impact.ParryFade), 0, 1)
+	local function turn(name: string, degrees: Vector3)
+		local joint = state.joints[name]
+		if not joint then return end
+		local target = CFrame.Angles(math.rad(degrees.X), math.rad(degrees.Y), math.rad(degrees.Z))
+		writeJoint(state, name, (joint :: any).Transform:Lerp(target, weight))
+	end
+	turn("RightShoulder", Impact.ParryShoulder)
+	turn("RightElbow", Impact.ParryElbow)
 end
 
 -- Sword grip: mocap clips carry their own grip frame; the IK path uses the server's HandC0.
@@ -1636,7 +1674,14 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		end
 		local action = state.action
 		if state.trail then
-			state.trail.Enabled = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
+			local active = action ~= nil and action.kind == "Attack" and elapsed >= action.trailFrom and elapsed <= action.trailTo
+			if active and not state.trail.Enabled then
+				local swing = action :: any
+				styleTrail(state.trail, swing.attackName == "PlayerHeavy" or swing.attackName == "NpcHeavy"
+					or swing.attackName == "NpcSweep"
+					or (swing.attackName == "PlayerLight" and swing.combo == Config.Combat.LIGHT_ATTACK_CHAIN))
+			end
+			state.trail.Enabled = active
 		end
 	end
 
@@ -1835,11 +1880,30 @@ local function onStep(dt: number)
 			continue
 		end
 		local reaction = state.impact
-		if reaction and clockNow < reaction.release then
+		local parry = state.parry
+		if (parry and clockNow < parry.release) or (reaction and clockNow < reaction.release) then
 			for name, cf in state.lastWritten do writeJoint(state, name, cf) end
 			continue
 		end
+		if parry and not parry.started then
+			parry.started = true
+			if parry.attacker then
+				local hold = Config.Combat.PARRY_STUN - Impact.ParryAttackerStop - Impact.ParrySnap - Impact.ParryFade
+				startTransient(model, Poses.Recoil, Impact.ParrySnap, hold, Impact.ParryFade, "Hit")
+			else
+				startTransient(model, Poses.Parry, Impact.ParrySnap, Impact.ParryHold, Impact.ParryFade, "Parry")
+				state.parry = nil
+			end
+		end
 		stepModel(state, dt, serverNow, clockNow)
+		if parry and parry.attacker then
+			local elapsed = clockNow - parry.release
+			if elapsed >= Config.Combat.PARRY_STUN - Impact.ParryAttackerStop then
+				state.parry = nil
+			else
+				throwArm(state, elapsed)
+			end
+		end
 		applySheathOverlay(state, serverNow)
 		applyDashOverlay(state)
 		if reaction then
@@ -1981,10 +2045,10 @@ function startAttack(model: Model, attackName: string, combo: number?, serverSta
 end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
-	if kind == Net.FX.Parry or kind == Net.FX.Dash then
+	if kind == Net.FX.Dash then
 		local model = asModel(a)
 		local state = model and _states[model]
-		if model and state and Players:GetPlayerFromCharacter(model) then state.impact = nil end
+		if model and state and Players:GetPlayerFromCharacter(model) then state.impact, state.parry = nil, nil end
 	end
 	if kind == Net.FX.Sheath then
 		local model = asModel(a)
@@ -1998,18 +2062,20 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		local model = asModel(a)
 		if model and type(extra) == "table" then
 			local state = _states[model]
-			if state then state.impact = nil end
+			if state then state.impact, state.parry = nil, nil end
 			startAttack(model, extra.attack, extra.combo, (extra.t :: number?) or Workspace:GetServerTimeNow())
 		end
 	elseif kind == Net.FX.Parry then
-		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2, "Parry")
-		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2, "Hit")
+		parryStop(asModel(a), false)
+		parryStop(asModel(b), true)
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
 		local strong = kind == Net.FX.Hit and type(extra) == "table" and extra.strong
-		local release = hitStop(asModel(b), if strong then Impact.HeavyStop else Impact.LightStop)
+		local duration = if kind == Net.FX.Block then Impact.BlockStop elseif strong then Impact.HeavyStop else Impact.LightStop
+		local release = hitStop(asModel(b), duration) + (if strong then Impact.HeavyVictimExtra else Impact.LightVictimExtra)
 		local model = asModel(a)
 		local state = model and getState(model)
 		if kind == Net.FX.Hit and state and type(extra) == "table" and extra.interrupt ~= false then
+			state.parry = nil
 			local prior = state.impact
 			if not prior or not prior.down or extra.down then
 				local root = state.model:FindFirstChild("HumanoidRootPart")
