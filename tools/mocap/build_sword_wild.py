@@ -40,7 +40,8 @@ CONTACTS = [18 / 60, 59 / 60, 120 / 60, 175 / 60, 224 / 60, 323 / 60]  # whole f
 SIDE = [0.95, 0.95, 0.95, 0.85, 0.95, 0.7]  # where the tip is at contact, studs to the right: past the shoulder it shows from behind
 # How the blade shows from behind AT contact (hit stop holds that pose), degrees: whole arm up, wrist turned left, wrist up.
 # The chops meet the enemy at the shoulder, still on their way down; hit 3 has a low hand and the blade tilted up.
-SHOW = [(0, 0, 0), (0, 0, 15), (-22, -30, 28), (28, -8, 0), (0, 0, 0), (32, -8, 0)]
+SHOW = [(0, 0, 0), (0, 0, 15), (-22, -30, 28), (28, -8, 0), (0, 0, 0), (60, -8, 0)]
+SHOW_HOLD = [0, 0, 0, 0, 0, 0.04]  # seconds after contact that pose stays: hit stop starts when the server's hit arrives, a few frames late
 TURN = 1.12  # hip and chest turn, against the recording, away from each contact
 LEAN = 1.25  # torso lean
 BACK = [0.45, 0.45, 0.45, 0.25, 0.75, 0.0]  # studs the hips stay back at contact, so the tip reaches 7 and not more
@@ -263,7 +264,7 @@ def key_poses(mx, tc, first):
         K(5.12, 10, -10, -24, 1.10, arm(mx, 2.20), two=1.0),
         K(5.23, 10, -6, -18, 1.00, arm(mx, 2.30), two=1.0),
         K(323 / 60, 12, 0, 50, -0.95, arm(mx, 2.455), two=1.0),
-        K(5.44, 10, -10, 56, -1.06, outh, two=0.35),
+        K(5.44, 10, -10, 56, -1.06, outh | left_arm(-10, 56, (0.35, 0.25, -1.0)), two=0.6),
         K(5.54, 8, -14, 55, -1.05, outh2),
         K(5.72, 0, -58, 16, -0.55, arm(mx, 1.45, "Right") | left_arm(-58, 16, (-0.45, -0.75, -0.6)), side=10),
         K(5.88, 35, 0, 10, -0.30, arm(mx, 1.45, "Right") | {c: ga[c] for c in ("LeftUpperArm", "LeftLowerArm", "LeftHand")}, side=-6),
@@ -369,7 +370,7 @@ def main():
     ts = np.arange(n) / FPS
     P = P + more
     for t, o in zip(ts, P):
-        o["show"] = sum(np.array(g, float) * np.exp(-((t - c) / 0.05) ** 2) for g, c in zip(SHOW, CONTACTS))
+        o["show"] = sum(np.array(g, float) * np.exp(-((t - c if t < c else max(0.0, t - c - h)) / 0.05) ** 2) for g, c, h in zip(SHOW, CONTACTS, SHOW_HOLD))
         k = np.sin(np.pi * np.clip((t - 2.17) / 0.42, 0, 1))  # after hit 3 the body swings on and comes back, a slow click must not freeze
         o["cy"], o["hy"], o["y"] = o["cy"] - 16 * k, o["hy"] - 9 * k, o["y"] - 0.10 * k
         o["back"] = max(g * np.exp(-((t - c) / 0.10) ** 2) for g, c in zip(BACK, CONTACTS))
