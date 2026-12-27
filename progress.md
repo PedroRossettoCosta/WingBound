@@ -64,6 +64,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- T-042 adds Bright and Studio-only L beside the sword selector. Epic remains the default. Verified preset values and mocked round trip offline. Yard and bridge readability await Studio.
 - T-041 on agent/developer applies S6 combat colours and trails, gold parry with asymmetric freeze and arm recoil, and a shared phone particle cap. Producer audio, 0.30 s window and damage unchanged. Offline cue, freeze, FOV and cap checks passed. Studio and phone review pending.
 - T-040 on agent/developer adds pooled spatial effects, UI audio and ducked wind. Approved IDs only. Walk/run, landing, hurt and woods wind await assets. Offline timing, voice limit, fade, foot plant and cleanup tests passed. Studio listening pending.
 - S5 follow-up on agent/developer preserves protected swings and lunges and cycles three cut-directed light flinches. Offline interrupt and reaction checks passed. Studio visual check pending.

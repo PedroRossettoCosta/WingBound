@@ -74,6 +74,12 @@ local function buildWorldOnce()
 	local buildStart = os.clock()
 
 	WorldLighting.apply()
+	-- Studio testers can compare lighting locally without a server remote.
+	if game:GetService("RunService"):IsStudio() then
+		local preview = worldModules:WaitForChild("WorldLighting"):Clone()
+		preview.Name = "StudioLighting"
+		preview.Parent = ReplicatedStorage:WaitForChild("Shared")
+	end
 	WorldTerrain.setup()
 	CollegeBuilder.build(ctx, slice)
 	BridgeBuilder.build(ctx, slice)
