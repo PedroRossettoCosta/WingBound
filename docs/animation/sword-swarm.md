@@ -91,6 +91,7 @@ Score each line 0 to 5: 0 = as bad as the first recording, 3 = Pedro would accep
 
 | Set | WILD points | Old sheet | Note |
 | --- | --- | --- | --- |
+| `Wild` (`b1c403b`) | **79**, no fails | | Wild 4, weight 4, arcs 4, rhythm 4, flow 4, finisher 3, heavy 4 |
 | `Mocap` (round 2, `375db87`) | 42, fails the first line | 77 | Wild 1, weight 3, arcs 2, rhythm 2, flow 4, finisher 1, heavy 4. Keep the heavy as a base, the joins and the feet |
 | `Mocap` (round 1, `82e3a86`) | not scored | 64 | |
 | `Weight` | waiting | | |
@@ -101,6 +102,16 @@ Not scored yet, hits 4, 5 and the heavy are missing. Every frame viewed as still
 1. **Hit 1 coil still points at the enemy** (0.38 to 0.45 s: tip about 3.5 studs in front, chest only -30). Blade down the back, chest about -60. Let the free arm drop and swing back during the cut; now it stays out flat to the left.
 2. **The turn stalls, then snaps.** The chest rests at -86 around 1.13 s, then turns about 25 degrees per frame, and the head about 60. Start turning at 1.07 s and spread it evenly: chest 15 to 18 degrees per frame, head at most 35.
 3. **Hit 1 hides its blade from behind at contact** (0.55 to 0.60 s). Meet the target with the blade higher and up to 1 stud to the right.
+
+### `Wild`, all six moves (Kestrel, `b1c403b`): 79 of 100
+Checked as stills: hits 4 and 5 every frame, hits 1 to 3 and the heavy every second frame, game camera and side. Numbers from the offline player. Not seen at real speed or in Studio.
+
+The three earlier corrections are in: hit 1 coils with the blade down the back, the turn is even (about 15 degrees per frame for the chest, 33 for the head), and hit 1 shows its blade at contact. Blade never in the body or limbs, feet slide at most 0.19 studs, eyes on the enemy at every contact.
+
+**Corrections, most important first**
+1. **The chops hide the blade from behind**: about 0.2 s in hit 4 (1.80 to 1.98 s) and in the heavy (0.92 to 1.12 s), just when the hit should be seen. Keep the contact, then let the cut finish diagonally outside the right foot, tip 1.5 to 2.5 studs to the right.
+2. **The charge still has a bent sword arm and a stiff free arm.** Shoulder to hand is about 1.35 right after contact and shrinks to 1.19 in the skid. Hold at least 1.5 from contact to the end of the skid. The free arm stands out flat to the left for 0.2 s: throw it back and down.
+3. **Hits 2 and 3 look alike from behind**: same long arm out to the right at the same height. Drop hit 3 to waist height (tip about 0.5 below the body centre at contact, now about 1 above) with lower hips. Leave hit 2 rising.
 
 **What to combine:** decided once the wild versions are scored.
 
