@@ -7,6 +7,7 @@ The second src folder is for git-ignored modules (TCSword*). Reads the result ba
 sources before it reports OK. Never write over the place that Studio has open.
 """
 import struct
+import subprocess
 import sys
 from pathlib import Path
 
@@ -43,6 +44,21 @@ def lz4(src, size):
     return bytes(out)
 
 
+ZSTD = {}
+
+
+def unzstd(bodies):
+    """All zstd chunks in one go through Node (Python 3.12 has no zstd)."""
+    js = ("const z=require('zlib'),b=require('fs').readFileSync(0);let i=0,o=[];"
+          "while(i<b.length){const n=b.readUInt32LE(i);const d=z.zstdDecompressSync(b.subarray(i+4,i+4+n));"
+          "const h=Buffer.alloc(4);h.writeUInt32LE(d.length);o.push(h,d);i+=4+n}process.stdout.write(Buffer.concat(o))")
+    raw = subprocess.run(["node", "-e", js], input=b"".join(struct.pack("<I", len(b)) + b for b in bodies),
+                         stdout=subprocess.PIPE, check=True).stdout
+    i = 0
+    for b in bodies:
+        n = struct.unpack("<I", raw[i:i + 4])[0]; ZSTD[b] = raw[i + 4:i + 4 + n]; i += 4 + n
+
+
 def read(path):
     raw = Path(path).read_bytes()
     assert raw[:14] == MAGIC, "not a binary rbxl"
@@ -51,6 +67,8 @@ def read(path):
         name, c, u = raw[i:i + 4], *struct.unpack("<II", raw[i + 4:i + 12])
         body = raw[i + 16:i + 16 + (c or u)]
         chunks.append([name, raw[i:i + 16 + (c or u)], body, c, u]); i += 16 + (c or u)
+    bodies = [c[2] for c in chunks if c[3] and c[2][:4] == b"\x28\xb5\x2f\xfd" and c[2] not in ZSTD]
+    if bodies: unzstd(bodies)
     return raw[:32], chunks
 
 
@@ -58,8 +76,9 @@ def data(ch):
     _, _, body, c, u = ch
     if not c: return body
     if body[:4] == b"\x28\xb5\x2f\xfd":
-        import zstandard
-        return zstandard.ZstdDecompressor().decompress(body, u)
+        out = ZSTD.get(body)
+        assert out is not None and len(out) == u
+        return out
     return lz4(body, u)
 
 
@@ -80,8 +99,6 @@ def scan(chunks):
     classes, names, parent, sources = {}, {}, {}, {}
     for k, ch in enumerate(chunks):
         if ch[0] not in (b"INST", b"PROP", b"PRNT"): continue
-        if ch[0] == b"PROP":
-            pass
         b = data(ch)
         if ch[0] == b"INST":
             cid = struct.unpack("<I", b[:4])[0]; cname, i = text(b, 4)
