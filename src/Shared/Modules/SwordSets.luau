@@ -10,13 +10,17 @@ export type SwordSet = {
 	label: string,
 	clip: string, -- Shared/Mocap module
 	timing: { Timing }, -- one per strike in the clip
-	strikes: { number }, -- combo hit -> strike
+	strikes: { number }, -- combo hit -> strike, one per hit of the light combo
 	heavyStrike: number?, -- nil = same table as the lights (combo 0)
 	finisherStrike: number?, -- nil = the procedural thrust
 	chains: { [number]: boolean }, -- strikes that continue from the clip time where the previous one stopped
+	clipFeet: boolean?, -- true = the clip's own footwork during a swing; nil = planted feet with procedural steps
 	attackFade: number,
 	chainFade: number,
 }
+
+local Config = require(script.Parent.Parent:WaitForChild("Config"))
+local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
@@ -38,6 +42,51 @@ SwordSets.sets = {
 	},
 } :: { [string]: SwordSet }
 
+-- What is wrong with a set, or nil. A bad set would raise an error on every animation frame.
+local function problem(set: SwordSet): string?
+	if #set.strikes ~= CHAIN then
+		return `strikes needs {CHAIN} entries, it has {#set.strikes}`
+	end
+	local used = table.clone(set.strikes)
+	if set.heavyStrike then table.insert(used, set.heavyStrike) end
+	if set.finisherStrike then table.insert(used, set.finisherStrike) end
+	for _, strike in used do
+		if not set.timing[strike] then
+			return `strike {strike} has no timing entry`
+		end
+	end
+	for i, timing in set.timing do
+		for name, curve in { wind = timing.wind, rec = timing.rec } do
+			if #curve < 2 or curve[1][1] ~= 0 or curve[#curve][1] ~= 1 then
+				return `timing {i} {name} must run from fraction 0 to 1`
+			end
+			for k, key in curve do
+				if #key ~= 2 or (k > 1 and key[1] <= curve[k - 1][1]) then
+					return `timing {i} {name} key {k} must be \{ fraction, seconds } with rising fractions`
+				end
+			end
+		end
+		if timing.wind[#timing.wind][2] ~= timing.rec[1][2] then
+			return `timing {i}: the last wind key and the first rec key must be the same clip second (contact)`
+		end
+	end
+	return nil
+end
+
+-- Checked once at load: a bad or unknown set is reported and left out.
+local usable: { string } = {}
+for _, name in SwordSets.order do
+	local set = SwordSets.sets[name]
+	local why = if set then problem(set) else "not in SwordSets.sets"
+	if why then
+		warn(`[SwordSets] {name} left out: {why}`)
+		if name ~= "Current" then SwordSets.sets[name] = nil end
+	else
+		table.insert(usable, name)
+	end
+end
+SwordSets.order = usable
+
 function SwordSets.current(): SwordSet
 	local name = workspace:GetAttribute("SwordSet")
 	return (type(name) == "string" and SwordSets.sets[name]) or SwordSets.sets.Current
@@ -48,7 +97,7 @@ function SwordSets.strikeFor(set: SwordSet, attackName: string?, combo: number?)
 	if set.heavyStrike and attackName and string.find(attackName, "Heavy") then
 		return set.heavyStrike
 	end
-	if set.finisherStrike and attackName == "PlayerLight" and combo == #set.strikes then
+	if set.finisherStrike and attackName == "PlayerLight" and combo == CHAIN then
 		return set.finisherStrike
 	end
 	return set.strikes[((combo or 1) - 1) % #set.strikes + 1]

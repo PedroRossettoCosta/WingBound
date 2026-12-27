@@ -1,4 +1,11 @@
 --!strict
+-- Builds and poses dragons. If the place has an uploaded model in ReplicatedStorage.DragonModels.<Id>
+-- (skinned mesh with bones, standing, head toward -Z, pivot between the feet) that is used;
+-- otherwise the simple part dragon below.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
+local DragonPoses = require(script.Parent:WaitForChild("DragonPoses")) :: { [string]: { [string]: { number } } }
 
 local DragonRig = {}
 
@@ -41,8 +48,40 @@ local function weld(parent: BasePart, child: BasePart, name: string, offset: CFr
 	motor.Parent = parent
 end
 
-function DragonRig.build(color: Color3, scale: number): Model
+local function buildFromModel(template: Model, id: string, scale: number): Model
+	local source = template:Clone()
+	source:ScaleTo(source:GetScale() * scale * ConfigDragon.ModelScale)
+	source:PivotTo(CFrame.identity)
+	local model = Instance.new("Model")
+	model.Name = "Dragon"
+	model:SetAttribute("DragonScale", scale)
+	model:SetAttribute("RiderHeight", 5 * scale)
+	local root = newPart(model, "Root", Vector3.new(0.5, 0.5, 0.5) * scale, Color3.new())
+	root.Transparency = 1
+	root.Anchored = true
+	model.PrimaryPart = root
+	for _, part in source:GetDescendants() do
+		if part:IsA("MeshPart") then
+			part.Anchored = false
+			part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
+			local offset = part.CFrame
+			part.Parent = model
+			weld(root, part, part.Name .. "Weld", offset)
+		end
+	end
+	source:Destroy()
+	model:SetAttribute("DragonPose", if DragonPoses[id] then id else "Red")
+	model:SetAttribute("HasDragonBones", true)
+	return model
+end
+
+function DragonRig.build(color: Color3, scale: number, id: string?): Model
 	assert(scale > 0 and scale < math.huge, "DragonRig scale must be a finite positive number")
+	local models = ReplicatedStorage:FindFirstChild("DragonModels")
+	local template = models and id and models:FindFirstChild(id)
+	if template and template:IsA("Model") then
+		return buildFromModel(template, id :: string, scale)
+	end
 	local model = Instance.new("Model")
 	model.Name = "Dragon"
 	model:SetAttribute("DragonScale", scale)
@@ -108,7 +147,81 @@ function DragonRig.build(color: Color3, scale: number): Model
 	return model
 end
 
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, air: number, last: number }
+local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
+
+local function boneRig(model: Model): BoneRig?
+	local rig = _bones[model]
+	if rig then
+		return rig
+	end
+	local root = model.PrimaryPart
+	if not root then
+		return nil
+	end
+	local bones: { [string]: { Bone } } = {}
+	local rest: { [Bone]: CFrame } = {}
+	for _, bone in model:GetDescendants() do
+		if bone:IsA("Bone") then
+			bones[bone.Name] = bones[bone.Name] or {}
+			table.insert(bones[bone.Name], bone)
+			rest[bone] = root.CFrame.Rotation:Inverse() * bone.WorldCFrame.Rotation
+		end
+	end
+	if not bones.Body then
+		return nil -- still streaming in
+	end
+	rig = { bones = bones, rest = rest, air = 0, last = 0 }
+	_bones[model] = rig
+	return rig
+end
+
+-- Turns are given around the dragon's own axes (X right, Y up, -Z forward) on top of the flying pose.
+local function poseBones(model: Model, time: number, airborne: boolean)
+	local rig = boneRig(model)
+	if not rig then
+		return
+	end
+	local dt = math.clamp(time - rig.last, 0, 0.1)
+	rig.last = time
+	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * 4)
+	local air = rig.air
+	local flying = DragonPoses[model:GetAttribute("DragonPose") :: string]
+	local beat = time * 4.2
+	local flap = math.sin(beat) * 0.5 * air + math.sin(time * 1.3) * 0.035 * (1 - air)
+	local tip = math.sin(beat - 0.9) * 0.42 * air -- the outer wing follows late
+	local bob = math.sin(beat + 0.6) * 0.03 * air
+	local sway = math.sin(time * 1.35)
+	local breath = math.sin(time * 1.8) * 0.03
+	local turns: { [string]: CFrame } = {
+		Body = CFrame.Angles(bob, 0, 0),
+		Neck = CFrame.Angles(breath - bob, sway * 0.05, 0),
+		Head = CFrame.Angles(-breath * 0.7, math.sin(time * 1.1 + 0.7) * 0.08, 0),
+		WingL_Shoulder = CFrame.Angles(0, 0, -flap),
+		WingR_Shoulder = CFrame.Angles(0, 0, flap),
+		WingL_Outer = CFrame.Angles(0, 0, -tip),
+		WingR_Outer = CFrame.Angles(0, 0, tip),
+		Tail1 = CFrame.Angles(0, sway * 0.07, 0),
+		Tail2 = CFrame.Angles(0, math.sin(time * 1.35 - 0.6) * 0.1, 0),
+		Tail3 = CFrame.Angles(0, math.sin(time * 1.35 - 1.2) * 0.14, 0),
+		Tail4 = CFrame.Angles(0, math.sin(time * 1.35 - 1.8) * 0.17, 0),
+	}
+	for name, list in rig.bones do
+		local q = flying and flying[name]
+		local base = if q and air > 0.01 then CFrame.identity:Lerp(CFrame.new(0, 0, 0, q[1], q[2], q[3], q[4]), air) else CFrame.identity
+		local turn = turns[name]
+		for _, bone in list do
+			local rest = rig.rest[bone]
+			bone.Transform = if turn then rest:Inverse() * turn * rest * base else base
+		end
+	end
+end
+
 function DragonRig.pose(model: Model, time: number, airborne: boolean)
+	if model.Parent and model:GetAttribute("HasDragonBones") then
+		poseBones(model, time, airborne)
+		return
+	end
 	if not model.Parent or not model:GetAttribute("HasDragonRigMotors") then
 		return
 	end
