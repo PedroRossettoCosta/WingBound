@@ -214,8 +214,8 @@ end
 local NPC_TAG = "CombatNPC"
 local KEY_TIMES = { antic = 0.5, coil = 0.82 } -- fractions of windup
 local FOLLOW_AT, SETTLE_AT = 0.18, 0.55 -- fractions of recovery
-local HITSTOP = 0.06
-local HEAVY_HITSTOP = 0.09
+local Impact = Config.Impact
+local CombatFX = require(script.Parent:WaitForChild("FXController"))
 local BLOCK_BLEND_SPEED = 25
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
@@ -273,6 +273,7 @@ type State = {
 	brokenW: number,
 	isNpc: boolean,
 	trail: Trail?,
+	impact: CombatFX.Reaction?,
 	currentPose: Compiled?, -- last frame's action pose + weight (start point for the next action)
 	currentW: number,
 	stanceLowerW: number, -- how much the combat stance owns the legs (1 standing, low while walking)
@@ -659,24 +660,18 @@ local function startTransient(model: Model?, pose: Poses.Pose, fadeIn: number, h
 	end
 end
 
-local function hitStop(model: Model?, blocked: boolean)
+local function hitStop(model: Model?, duration: number): number
 	local state = model and _states[model]
 	local action = state and state.action
-	if not action or action.kind ~= "Attack" then
-		return
-	end
-	-- Several targets can report the same swing. Apply its visual pause once.
-	if action.frozenAt then return end
+	if not action or action.kind ~= "Attack" then return os.clock() + duration end
+	-- One clock for all defenders struck by this swing.
+	if action.frozenAt then return action.frozenUntil end
 	local attack = action :: any
-	local name = attack.attackName
-	local heavy = name == "PlayerHeavy" or name == "FistHeavy"
-		or (name == "PlayerLight" and attack.combo == Config.Combat.LIGHT_ATTACK_CHAIN)
-		or (name == "FistLight" and attack.combo == Config.Combat.FIST_ATTACK_CHAIN)
-	local duration = if heavy and not blocked then HEAVY_HITSTOP else HITSTOP
 	action.frozenAt = Workspace:GetServerTimeNow() - action.start
 	action.frozenUntil = os.clock() + duration
 	action.start += duration
 	attack.stopDuration = duration
+	return action.frozenUntil
 end
 
 -- First segment of any action: come from wherever the body already was (chained combo hits flow).
@@ -1791,9 +1786,25 @@ local function onStep(dt: number)
 			_states[model] = nil
 			continue
 		end
+		local reaction = state.impact
+		if reaction and clockNow < reaction.release then
+			for name, cf in state.lastWritten do writeJoint(state, name, cf) end
+			continue
+		end
 		stepModel(state, dt, serverNow, clockNow)
 		applySheathOverlay(state, serverNow)
 		applyDashOverlay(state)
+		if reaction then
+			local pose, weight = CombatFX.sampleReaction(reaction, clockNow)
+			if pose then
+				for name, cf in pose do
+					local base = state.lastWritten[name] or CFrame.identity
+					writeJoint(state, name, base:Lerp(cf, weight))
+				end
+			else
+				state.impact = nil
+			end
+		end
 	end
 end
 
@@ -1933,18 +1944,22 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	if kind == Net.FX.Windup then
 		local model = asModel(a)
 		if model and type(extra) == "table" then
+			local state = _states[model]
+			if state then state.impact = nil end
 			startAttack(model, extra.attack, extra.combo, (extra.t :: number?) or Workspace:GetServerTimeNow())
 		end
 	elseif kind == Net.FX.Parry then
 		startTransient(asModel(a), Poses.Parry, 0.05, 0.1, 0.2, "Parry")
 		startTransient(asModel(b), Poses.Recoil, 0.06, Config.Combat.PARRY_STUN - 0.25, 0.2, "Hit")
 	elseif kind == Net.FX.Hit or kind == Net.FX.Block then
-		hitStop(asModel(b), kind == Net.FX.Block)
+		local strong = kind == Net.FX.Hit and type(extra) == "table" and extra.strong
+		local release = hitStop(asModel(b), if strong then Impact.HeavyStop else Impact.LightStop)
 		local model = asModel(a)
 		local state = model and getState(model)
-		if kind == Net.FX.Hit and state then
-			if not (state.isNpc and state.action and state.action.kind == "Attack") then
-				startTransient(model, Poses.Flinch, 0.04, if extra then 0.22 else 0.08, 0.18, "Hit")
+		if kind == Net.FX.Hit and state and type(extra) == "table" then
+			local prior = state.impact
+			if not prior or not prior.down or extra.down then
+				state.impact = {release = release, down = extra.down, strong = strong, side = extra.side}
 			end
 		end
 	elseif kind == Net.FX.Stagger then

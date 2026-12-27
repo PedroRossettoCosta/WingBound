@@ -18,6 +18,21 @@ Config.Impact = table.freeze({
 	LightStop = 0.05,
 	HeavyStop = 0.09,
 	Flash = 0.10,
+	BodyTime = 0.24,
+	StaggerTime = 0.46,
+	FallTime = 0.36,
+	FloorBlend = 0.12,
+	RiseTime = 0.66,
+	BlendIn = 0.055,
+	BlendOut = 0.12,
+	FlinchRoll = 13,
+	PushDistance = 3.6,
+	PushTime = 0.20,
+	PathStep = 0.6,
+	PathBox = Vector3.new(2.6, 4, 2.6),
+	EdgeMargin = 1.6,
+	GroundSlack = 0.65,
+	MinFloorNormal = 0.8,
 })
 
 Config.Combat = table.freeze({
@@ -64,7 +79,6 @@ Config.Combat = table.freeze({
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
-	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
 })
 

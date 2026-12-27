@@ -26,7 +26,7 @@ Net.FX = table.freeze({
 	Windup = "Windup", -- an attack started (attacker, nil, { attack, t = server time, combo })
 	Dash = "Dash", -- someone dashed (model)
 	Swing = "Swing", -- an attack's hit moment (attacker)
-	Hit = "Hit", -- clean hit (target, attacker)
+	Hit = "Hit", -- clean hit (target, attacker, {attack, strong, finisher, down, side})
 	Block = "Block", -- blocked hit (target, attacker)
 	Parry = "Parry", -- parried (defender, attacker)
 	PostureBreak = "PostureBreak", -- posture broken (target)

@@ -28,6 +28,7 @@ local QuestConfig = require(Shared:WaitForChild("ConfigQuest"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 
 local COMBAT = Config.Combat
+local Impact = Config.Impact
 local MOVE = Config.Movement
 local STAMINA = Config.Stamina
 local ATTACKS = Config.Attacks
@@ -231,7 +232,46 @@ local function dealDamage(attacker: Entity, target: Entity, amount: number)
 	target.humanoid:TakeDamage(amount)
 end
 
-local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean)
+-- NPC assemblies are server-owned. Move in swept increments, never by an
+-- unbounded impulse. Reject missing floor under either side of the landing.
+local function pushBack(e: Entity, away: Vector3)
+	local root = e.root
+	if away.Magnitude < COMBAT.MIN_HORIZONTAL_LOOK or root.Anchored then return end
+	local direction = away.Unit
+	local side = direction:Cross(Vector3.yAxis) * (Impact.PathBox.X / 2)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = {e.model}
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	local depth = e.humanoid.HipHeight + root.Size.Y / 2
+	local function supported(point: Vector3): boolean
+		local floor = workspace:Raycast(point, -Vector3.yAxis * (depth + Impact.GroundSlack), params)
+		return floor ~= nil and floor.Normal.Y >= Impact.MinFloorNormal
+			and math.abs(floor.Distance - depth) <= Impact.GroundSlack
+	end
+	local start = now()
+	local moved = 0
+	while moved < Impact.PushDistance do
+		RunService.Heartbeat:Wait()
+		if _entities[e.model] ~= e or not isAlive(e) or root.Anchored or not isStunned(e) then return end
+		local progress = math.min(1, (now() - start) / Impact.PushTime)
+		local goal = Impact.PushDistance * (1 - (1 - progress)^2)
+		while moved < goal do
+			local step = math.min(Impact.PathStep, goal - moved)
+			local delta = direction * step
+			local nextPos = root.Position + delta
+			local edge = nextPos + direction * Impact.EdgeMargin
+			if workspace:Blockcast(root.CFrame, Impact.PathBox, delta, params)
+				or not supported(nextPos) or not supported(edge)
+				or not supported(edge + side) or not supported(edge - side) then return end
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame += delta
+			moved += step
+		end
+	end
+end
+
+local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean, attackName: string)
 	local t = now()
 	markCombat(attacker)
 	markCombat(target)
@@ -290,9 +330,15 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		damage *= COMBAT.POSTURE_BREAK_DAMAGE_MULTIPLIER
 	end
 	dealDamage(attacker, target, damage)
-	fx(Net.FX.Hit, target.model, attacker.model, finisher)
-
-	if not canInterrupt(attacker, target) then return end
+	local strong = finisher or def == ATTACKS.PlayerHeavy or def == ATTACKS.FistHeavy or def == ATTACKS.NpcHeavy
+	local interrupt = canInterrupt(attacker, target)
+	local behavior = target.model:GetAttribute("Behavior")
+	local down = strong and interrupt and target.isNpc and behavior == "Raider" and isAlive(target)
+	fx(Net.FX.Hit, target.model, attacker.model, {
+		attack = attackName, strong = strong, finisher = finisher, down = down,
+		side = if attacker.comboIndex % 2 == 0 then -1 else 1,
+	})
+	if not interrupt or not isAlive(target) then return end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
@@ -302,11 +348,12 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		fx(Net.FX.Stagger, target.model, attacker.model, COMBAT.WINDUP_STAGGER)
 	end
 
-	if finisher and target.isNpc then
-		local push = (target.root.Position - attacker.root.Position) * Vector3.new(1, 0, 1)
-		if push.Magnitude > 0.01 then
-			target.root.AssemblyLinearVelocity += push.Unit * COMBAT.FINISHER_KNOCKBACK
-		end
+	if down then
+		stun(target, Impact.HeavyStop + Impact.FallTime + Impact.FloorBlend + Impact.RiseTime)
+		local away = (target.root.Position - attacker.root.Position) * Vector3.new(1, 0, 1)
+		task.delay(Impact.HeavyStop, pushBack, target, away)
+	elseif strong and target.isNpc and behavior == "Captain" then
+		stun(target, Impact.StaggerTime)
 	end
 end
 
@@ -753,7 +800,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 			fx(Net.FX.Swing, e.model, nil, attackName)
 			for _, target in targets do
 				if now() >= target.iframesUntil then pending[target] = nil end
-				applyHit(e, target, def, finisher)
+				applyHit(e, target, def, finisher, attackName)
 			end
 		end
 		for other in pending do

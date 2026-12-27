@@ -27,6 +27,41 @@ local COLORS = {
 }
 
 local FXController = {}
+local Impact = Config.Impact
+local Mocap = require(Shared:WaitForChild("Modules"):WaitForChild("MocapPlayer"))
+export type Reaction = {release: number, strong: boolean, down: boolean, side: number}
+
+-- The server owns displacement and the downed interval. These clips only
+-- change joint poses, including a short crossfade between prone poses.
+function FXController.sampleReaction(hit: Reaction, clock: number): ({[string]: CFrame}?, number)
+	local elapsed = clock - hit.release
+	local duration = if hit.down then Impact.FallTime + Impact.FloorBlend + Impact.RiseTime
+		elseif hit.strong then Impact.StaggerTime else Impact.BodyTime
+	if elapsed >= duration then return nil, 0 end
+	local weight = math.clamp(math.min(elapsed / Impact.BlendIn, (duration - elapsed) / Impact.BlendOut), 0, 1)
+	local name = if hit.down then "HitKnockdown" elseif hit.strong then "HitStagger" else "HitBody"
+	local clip = Mocap.get(name)
+	if not clip then return nil, 0 end
+	local pose
+	if hit.down then
+		local rise = Mocap.get("HitGetUp")
+		if not rise then return nil, 0 end
+		local time = elapsed - Impact.FallTime
+		if time <= 0 then
+			pose = Mocap.sample(clip, clip.length * elapsed / Impact.FallTime)
+		elseif time < Impact.FloorBlend then
+			pose = Mocap.blend(Mocap.sample(clip, clip.length), Mocap.sample(rise, 0), time / Impact.FloorBlend)
+		else
+			pose = Mocap.sample(rise, rise.length * (time - Impact.FloorBlend) / Impact.RiseTime)
+		end
+	else
+		if hit.side < 0 then clip = Mocap.mirrored(clip) end
+		pose = Mocap.sample(clip, clip.length * elapsed / duration)
+		local roll = math.rad(Impact.FlinchRoll) * hit.side * math.sin(math.pi * elapsed / duration)
+		pose.Waist = CFrame.Angles(0, 0, roll) * pose.Waist
+	end
+	return pose, weight
+end
 
 local _player = Players.LocalPlayer
 local _fxFolder: Folder
@@ -161,15 +196,16 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 			slash(a, extra)
 		end
 	elseif kind == Net.FX.Hit then
-		flash(a, COLORS.Hit, 0.2, 0.4)
+		local strong = type(extra) == "table" and extra.strong
+		flash(a, COLORS.Hit, Impact.Flash, 0.12)
 		local pos = between(a, b)
 		if pos then
-			spark(pos, COLORS.Hit, if extra then 3 else 2)
+			spark(pos, COLORS.Hit, if strong then 3 else 2)
 		end
 		if a == me then
-			shakeCamera(if extra then 0.6 else 0.35, 0.2)
+			shakeCamera(if strong then 0.6 else 0.35, 0.2)
 		elseif b == me then
-			shakeCamera(if extra then 0.25 else 0.1, 0.12) -- you landed it: small confirm shake
+			shakeCamera(if strong then 0.25 else 0.1, 0.12) -- you landed it: small confirm shake
 		end
 	elseif kind == Net.FX.Block then
 		local pos = between(a, b)
