@@ -76,7 +76,7 @@ end
 local soundCue = Instance.new("BindableEvent")
 FXController.SoundCue = soundCue.Event
 
-type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number}
+type Flash = {highlight: Highlight, started: number, duration: number, fill: number, rim: number, breakStart: number?, breakDuration: number?}
 type Burst = {anchor: Attachment, light: PointLight, sparks: ParticleEmitter,
 	dust: ParticleEmitter, lines: {Part}, start: number, direction: Vector3}
 local flashes: {Flash} = {}
@@ -94,6 +94,7 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 	for _, candidate in flashes do
 		if candidate.highlight.Adornee == model then
 			if color == COLORS.Break and candidate.highlight.FillColor == COLORS.Hit then
+				candidate.breakStart, candidate.breakDuration = now, duration
 				candidate.highlight.OutlineColor = color
 				candidate.rim = 0
 				return
@@ -105,6 +106,8 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 	end
 	-- Sweep warning = orange-red rim. Damage = saturated red fill with no rim.
 	local h = slot.highlight
+	if h.Adornee ~= model then slot.breakStart, slot.breakDuration = nil, nil end
+	if color == COLORS.Break then slot.breakStart, slot.breakDuration = now, duration end
 	slot.started, slot.duration, slot.fill = now, duration, fill
 	slot.rim = if color == COLORS.Hit then 1 else 0
 	h.FillColor, h.OutlineColor = color, color
@@ -216,6 +219,12 @@ local function render(dt: number)
 	for _, slot in flashes do
 		local h = slot.highlight
 		if not h.Enabled then continue end
+		local start, duration = slot.breakStart, slot.breakDuration
+		if start and duration and now < start + duration and now >= slot.started + slot.duration then
+			-- Resume the original fade without extending the break.
+			slot.started, slot.duration, slot.fill, slot.rim = start, duration, 0.45, 0
+			h.FillColor, h.OutlineColor = COLORS.Break, COLORS.Break
+		end
 		local k = math.clamp((now-slot.started)/slot.duration,0,1)
 		h.FillTransparency = slot.fill + (1-slot.fill)*k*k
 		h.OutlineTransparency = slot.rim + (1-slot.rim)*k*k
