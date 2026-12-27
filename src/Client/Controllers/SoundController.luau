@@ -7,6 +7,8 @@ local Config = require(Shared:WaitForChild("Config"))
 local S = require(Shared:WaitForChild("ConfigSound"))
 local FX = require(script.Parent:WaitForChild("FXController"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
+local Tags = game:GetService("CollectionService")
+local World = require(Shared:WaitForChild("ConfigWorld"))
 local player = Players.LocalPlayer
 local SoundController = {}
 local groups: {[string]: number} = table.clone(S.Groups)
@@ -19,6 +21,8 @@ output.Parent = folder
 local warm: {[string]: AudioPlayer} = {}
 local last: {[string]: string} = {}
 local generation = 0
+local duckUntil = 0
+type Source = Instance | Vector3
 
 local function load(id: string): AudioPlayer?
 	if not id:match("^%d+$") then return nil end
@@ -40,10 +44,11 @@ local function wire(target: Instance): Wire
 end
 
 type Slot = {point: Attachment, emitter: AudioEmitter, link: Wire, spare: AudioPlayer,
-	audio: AudioPlayer?, source: Instance?, cue: S.Cue?}
+	audio: AudioPlayer?, source: Source?, cue: S.Cue?}
 local slots: {Slot} = {}
 
-local function position(source: Instance?): Vector3?
+local function position(source: Source?): Vector3?
+	if typeof(source) == "Vector3" then return source end
 	if not source or not source:IsDescendantOf(workspace) then return nil end
 	if source:IsA("BasePart") then return source.Position end
 	if source:IsA("Model") then return source:GetPivot().Position end
@@ -77,11 +82,11 @@ local function reserve(volume: number): Slot?
 	return quietest
 end
 
-local function play(name: string, source: Instance?, contact: number?)
+local function play(name: string, source: Source?, contact: number?)
 	local cue = cues[name]
 	local pos = position(source)
 	if (source and not pos) or level(cue, pos) <= 0 then return end
-	local options = {}
+	local options: {string} = {}
 	for _, id in cue.ids do
 		local audio = warm[id]
 		if audio and audio.IsReady and audio.TimeLength > 0 then table.insert(options, id) end
@@ -126,6 +131,154 @@ local function play(name: string, source: Instance?, contact: number?)
 	if delay > 0 then task.delay(delay, safeStart) else safeStart() end
 end
 
+local function duck(source: Instance)
+	local pos = position(source)
+	if pos and level(cues.HeavyHit, pos) > 0 then duckUntil = os.clock() + S.DuckSeconds end
+end
+
+-- Areas sharing one asset also share one playhead.
+local wind: {[string]: {audio: AudioPlayer, weight: number}} = {}
+local function area(pos: Vector3): string?
+	local b, w = World.Bridge, World.Woods
+	if pos.X >= b.CORRIDOR_MIN_X and pos.X <= b.CORRIDOR_MAX_X
+		and pos.Z >= b.CORRIDOR_MIN_Z and pos.Z <= b.CORRIDOR_MAX_Z then return S.Wind.Bridge end
+	if pos.X >= w.MIN_X and pos.X <= w.MAX_X and pos.Z >= w.MIN_Z and pos.Z <= w.MAX_Z then
+		return S.Wind.Woods
+	end
+	if (pos - World.Outpost.COURTYARD_CENTER).Magnitude <= S.OutpostRadius then return S.Wind.Outpost end
+	return nil
+end
+
+local function updateWind(dt: number)
+	local pos = position(player.Character)
+	local active = if pos then area(pos) else nil
+	local db = S.WindDb + (if os.clock() < duckUntil then S.DuckDb else 0)
+	local mix = groups.Ambience * 10 ^ (db / 20)
+	for id, loop in wind do
+		local audio = loop.audio
+		local delta = if id == active then dt else -dt
+		loop.weight = math.clamp(loop.weight + delta / S.Crossfade, 0, 1)
+		if loop.weight > 0 and audio.IsReady then
+			audio.Volume = mix * loop.weight
+			if not audio.IsPlaying then pcall(function() audio:Play() end) end
+		elseif audio.IsPlaying then
+			audio:Stop()
+		end
+	end
+end
+
+local function startWind()
+	for _, id in S.Wind do
+		if wind[id] then continue end
+		local audio = load(id)
+		if audio then
+			audio.Looping = true
+			audio.Volume = 0
+			local link = wire(output)
+			link.SourceInstance = audio
+			wind[id] = {audio = audio, weight = 0}
+		end
+	end
+end
+
+-- Observe the final animated soles after simulation, including remote rigs.
+type Feet = {left: boolean, right: boolean, airborne: number?}
+local feet: {[Instance]: Feet} = setmetatable({}, {__mode = "k"}) :: any
+local beats: {[Instance]: number} = setmetatable({}, {__mode = "k"}) :: any
+local function movement(model: Instance, now: number)
+	local root = model:FindFirstChild("HumanoidRootPart")
+	local hum = model:FindFirstChildOfClass("Humanoid")
+	if not root or not root:IsA("BasePart") or not hum or hum.Health <= 0
+		or level(cues.Run, root.Position) <= 0 then
+		feet[model] = nil
+		return
+	end
+	local state: Feet = feet[model] or {left = false, right = false}
+	feet[model] = state
+	if hum.FloorMaterial == Enum.Material.Air then
+		state.airborne = state.airborne or now
+		state.left, state.right = false, false
+		return
+	end
+	if state.airborne then
+		if now - state.airborne >= S.MinAirTime then play("Land", root) end
+		state.airborne = nil
+	end
+	local left, right = model:FindFirstChild("LeftFoot"), model:FindFirstChild("RightFoot")
+	if not left or not left:IsA("BasePart") or not right or not right:IsA("BasePart") then return end
+	local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+	if speed < S.MinStepSpeed then
+		state.left, state.right = false, false
+		return
+	end
+	local style = if speed > Config.Movement.WALK_SPEED + S.MinStepSpeed then "Run" else "Walk"
+	local dy = left.Position.Y - right.Position.Y
+	if state.left and dy <= S.FootDown then
+		state.left = false
+		play(style, left)
+	elseif state.right and -dy <= S.FootDown then
+		state.right = false
+		play(style, right)
+	end
+	if dy >= S.FootLift then state.left = true end
+	if -dy >= S.FootLift then state.right = true end
+end
+
+local function configured(name: string): boolean
+	for _, id in cues[name].ids do
+		if warm[id] then return true end
+	end
+	return false
+end
+
+local function updateMotion()
+	local now = workspace:GetServerTimeNow()
+	if configured("Walk") or configured("Run") or configured("Land") then
+		for _, other in Players:GetPlayers() do
+			if other.Character and not other:GetAttribute("Mounted") then movement(other.Character, now) end
+		end
+		for _, npc in Tags:GetTagged("CombatNPC") do movement(npc, now) end
+	end
+	for _, dragon in Tags:GetTagged("WingDragon") do
+		if dragon:GetAttribute("Airborne") then
+			local rate = if dragon:GetAttribute("HasDragonBones") then S.BoneBeat else S.MotorBeat
+			local beat = math.floor((now * rate - math.pi / 2) / (2 * math.pi))
+			if beats[dragon] ~= beat then
+				beats[dragon] = beat
+				play("Wing", dragon)
+			end
+		else
+			beats[dragon] = nil
+		end
+	end
+end
+
+local function bindInterface()
+	local gui = player:WaitForChild("PlayerGui")
+	local buttons: {[Instance]: RBXScriptConnection} = {}
+	local function watch(child: Instance)
+		if child:IsA("GuiButton") and not buttons[child] then
+			buttons[child] = child.Activated:Connect(function() play("Click", nil) end)
+		end
+	end
+	gui.DescendantAdded:Connect(watch)
+	gui.DescendantRemoving:Connect(function(child)
+		if buttons[child] then
+			buttons[child]:Disconnect()
+			buttons[child] = nil
+		end
+	end)
+	for _, child in gui:GetDescendants() do watch(child) end
+	local previous = player:GetAttribute("QuestStep")
+	player:GetAttributeChangedSignal("QuestStep"):Connect(function()
+		local step = player:GetAttribute("QuestStep")
+		if previous and step and step ~= previous then
+			play(if previous == "Trial" and step == "Fly" then "Bond" else "Quest", nil)
+		end
+		previous = step
+	end)
+end
+
 local function onCue(kind: string, a: Instance?, _b: Instance?, extra: any)
 	if not a then return end
 	if kind == Net.FX.Windup then
@@ -138,14 +291,28 @@ local function onCue(kind: string, a: Instance?, _b: Instance?, extra: any)
 		if extra.strong then
 			play("HeavyHit", a)
 			play("HeavyLayer", a)
+			duck(a)
 		else
 			play("LightHit", a)
 		end
+		play("Hurt", a)
+		if extra.down then
+			local token = generation
+			task.delay(Config.Impact.HeavyStop + Config.Impact.FallTime, function()
+				if generation == token then play("Fall", a) end
+			end)
+		end
 	elseif kind == Net.FX.Parry then
+		duck(a)
 		play("Parry", a)
 		play("Ring", a)
 	elseif kind == Net.FX.Block then
 		play("Block", a)
+	elseif kind == Net.FX.PostureBreak then
+		play("PostureBreak", a)
+	elseif kind == Net.FX.Dash then
+		-- Escape is followed by Dash on the same frame.
+		play("Dash", a)
 	end
 end
 
@@ -171,12 +338,22 @@ function SoundController:Start()
 		spare.Parent = folder
 		table.insert(slots, {point = point, emitter = emitter, link = wire(emitter), spare = spare})
 	end
+	startWind()
 	FX.SoundCue:Connect(onCue)
 	player.CharacterRemoving:Connect(function()
 		generation += 1
+		duckUntil = 0
+		table.clear(feet)
+		table.clear(beats)
+		for _, loop in wind do
+			loop.weight = 0
+			loop.audio:Stop()
+		end
 		for _, slot in slots do release(slot) end
 	end)
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(function(dt)
+		updateWind(dt)
+		updateMotion()
 		for _, slot in slots do
 			local audio, cue = slot.audio, slot.cue
 			if audio and cue then
@@ -189,6 +366,11 @@ function SoundController:Start()
 				end
 			end
 		end
+	end)
+	bindInterface()
+	local dragonInput = Shared:WaitForChild("DragonInput") :: RemoteEvent
+	dragonInput.OnClientEvent:Connect(function(origin: Vector3)
+		if typeof(origin) == "Vector3" then play("Breath", origin) end
 	end)
 end
 
