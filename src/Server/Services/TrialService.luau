@@ -15,7 +15,11 @@ local World = require(script.Parent.WorldService)
 local Combat = require(script.Parent.CombatService)
 
 local Trial = {}
-type Task = {kind: string, count: number, windup: number?, dash: number?, extra: number?}
+type Task = {
+	kind: string, count: number, windup: number?, extra: number?, -- all kinds
+	chain: {number}?, quick: {number}?, window: number?, dash: number?, feint: number?, fooled: boolean?, fire: number?, -- Attacks, Stones
+	sleep: {number}?, grace: number?, -- Sneak
+}
 type Attempt = {
 	index: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
@@ -28,8 +32,17 @@ local FLAT = Vector3.new(1, 0, 1)
 local active: {[Player]: Attempt} = {}
 local wild: {[number]: Model} = {}
 local busy: {[number]: Player} = {}
+local Debris = game:GetService("Debris")
 local rng = Random.new()
 local labels = "[]"
+
+-- False once the attempt ended, so late effects never touch the dragon again.
+local function stillActive(a: Attempt): boolean
+	for _, other in active do
+		if other == a then return true end
+	end
+	return false
+end
 
 local function refreshLabels()
 	local choices: {string} = {}
@@ -197,64 +210,211 @@ end
 
 -- ===== tasks =====
 
-local function attack(p: Player, a: Attempt, dash: boolean, windup: number)
-	while distance(a, a.center) > C.TrialRadius do
-		say(p, a, "Come closer to the dragon!")
-		coroutine.yield()
-	end
+-- ===== visible attacks =====
+
+local function effectPart(size: Vector3, cf: CFrame, color: Color3): Part
+	local part = Instance.new("Part")
+	part.Size, part.CFrame, part.Color = size, cf, color
+	part.Anchored, part.CanCollide, part.CanQuery, part.CanTouch = true, false, false, false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Parent = workspace
+	Debris:AddItem(part, 3)
+	return part
+end
+
+local function tween(object: Instance, seconds: number, goal: any, style: Enum.EasingStyle?, out: Enum.EasingDirection?)
+	TweenService:Create(object, TweenInfo.new(seconds, style or Enum.EasingStyle.Quad, out or Enum.EasingDirection.Out), goal):Play()
+end
+
+-- The dragon pulls back, then lunges so the blow lands exactly at `windup` seconds from now.
+-- stopped() = true cancels it (feints).
+local function strike(a: Attempt, dash: boolean, windup: number, stopped: () -> boolean)
+	local root = a.dragon.PrimaryPart
+	if not root then return end
+	local color = if dash then ORANGE else WHITE
+	local flat = (a.position - a.center) * FLAT
+	local reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
+	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
+	local rest = CFrame.lookAt(a.center, a.center + forward)
+	local lunge = math.min(0.18, windup * 0.3)
+	tween(root, windup - lunge, {CFrame = rest - forward * 2.5}, Enum.EasingStyle.Sine)
+	task.delay(windup - lunge, function()
+		if stopped() or not root.Parent then return end
+		tween(root, lunge, {CFrame = rest + forward * reach}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	end)
+	task.delay(windup - 0.06, function()
+		if stopped() or not root.Parent then return end
+		local target = a.position
+		if dash then
+			-- tail: a low bar whips across the ground in front of the dragon
+			local pivot = CFrame.lookAt(a.center + Vector3.yAxis * 1.2, a.center + Vector3.yAxis * 1.2 + forward)
+			local length = C.TrialRadius + 4
+			local bar = effectPart(Vector3.new(1.1, 1.1, length), pivot * CFrame.Angles(0, math.rad(80), 0) * CFrame.new(0, 0, -length / 2), color)
+			bar.Transparency = 0.25
+			task.spawn(function()
+				for i = 1, 6 do
+					task.wait(0.03)
+					bar.CFrame = pivot * CFrame.Angles(0, math.rad(80 - 160 * i / 6), 0) * CFrame.new(0, 0, -length / 2)
+				end
+				tween(bar, 0.2, {Transparency = 1})
+			end)
+		else
+			-- claw: three slashes across the player, top right to bottom left
+			local view = CFrame.lookAt(target - forward * 1.6 + Vector3.yAxis * 0.4, target + Vector3.yAxis * 0.4)
+			for i = -1, 1 do
+				local slash = effectPart(Vector3.new(0.28, 0.4, 0.12), view * CFrame.new(i * 1.3 - 1.4, 2.2, 0) * CFrame.Angles(0, 0, math.rad(-32)), color)
+				tween(slash, 0.12, {Size = Vector3.new(0.34, 6.4, 0.12), CFrame = view * CFrame.new(i * 1.3, 0, 0) * CFrame.Angles(0, 0, math.rad(-32))})
+				task.delay(0.14, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
+			end
+		end
+	end)
+	task.delay(windup + 0.16, function()
+		if root.Parent and not stopped() then tween(root, 0.25, {CFrame = rest}) end
+	end)
+end
+
+-- A fireball flies from the dragon's mouth and lands after `windup` seconds.
+local function fireball(a: Attempt, target: Vector3, windup: number)
+	local flight = math.min(0.55, windup * 0.6)
+	task.delay(windup - flight, function()
+		local head = a.dragon:FindFirstChild("Head", true)
+		if not a.dragon.Parent or not stillActive(a) then return end
+		local from = if head and head:IsA("BasePart") then head.Position else a.dragon:GetPivot().Position + Vector3.yAxis * 5
+		local ball = effectPart(Vector3.one * 2.4, CFrame.new(from), Color3.fromRGB(255, 120, 20))
+		ball.Shape = Enum.PartType.Ball
+		local flame = Instance.new("Fire")
+		flame.Size, flame.Heat = 8, 0
+		flame.Parent = ball
+		tween(ball, flight, {CFrame = CFrame.new(target)}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.delay(flight, ball.Destroy, ball)
+	end)
+end
+
+-- One attack. The press counts only close to the hit, and only the right button counts.
+-- A feint starts the same way and stops halfway. True = the player handled it.
+local function attack(p: Player, a: Attempt, dash: boolean, windup: number, window: number, feint: boolean, fooled: boolean): boolean
 	local impact = os.clock() + windup
 	local shown = workspace:GetServerTimeNow() + windup
-	face(a)
 	act(a.dragon, if dash then "Sweep" else "Swipe", shown, windup)
 	glow(a, if dash then ORANGE else WHITE)
+	local cancelled = false
+	strike(a, dash, windup, function() return cancelled or not stillActive(a) end)
+	local character = a.character
+	if feint then
+		local stop = os.clock() + windup * 0.55
+		if character then Combat.armTrialSwipe(character, stop, windup, dash) end
+		repeat coroutine.yield() until os.clock() >= stop
+		cancelled = true
+		glow(a, nil)
+		act(a.dragon, "Watch")
+		return not (fooled and character and Combat.avoidTrialSwipe(character, stop))
+	end
 	local deadline = impact + C.SwipeDelay
-	if a.character then Combat.armTrialSwipe(a.character, deadline, C.DefenseWindow, dash) end
+	if character then Combat.armTrialSwipe(character, deadline, window + C.SwipeDelay, dash) end
 	p:SetAttribute("SwipeDash", dash)
+	p:SetAttribute("SwipeWindow", window)
 	p:SetAttribute("SwipeAt", shown)
 	repeat coroutine.yield() until os.clock() >= deadline
 	p:SetAttribute("SwipeAt", nil)
 	glow(a, nil)
-	if a.character and Combat.avoidTrialSwipe(a.character, deadline) then
-		effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
-	else
-		hurt(p, a)
+	if not character or not Combat.avoidTrialSwipe(character, deadline) then return false end
+	effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
+	return true
+end
+
+-- Fire circles that burn while the task goes on.
+local function burn(p: Player, a: Attempt, count: number, windup: number): () -> boolean
+	local circles: {Part} = {}
+	for i = 1, count do
+		local offset = if i == 1 then Vector3.zero
+			else CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * rng:NextNumber(1.3, 1.9)
+		local circle = disc(a, a.position + offset, C.FireRadius, ORANGE)
+		circle.Transparency = 0.65
+		fireball(a, circle.Position, windup + C.FireDelay)
+		table.insert(circles, circle)
+	end
+	local lit = os.clock() + windup + C.FireDelay
+	local burning = false
+	-- Call every tick; returns true once when the player stands in it at the moment it lights.
+	return function(): boolean
+		if burning or os.clock() < lit then return false end
+		burning = true
+		local hit = false
+		for _, circle in circles do
+			circle.Transparency = 0.2
+			local fire = Instance.new("Fire")
+			fire.Size, fire.Heat = 16, 12
+			fire.Parent = circle
+			hit = hit or distance(a, circle.Position) <= C.FireRadius
+			task.delay(0.5, circle.Destroy, circle)
+		end
+		return hit
 	end
 end
 
 local tasks: {[string]: (Player, Attempt, Task) -> ()} = {}
 
--- Claw swipes (white: block or dash) mixed with tail sweeps (orange: dash only).
+-- Chains of claw swipes (white: block) and tail sweeps (orange: dash), with an uneven rhythm and feints.
+-- A missed hit costs a heart and ends the chain; the chain does not count.
 function tasks.Attacks(p, a, t)
-	local dashes: {boolean} = {}
-	for i = 1, t.count do dashes[i] = i <= math.round(t.count * (t.dash or 0)) end
-	rng:Shuffle(dashes)
-	for i, dash in dashes do
-		say(p, a, string.format("%s  %d/%d", if (t.dash or 0) > 0 then "White glow: block. Orange glow: dash!" else "Block when it swipes!", i, t.count))
-		attack(p, a, dash, t.windup or C.Windup)
-		pause(rng:NextNumber(C.Rest * 0.5, C.Rest))
+	local chain, quick = t.chain or {1, 1}, t.quick or {0.7, 0.9}
+	local done = 0
+	while done < t.count do
+		say(p, a, string.format("%s  %d/%d", if (t.dash or 0) > 0 then "White: block. Orange: dash. Time it!" else "Block at the last moment!", done, t.count))
+		if distance(a, a.center) > C.TrialRadius then
+			say(p, a, "Come closer to the dragon!")
+			coroutine.yield()
+			continue
+		end
+		local clean = true
+		for i = 1, rng:NextInteger(chain[1], chain[2]) do
+			local windup = if i == 1 then t.windup or C.Windup else rng:NextNumber(quick[1], quick[2])
+			local dash = rng:NextNumber() < (t.dash or 0)
+			local fooled = t.fooled == true
+			if rng:NextNumber() < (t.feint or 0) then
+				clean = attack(p, a, rng:NextNumber() < 0.5, math.max(windup, 0.8), 0, true, fooled)
+				if not clean then break end
+				pause(rng:NextNumber(0.1, 0.35))
+			end
+			local fire = if t.fire and rng:NextNumber() < t.fire then burn(p, a, 1, windup + 0.35) else nil
+			clean = attack(p, a, dash, windup, t.window or C.DefenseWindow, false, false)
+			if fire then
+				local burned = false
+				local untilTime = os.clock() + 0.45
+				repeat
+					burned = fire() or burned
+					coroutine.yield()
+				until os.clock() >= untilTime
+				clean = clean and not burned
+			end
+			if not clean then break end
+		end
+		if clean then done += 1 else hurt(p, a) end
+		pause(rng:NextNumber(C.Rest * 0.4, C.Rest))
 	end
 end
 
 -- Pick up scales while the dragon sleeps, stand still while it watches.
 function tasks.Sneak(p, a, t)
+	local sleep = t.sleep or {1.8, 3.4}
 	local scales: {Part} = {}
-	for _, point in arc(a, t.count, 13, 200) do
-		local part = disc(a, point, 1.6, Color3.fromRGB(120, 255, 190))
-		table.insert(scales, part)
+	for _, point in arc(a, t.count, 15, 260) do
+		table.insert(scales, disc(a, point, 1.6, Color3.fromRGB(120, 255, 190)))
 	end
 	local function collect()
 		for i = #scales, 1, -1 do
-			if distance(a, scales[i].Position) <= 3.5 then
+			if distance(a, scales[i].Position) <= 3 then
 				scales[i].Transparency = 1
 				table.remove(scales, i)
 			end
 		end
-		say(p, a, string.format("Pick up the scales while it sleeps. Freeze when it wakes!  %d/%d", t.count - #scales, t.count))
+		say(p, a, string.format("Take the scales while it sleeps. Freeze when it wakes!  %d/%d", t.count - #scales, t.count))
 	end
 	while #scales > 0 do
 		act(a.dragon, "Sleep")
 		p:SetAttribute("TrialCue", nil)
-		local wake = os.clock() + rng:NextNumber(1.8, 3.4)
+		local wake = os.clock() + rng:NextNumber(sleep[1], sleep[2])
 		while os.clock() < wake and #scales > 0 do
 			collect()
 			coroutine.yield()
@@ -263,9 +423,9 @@ function tasks.Sneak(p, a, t)
 		act(a.dragon, "Watch")
 		glow(a, ORANGE)
 		p:SetAttribute("TrialCue", "FREEZE!")
-		pause(C.FreezeGrace)
+		pause(t.grace or C.FreezeGrace)
 		local still = a.position
-		local calm = os.clock() + rng:NextNumber(1.2, 2.2)
+		local calm = os.clock() + rng:NextNumber(0.9, 2.4)
 		while os.clock() < calm do
 			coroutine.yield()
 			if distance(a, still) > C.FreezeSlack then
@@ -278,34 +438,25 @@ function tasks.Sneak(p, a, t)
 	p:SetAttribute("TrialCue", nil)
 end
 
--- Fire lands where the player stood. Leave the circle in time.
+-- Fire lands where the player stood, wave after wave, faster each time. Keep moving.
 function tasks.Fire(p, a, t)
 	local windup = t.windup or C.Windup
 	for i = 1, t.count do
-		say(p, a, string.format("Run out of the fire circles!  %d/%d", i, t.count))
-		local circles = {disc(a, a.position, C.FireRadius, ORANGE)}
-		for _ = 1, t.extra or 0 do
-			local offset = CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * 1.6
-			table.insert(circles, disc(a, a.position + offset, C.FireRadius, ORANGE))
-		end
-		for _, circle in circles do circle.Transparency = 0.65 end
+		say(p, a, string.format("Get out of the fire circles!  %d/%d", i, t.count))
+		local time = windup * (1.15 - 0.3 * (i / t.count))
 		face(a)
-		act(a.dragon, "Breath", workspace:GetServerTimeNow() + windup, windup)
+		act(a.dragon, "Breath", workspace:GetServerTimeNow() + time, time)
 		p:SetAttribute("TrialCue", "RUN!")
-		pause(windup + C.FireDelay)
-		p:SetAttribute("TrialCue", nil)
+		local fire = burn(p, a, 1 + (t.extra or 0), time)
+		local untilTime = os.clock() + time + C.FireDelay + 0.1
 		local burned = false
-		for _, circle in circles do
-			circle.Transparency = 0.2
-			local fire = Instance.new("Fire")
-			fire.Size, fire.Heat = 16, 12
-			fire.Parent = circle
-			burned = burned or distance(a, circle.Position) <= C.FireRadius
-		end
+		repeat
+			coroutine.yield()
+			burned = fire() or burned
+		until os.clock() >= untilTime
+		p:SetAttribute("TrialCue", nil)
 		if burned then hurt(p, a) end
-		pause(0.5)
-		for _, circle in circles do circle:Destroy() end
-		pause(0.4)
+		pause(rng:NextNumber(0.1, 0.4))
 	end
 end
 
@@ -313,7 +464,7 @@ end
 function tasks.Stones(p, a, t)
 	local dim, bright = Color3.fromRGB(70, 90, 120), Color3.fromRGB(150, 230, 255)
 	local stones: {Part} = {}
-	for i, point in arc(a, 4, 15, 150) do stones[i] = disc(a, point, 3, dim) end
+	for i, point in arc(a, 5, 16, 200) do stones[i] = disc(a, point, 3, dim) end
 	local order: {number} = {}
 	for i = 1, t.count do
 		repeat order[i] = rng:NextInteger(1, #stones) until order[i] ~= order[i - 1]
@@ -325,12 +476,14 @@ function tasks.Stones(p, a, t)
 		pause(0.8)
 		for _, index in order do
 			stones[index].Color = bright
-			pause(0.7)
+			pause(0.45)
 			stones[index].Color = dim
-			pause(0.25)
+			pause(0.2)
 		end
 		p:SetAttribute("TrialCue", nil)
 		local step = 1
+		local fire: (() -> boolean)? = nil
+		local nextFire = os.clock() + 1.5
 		local standing: number? = nil
 		for index, stone in stones do
 			if distance(a, stone.Position) <= 3 then standing = index end
@@ -338,6 +491,13 @@ function tasks.Stones(p, a, t)
 		while true do
 			say(p, a, string.format("Walk over the stones in the same order  %d/%d", step - 1, t.count))
 			coroutine.yield()
+			if t.fire and os.clock() >= nextFire then
+				nextFire = os.clock() + rng:NextNumber(2, 3.2)
+				act(a.dragon, "Breath", workspace:GetServerTimeNow() + 1.2, 1.2)
+				face(a)
+				fire = burn(p, a, 1, 1.2)
+			end
+			if fire and fire() then hurt(p, a) end
 			local on: number? = nil
 			for index, stone in stones do
 				if distance(a, stone.Position) <= 3 then on = index end

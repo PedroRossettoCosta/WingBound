@@ -533,7 +533,7 @@ function QuestController:Start()
 			end
 		else
 			local left = swipe - Workspace:GetServerTimeNow()
-			local ready = left <= C.DefenseCue
+			local ready = left <= (_player:GetAttribute("SwipeWindow") or C.DefenseCue)
 			local dash = _player:GetAttribute("SwipeDash") == true
 			cue.TextColor3 = if dash then orange else Color3.new(1,1,1)
 			cue.Text = (if dash then "DASH" else "BLOCK") .. (if ready then "!" else "...")
