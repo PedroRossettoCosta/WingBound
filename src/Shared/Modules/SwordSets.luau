@@ -26,13 +26,6 @@ local SwordSets = {}
 
 -- Weight uses independent segments. Each starts at the preceding 50% cancel
 -- pose, leaving the second half of recovery free to return to guard.
-local function weightTiming(start: number): Timing
-	return {
-		wind = { {0, start}, {1, start + 0.5} },
-		rec = { {0, start + 0.5}, {0.5, start + 0.75}, {1, start + 1} },
-	}
-end
-
 SwordSets.order = { "Current", "Weight" }
 SwordSets.sets = {
 	Current = {
@@ -54,8 +47,12 @@ SwordSets.sets = {
 		clip = "TCSwordWeight",
 		clipFeet = true,
 		timing = {
-			weightTiming(0), weightTiming(1.25), weightTiming(2.5),
-			weightTiming(3.75), weightTiming(5), weightTiming(6.25),
+			{ wind = { {0, 0}, {1, 0.5} }, rec = { {0, 0.5}, {0.5, 0.75}, {1, 1} } },
+			{ wind = { {0, 1.25}, {1, 1.75} }, rec = { {0, 1.75}, {0.5, 2}, {1, 2.25} } },
+			{ wind = { {0, 2.5}, {1, 3} }, rec = { {0, 3}, {0.5, 3.25}, {1, 3.5} } },
+			{ wind = { {0, 3.75}, {1, 4.25} }, rec = { {0, 4.25}, {0.5, 4.5}, {1, 4.75} } },
+			{ wind = { {0, 5}, {1, 5.5} }, rec = { {0, 5.5}, {0.5, 5.75}, {1, 6} } },
+			{ wind = { {0, 6.25}, {1, 6.75} }, rec = { {0, 6.75}, {0.5, 7}, {1, 7.25} } },
 		},
 		strikes = { 1, 2, 3, 4, 5 },
 		finisherStrike = 5,
