@@ -9,8 +9,8 @@ import math
 import re
 import sys
 import numpy as np
-from retarget import (ATT, JOINTS, BODY_BOXES, CF, fk, joint_row, two_bone,
-                      seg_box_hits, quat_to_mat, unit, frame_y_z)
+from retarget import (ATT, JOINTS, CF, fk, joint_row, two_bone,
+                      quat_to_mat, unit, frame_y_z)
 
 DEST = Path(__file__).resolve().parents[2] / "src/Shared/Mocap/TCSwordWeight.luau"
 V = np.array
@@ -67,15 +67,15 @@ def limb(start, target, pole, leg):
 
 # Pelvis and chest facing, pitch, drop, forward carry, load on the lead side.
 GUARD = V([70, 50, 4, .19, 0, 0])
-LOAD = V([[32, 5, 3, .13, -.14, -.12], [67, 71, 9, .30, -.08, -.06],
-          [38, 11, 17, .50, -.08, -.14], [62, 46, -7, .12, -.05, -.06],
-          [45, 14, 10, .38, -.20, -.12], [40, 10, -9, .13, -.13, -.1]])
+LOAD = V([[29, 10, 3, .13, -.14, -.12], [67, 71, 9, .30, -.08, -.06],
+          [34, 14, 17, .50, -.08, -.14], [64, 39, -7, .12, -.05, -.06],
+          [38, 15, 6, .33, -.24, -.16], [36, 17, -9, .13, -.13, -.1]])
 HIT = V([[59, 47, 16, .48, .22, .14], [25, 22, 12, .48, .23, .13],
          [59, 52, 6, .32, .15, .10], [53, 40, 31, .66, .22, .14],
-         [71, 68, 21, .60, .24, .15], [65, 52, 38, .77, .27, .16]])
+         [73, 64, 18, .66, .20, .08], [65, 52, 38, .77, .27, .16]])
 BRAKE = V([[57, 69, 17, .51, .22, .14], [23, -6, 18, .52, .22, .1],
            [59, 72, 0, .26, .12, .10], [55, 56, 34, .66, .25, .16],
-           [69, 70, 24, .64, .28, .16], [63, 66, 41, .78, .28, .16]])
+           [72, 73, 23, .72, .33, .13], [63, 66, 41, .78, .28, .16]])
 CANCEL = V([[60, 66, 10, .29, .01, .04], [32, 5, 16, .39, 0, .01],
             [63, 61, -3, .18, 0, 0], [58, 47, 16, .42, .02, .07],
             [65, 57, 10, .30, .05, .05], [63, 57, 23, .52, .13, .08]])
@@ -85,15 +85,15 @@ CANCEL = V([[60, 66, 10, .29, .01, .04], [32, 5, 16, .39, 0, .01],
 READY = V([.74, .02, -2.36, -9, 12])
 WIND = V([[1.63, 1.32, -.36, 101, 48], [-.65, .68, -1.39, -102, 9],
           [1.52, -.52, -.83, 101, -32], [.16, 2.04, -1.12, -6, 111],
-          [1.56, -.66, -.48, -14, 3], [1.06, 2.15, -.50, 66, 120]])
-CONTACT = V([[.73, .25, -1.66, -11, -11], [.91, .47, -1.64, -13, 0],
+          [1.68, -.75, -.44, -7, 1], [1.06, 2.15, -.50, 66, 120]])
+CONTACT = V([[.73, .25, -1.66, -11, -11], [.91, .47, -1.60, -13, 0],
              [.88, -.08, -1.63, -12, 14], [.76, .16, -1.66, -10, -12],
-             [1.43, -.32, -2.14, -20, -4], [1.05, .25, -1.67, -14, -13]])
+             [1.66, -.56, -1.65, -13, 11], [1.05, .25, -1.67, -14, -13]])
 FOLLOW = V([[-.82, -.16, -1.51, -71, -27], [1.98, .39, -.82, 78, -7],
             [-.67, 1.62, -1.24, -62, 48], [.18, -.55, -1.88, -24, -27],
-            [1.32, -.28, -2.32, -19, -3], [-.3, -.55, -1.8, -44, -26]])
+            [1.50, -.28, -2.84, -10, 7], [-.3, -.55, -1.8, -44, -26]])
 END = V([[-.86, .12, -1.21, -98, -9], [1.69, -.28, -.54, 105, -22],
-         [-.47, 1.83, -.93, -60, 73], [.67, -.55, -1.53, -15, -18],
+         [-.47, 1.83, -.93, -60, 73], [.87, -.45, -1.48, -15, -18],
          [.86, -.1, -1.8, -12, 8], [.04, -.54, -1.45, -60, -22]])
 
 
@@ -105,14 +105,17 @@ def feet(i, t):
     # The front shoe lands before the hit. The rear shoe pushes off, then
     # gathers under the pelvis. Resolve both tracks in world space first.
     d, moved = DIST[i], travel(i, t)
-    reach = [1., 1., .96, 1.04, 1.36, 1.19][i]
+    reach = [1., 1., .96, 1.04, 1.58, 1.19][i]
     front = ease((t-.52)/.46)
     back = ease((t-(.68 if d < 2 else .60)) / (.60 if d < 2 else .47))
     recover = ease((t-1.16)/.34)
     lead = mix(.86, d+reach, front) - moved - (reach-.86)*recover
     rear = .64 + moved - d*back
+    # Extend the trailing leg before gathering from the long lunge.
+    if i == 4:
+        rear += .52 * ease((t-.78)/.28) * (1-recover)
     return (V([.56, -2.86+.26*math.sin(math.pi*front)+.07*math.sin(math.pi*recover), -lead]),
-            V([-.55, -2.86+.22*math.sin(math.pi*back), rear]))
+            V([-.55, -2.86+.22*math.sin(math.pi*back)+(.13*(1-recover)*ease((t-.85)/.15) if i==4 else 0), rear]))
 
 
 def cut(start, hit, follow, t, begin, finish):
@@ -138,17 +141,20 @@ def pose(i, t, source, grip):
            (121,130,147), (102,121,147)][i]
     frame = sample([(0,old[0]), (1,old[1]), (2,old[2])], t)
     a = int(frame)
-    raw = world(mix(source[a], source[a+1], frame-a))
+    # Interpolate positions, keeping quaternion hemisphere changes out of the bake.
+    raw = world(source[a])
+    adjacent = world(source[a+1])
+    u = frame-a
     weight = math.sin(math.pi*min(1, t/1.5))**2
     guard = sample([(0,prev), (.46,LOAD[i]), (1,HIT[i]), (1.19,BRAKE[i]),
                     (1.5,CANCEL[i]), (2,GUARD)], t)
-    hip, chest, pitch, drop, advance, side = guard
-    hip = sample([(0,prev[0]), (.36,LOAD[i,0]), (.84,HIT[i,0]),
+    _, chest, pitch, drop, advance, side = guard
+    hip = sample([(0,prev[0]), (.36,LOAD[i,0]), (.89,HIT[i,0]),
                   (1.19,BRAKE[i,0]), (1.5,CANCEL[i,0]), (2,70)], t)
-    roll = raw["UpperTorso"].r[1,0]*12*weight
+    roll = mix(raw["UpperTorso"].r[1,0], adjacent["UpperTorso"].r[1,0], u)*12*weight
     body = turn(Y,hip)
     torso = turn(X,-pitch) @ turn(Y,chest) @ turn(Z,roll)
-    head = turn(Y, .24*chest - 6*weight) @ turn(X,-.17*pitch)
+    head = turn(Y, .24*chest - 6*weight + weight*5*math.sin(5*t)) @ turn(X,-.17*pitch)
     rots = {"LowerTorso":body, "UpperTorso":torso, "Head":head}
     offset = V([side,-drop,-advance])
     front, rear = feet(i,t)
@@ -166,10 +172,14 @@ def pose(i, t, source, grip):
     wrist[3:] = cut(WIND[i], CONTACT[i], FOLLOW[i], t, .71, 1.30)[3:]
     if t < .60:
         wrist = mix(hand0,WIND[i],ease(t/.60))
+    if i == 4 and 1 < t < 1.30:
+        # The tip arrives first, then the shoulder follows into full extension.
+        wrist[:3] = mix(CONTACT[i,:3],FOLLOW[i,:3],ease((t-1)/.17))
     if t > 1.30:
         wrist = sample([(1.30,FOLLOW[i]),(1.50,END[i]),(2,READY)],t)
-    raw_elbow = raw["RightLowerArm"].point(V(ATT["RightLowerArm","RightElbow"]))
-    pole = V([1.,-.6,0]) + .15*weight*raw_elbow
+    local_elbow = V(ATT["RightLowerArm","RightElbow"])
+    raw_elbow = mix(raw["RightLowerArm"].point(local_elbow), adjacent["RightLowerArm"].point(local_elbow), u)
+    pole = V([1.,-.6,0]) + .25*weight*raw_elbow
     # Parallel transport the elbow pole, avoiding a flip if the wrist sweeps
     # straight through the rest pole on the way down from a high guard.
     axis = unit(wrist[:3]-shoulder)
@@ -192,9 +202,24 @@ def pose(i, t, source, grip):
 
 def bake(path):
     grip_line, grip, source = read(path)
+    if len(source) < 149 or any(len(row) != 63 for row in source):
+        raise ValueError('Expected the complete R15 TCSwordCombo clip')
     rows = []
     for i in range(6):
-        rows.extend(pose(i,j/30,source,grip) for j in range(75))
+        frames = [pose(i,j/30,source,grip) for j in range(75)]
+        # Soften rapid hinge changes as the arm straightens. Preserve contact and
+        # both sides of each cancel exactly. Legs stay on the authored tracks.
+        original = np.array(frames)
+        for j in range(1,60):
+            if j in (30,45):
+                continue
+            q = original[j,12:24].reshape(3,4)
+            filtered = .50*q
+            for k in (j-1,j+1):
+                other = original[k,12:24].reshape(3,4)
+                filtered += .25*other*np.where((q*other).sum(1,keepdims=True)<0,-1,1)
+            frames[j][12:24] = np.round(filtered/np.linalg.norm(filtered,axis=1,keepdims=True),5).flatten().tolist()
+        rows.extend(frames)
     header = ['--!strict','-- Generated locally by tools/mocap/weight.py. Licensed. Do not redistribute.',
               'return {','    source = "Weight", fps = 60, length = 7.483333,',
               '    joints = { '+', '.join('"'+j+'"' for j in JOINTS)+' },',grip_line,

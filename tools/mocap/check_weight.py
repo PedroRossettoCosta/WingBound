@@ -1,11 +1,14 @@
 """Measure the exported Weight clip using the same R15 rig and boxes as retarget.py."""
-from weight import ATT, DEST, JOINTS, V, np, world, read, travel, BODY_BOXES, seg_box_hits, feet
+import numpy as np
+from retarget import ATT, BODY_BOXES, seg_box_hits
+from weight import DEST, V, world, read, travel, feet
 
 
 def check():
     _, grip, data = read(DEST)
     assert len(data) == 450
     collisions, slides, joins = [], [], []
+    chest, head, lowest = 0, 0, 0
     for i in range(6):
         start = 75*i
         if 0 < i < 5:
@@ -19,6 +22,14 @@ def check():
             w = world(data[start+j])
             sword = w["RightHand"] * grip
             tip = sword.point(V([0,-4.4,0]))
+            for part in ("UpperTorso", "Head"):
+                forward = w[part].r[:,2]
+                yaw = abs(np.degrees(np.arctan2(forward[0],forward[2])))
+                if part == "Head":
+                    head = max(head,yaw)
+                else:
+                    chest = max(chest,yaw)
+            lowest = min(lowest,tip[1])
             if any(seg_box_hits(sword.point(V([0,-.3,0])), tip, w[p], V(h)) for p,h in BODY_BOXES.items()):
                 collisions.append(start+j)
             for side, goal in zip(("Right","Left"),feet(i,t)):
@@ -31,8 +42,14 @@ def check():
                     slides.append(np.linalg.norm((ref-foot)[[0,2]]))
                 worst = max(worst,abs(goal[1]-foot[1]))
             if j == 30:
+                assert 5 <= -tip[2] <= 6 and abs(tip[0]) < 1
+                assert abs(feet(i,t)[0][1]+2.86) < .001
                 contact = np.round([-tip[2],tip[0],tip[1]],3)
+        assert worst < .001
         print(i+1, "forward/right/up", contact, "max ankle height error",round(worst,4))
+    print("Max chest and head yaw",round(chest,2),round(head,2),"lowest tip",round(lowest,3))
+    assert chest <= 75 and head <= 30 and lowest > -3.19
+    assert not collisions and max(slides) < .001 and max(joins) < .01
     print("Body clips",len(collisions), collisions[:15], "max planted drift",round(max(slides),5),
           "max seam degrees",round(max(joins),4))
 
