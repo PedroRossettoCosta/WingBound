@@ -47,7 +47,8 @@ def rx(deg):
 
 
 def yaw_of(m):
-    f = -m[:, 2]
+    """Turn about the vertical once the lean (shortest way from upright) is taken off; steady even when bent over."""
+    f = -(between(np.array([0.0, 1, 0]), m[:, 1]).T @ m)[:, 2]
     return np.degrees(np.arctan2(-f[0], -f[2]))
 
 
@@ -124,7 +125,7 @@ class Source:
 
 def lean(m, limit):
     """The part of a rotation that is not yaw, about world axes, capped (degrees)."""
-    v = rot_vec(m @ ry(yaw_of(m)).T)
+    v = rot_vec(between(np.array([0.0, 1, 0]), m[:, 1]))
     a = np.degrees(np.linalg.norm(v))
     return v if a <= limit else v * limit / a
 
@@ -132,8 +133,8 @@ def lean(m, limit):
 # src, coil / contact / end time in the recording; chest and hips yaw and hip height at coil / contact / end;
 # reach = how far the hand path is stretched; left = (source, coil, contact, end) for the free arm
 STRIKES = [
-    dict(src="mx", t=(0.42, 0.69, 0.86), chest=(-18, 22, 66), hips=(12, 48, 70), y=(-0.10, -0.50, -0.60), lean=22, reach=1.0),
-    dict(src="mx", t=(1.10, 1.27, 1.50), chest=(66, 42, -8), hips=(56, 24, 14), y=(-0.68, -0.40, -0.22), lean=22, reach=1.0),
+    dict(src="mx", t=(0.42, 0.73, 0.88), chest=(-18, 22, 66), hips=(12, 48, 70), y=(-0.10, -0.50, -0.60), lean=22, reach=1.0),
+    dict(src="mx", t=(1.10, 1.27, 1.50), chest=(66, 42, -8), hips=(56, 24, 14), y=(-0.68, -0.40, -0.22), lean=22, reach=0.85),
     dict(src="tcm", t=(1.42, 1.58, 1.71), chest=(-18, 20, 68), hips=(12, 46, 70), y=(-0.28, -0.62, -0.66), lean=22, reach=1.2,
          left=("mx", 0.42, 0.69, 0.86)),
     dict(src="tc", t=(3.80, 4.03, 4.14), chest=(38, 12, 14), hips=(52, 34, 38), y=(0.0, -0.62, -0.85), lean=48, reach=1.1,
@@ -167,6 +168,12 @@ def progress(series, i0, i1, i2):
     return np.maximum.accumulate(np.array(out))
 
 
+def off_face(h):
+    """Keep the sword hand at least 1.45 studs out from the spine, so it never folds up against the face."""
+    d = np.hypot(h[0], h[2])
+    return h if d >= 1.45 else np.array([h[0] * 1.45 / d, h[1], h[2] * 1.45 / d])
+
+
 def swing_frames(S, src, swing, follow):
     """Body targets from coil to end of one strike, one per output frame (coil included)."""
     n1, n2 = int(round(swing * FPS)), int(round(follow * FPS))
@@ -187,14 +194,22 @@ def swing_frames(S, src, swing, follow):
             ls, *lt = S["left"]
             la = src[ls].at(three(tp[i], lt))
         q = min(tp[i], 1) ** 2 if tp[i] <= 1 else 1 + (1 - (2 - tp[i]) ** 2)
-        o = dict(hips=three(hp[i], S["hips"]), chest=three(cp[i], S["chest"]), hl=lean(f["hips"], 12), cl=lean(f["chest"], S["lean"]),
+        o = dict(hips=three(hp[i], S["hips"]), chest=three(cp[i], S["chest"]), hl=None, cl=None,
                  y=three(q, S["y"]), hand=f["hand"] * S["reach"], blade=unit(f["blade"]), lua=la["lua"], lla=la["lla"])
+        # the lean turns with the body, so a bow stays a bow when the turn is made smaller
+        o["hl"] = ry(o["hips"] - yaw_of(f["hips"])) @ lean(f["hips"], 12)
+        o["cl"] = ry(o["chest"] - yaw_of(f["chest"])) @ lean(f["chest"], S["lean"])
         if S.get("thrust"):
             # pulled back low beside the hip -> straight out in front of the shoulder
             e = q if q <= 1 else 1
-            o["hand"] = np.array([1.05, -0.75, 0.95]) * (1 - e) + np.array([0.15, 0.40, -2.6]) * e
-            o["blade"] = unit(np.array([-0.05 - 0.10 * (1 - e), 0.10 * (1 - e) - 0.04, -1.0]))
+            o["hand"] = np.array([1.05, -0.75, 0.95]) * (1 - e) + np.array([0.75, 0.55, -2.4]) * e
+            o["blade"] = unit(np.array([-0.17, 0.10 * (1 - e) - 0.02, -1.0]))
             o["cl"] = rot_vec(rx(-4 - 16 * e))
+            # free arm thrown back along the lunge
+            o["lua"] = lerp_rot(la["lua"], rot_exp(np.array([0, 0, -np.radians(62)])), smooth(e))
+            o["lla"] = lerp_rot(la["lla"], rx(14), smooth(e))
+        else:
+            o["hand"] = off_face(o["hand"])
         out.append(o)
     return out, n1
 
@@ -370,7 +385,8 @@ def main():
     prev = GUARD
     for i, S in enumerate(STRIKES):
         sw, n1 = swing_frames(S, src, SWING, CANCEL)
-        aim(sw, n1)
+        if not S.get("thrust"):
+            aim(sw, n1)
         f0 = len(T)
         for k in range(ntr):
             T.append(mix(prev, sw[0], smooth(k / ntr) if i == 0 else 1 - (1 - k / ntr) ** 1.6, VIA[i]))
@@ -414,7 +430,7 @@ def main():
     rz, rh = feet_track(n, re_, GUARD_FEET[1])
     # hips ride between the feet, a little toward the front one
     sway = 0.55 * fz + 0.45 * rz
-    sway = np.convolve(np.pad(np.clip(sway, -0.65, 0.2), 4, mode="edge"), np.ones(9) / 9, mode="valid")
+    sway = np.convolve(np.pad(np.clip(sway, -0.40, 0.2), 4, mode="edge"), np.ones(9) / 9, mode="valid")
     feet = [(fz[i], fh[i], rz[i], rh[i], sway[i]) for i in range(n)]
     left = clear_blade(T, feet)
     rows, info = [], []
