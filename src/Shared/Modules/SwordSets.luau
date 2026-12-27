@@ -24,10 +24,10 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current", "Mocap", "Weight", "Handmade", "Wild" }
+SwordSets.order = { "Wild", "Handmade", "Weight", "Mocap", "Current" } -- the first usable set is the default
 SwordSets.sets = {
 	Current = {
-		label = "Current",
+		label = "Old",
 		clip = "TCSwordCombo",
 		timing = {
 			{ wind = { {0, 0.47}, {0.70, 0.64}, {1, 0.77} }, rec = { {0, 0.77}, {0.15, 0.80}, {0.5, 1.07}, {1, 1.25} } },
@@ -173,7 +173,7 @@ SwordSets.order = usable
 
 function SwordSets.current(): SwordSet
 	local name = workspace:GetAttribute("SwordSet")
-	return (type(name) == "string" and SwordSets.sets[name]) or SwordSets.sets.Current
+	return (type(name) == "string" and SwordSets.sets[name]) or SwordSets.sets[SwordSets.order[1]] or SwordSets.sets.Current
 end
 
 -- NPC light counters keep counting up and heavies send combo 0, so wrap them onto the table.
