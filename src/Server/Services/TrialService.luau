@@ -114,7 +114,7 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		local highlight = Instance.new("Highlight")
 		highlight.Name = "TrialGlow"
 		highlight.Enabled = false
-		highlight.FillTransparency = 0.6
+		highlight.FillTransparency = 0.82
 		highlight.DepthMode = Enum.HighlightDepthMode.Occluded
 		highlight.Parent = dragon
 		busy[value] = p
