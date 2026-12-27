@@ -38,14 +38,14 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 			{ at = 0.14, pose = { pitch = -15, roll = -9, fwd = 0.42, low = 0.7, lowAt = 0.7, head = -10, claw = 1, clawUp = 46, wings = 1, wingUp = -16, wingBack = 26, tail = -8, still = 1 } },
 		},
 	},
-	Sweep = { -- shows its side, tail cocked away, then spins the tail through the front and on round to where it began
+	Sweep = { -- shows its side, tail cocked away, then spins the tail through the front from its left to its right (as the trial's tail bar) and on round
 		strike = 0.17,
 		keys = {
-			{ at = "coil", pose = { yaw = 88, drop = 0.12, neckYaw = -42, headYaw = -40, neck = 8, tailLow = 0.9, tailCurl = -20, wings = 1, wingUp = 30, wingBack = 10, still = 0.8, steps = 1 } },
-			{ at = "go", pose = { yaw = 80, drop = 0.17, neckYaw = -44, headYaw = -42, neck = 6, tailLow = 0.9, tailCurl = -26, wings = 1, wingUp = 34, wingBack = 5, still = 1, shake = 0.3 } },
-			{ at = 0, pose = { yaw = 180, drop = 0.2, roll = -8, neckYaw = -10, low = 0.4, lowAt = 1, tailLow = 1, tailCurl = 0, wings = 1, wingUp = 8, wingBack = 30, still = 1 } },
-			{ at = 0.13, pose = { yaw = 238, drop = 0.16, roll = -6, neckYaw = 30, headYaw = 25, tailLow = 0.9, tailCurl = 16, wings = 1, wingUp = 12, wingBack = 30, still = 1, steps = 1 } },
-			{ at = 0.5, pose = { yaw = 360 } },
+			{ at = "coil", pose = { yaw = -88, drop = 0.12, neckYaw = 42, headYaw = 40, neck = 8, tailLow = 0.9, tailCurl = 20, wings = 1, wingUp = 30, wingBack = 10, still = 0.8, steps = 1 } },
+			{ at = "go", pose = { yaw = -80, drop = 0.17, neckYaw = 44, headYaw = 42, neck = 6, tailLow = 0.9, tailCurl = 26, wings = 1, wingUp = 34, wingBack = 5, still = 1, shake = 0.3 } },
+			{ at = 0, pose = { yaw = -180, drop = 0.2, roll = 8, neckYaw = 10, low = 0.4, lowAt = 1, tailLow = 1, tailCurl = 0, wings = 1, wingUp = 8, wingBack = 30, still = 1 } },
+			{ at = 0.13, pose = { yaw = -238, drop = 0.16, roll = 6, neckYaw = -30, headYaw = -25, tailLow = 0.9, tailCurl = -16, wings = 1, wingUp = 12, wingBack = 30, still = 1, steps = 1 } },
+			{ at = 0.5, pose = { yaw = -360 } },
 		},
 	},
 	Breath = {
