@@ -29,11 +29,18 @@ LIMBS = {"LeftUpperArm": (0.36, 0.53, 0.36), "LeftLowerArm": (0.34, 0.5, 0.34), 
 SOLID = {"UpperTorso": (0.95, 0.82, 0.48), "LowerTorso": (0.95, 0.22, 0.48), "Head": (0.55, 0.57, 0.55), **LIMBS, "RightLowerArm": (0.37, 0.55, 0.37)}
 CAMERA = np.array([2.2, 3.2, 11.0])  # the renderer's "game" view, behind and above
 
+# someone 3.2 studs ahead (LUNGE_STOP_DISTANCE), facing you: (centre, half size) of torso, legs, head and arms
+TARGET = [(np.array(c), np.array(h)) for c, h in (((0, 0, -3.2), (1, 1, 0.5)), ((0, -2, -3.2), (1, 1, 0.5)), ((0, 1.5, -3.2), (0.6, 0.6, 0.6)),
+                                                 ((1.5, 0, -3.2), (0.5, 1, 0.5)), ((-1.5, 0, -3.2), (0.5, 1, 0.5)))]
+STOP_FRAMES = 6  # the hit reaches the screen up to this many frames after contact, and hit stop then holds that pose
 
-def shown_from_behind(w, a, b):
-    """How long the blade looks from the game camera, in degrees of view, counting only what the body does not hide."""
+
+def shown_from_behind(w, a, b, target=False):
+    """How long the blade looks from the game camera, in degrees of view, counting only what the body (and the target) does not hide."""
     pts = [a + (b - a) * k for k in np.linspace(0, 1, 21)]
     ok = [not any(rt.seg_box_hits(CAMERA, p, w[n], np.array(h)) for n, h in SOLID.items()) for p in pts]
+    if target:
+        ok = [o and not any(rt.seg_box_hits(CAMERA, p, rt.CF(None, c), h) for c, h in TARGET) for o, p in zip(ok, pts)]
     d = [(p - CAMERA) / np.linalg.norm(p - CAMERA) for p in pts]
     return sum(np.degrees(np.arccos(np.clip(x @ y, -1, 1))) for x, y, i, j in zip(d, d[1:], ok, ok[1:]) if i and j)
 
@@ -184,7 +191,7 @@ class Feet:
             for s in self.SIDES:
                 feet[s] = (target[s], rots[s], self.knee_hint(f[s], target[s], rots[s]))
         else:
-            feet = self.planted(f, vel, speed, dt, sink, walking)
+            feet = self.planted(f, vel, speed, dt, {s: raw[s]["ankle"][1] for s in raw}, walking)
         # changing between the two ways of standing eases the height, so the foot does not pop
         mode = "clip" if use else "step"
         if mode != self.mode:
@@ -210,7 +217,7 @@ class Feet:
         w = min(np.linalg.norm(flat(target - a["ankle"])) / 0.4, 1)
         return a["knee"] * (1 - w) + (a["hip"] + (a["knee"] - a["hip"]) * 0.5 + unit(flat(-ft[:, 2])) * 0.6) * w
 
-    def planted(self, f, vel, speed, dt, sink, walking):
+    def planted(self, f, vel, speed, dt, stand, walking):
         leg, time = self.leg, 0.3 - 0.09 * min(speed / 10, 1)
         dirn = vel / speed if speed > 0.5 else None
         stepping = any(g["to"] is not None for g in leg.values())
@@ -239,7 +246,7 @@ class Feet:
                 g["planted"] = a["ankle"]
             if g["prot"] is None:
                 g["prot"] = a["ft"]
-            y, ft = a["ankle"][1] + sink, g["prot"]
+            y, ft = stand[s], g["prot"]
             if g["to"] is not None:
                 g["t"] += dt / time
                 to = a["ankle"] + vel * time * 0.6 * (1 - min(g["t"], 1))
@@ -413,6 +420,8 @@ def measure(rows, zs, ev, grip):
     for f, n in ev:
         print("  contact %s: tip %s, front foot %.2f ahead, blade seen from behind %.1f degrees" % (
             n, np.round(blade[f][1], 2), -W[f]["RightFoot"].p[2], shown_from_behind(W[f], *blade[f])))
+        print("    with a target 3.2 studs ahead, at contact and each frame after (hit stop holds one of these): %s" % (
+            " ".join("%.1f" % shown_from_behind(W[i], *blade[i], True) for i in range(f, min(f + STOP_FRAMES + 1, len(W))))))
     hips = np.array([np.degrees(np.arctan2(w["LowerTorso"].r[0, 2], w["LowerTorso"].r[2, 2])) for w in W])
     for (f, n), nxt in zip(ev, ev[1:]):
         v = np.maximum(np.abs(np.diff(hips[f:nxt[0]])), np.abs(np.diff(np.array(yaw)[f:nxt[0]])))
