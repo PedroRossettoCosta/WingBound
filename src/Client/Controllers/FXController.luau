@@ -159,7 +159,7 @@ local function buildRing()
 		spark.Rate = 0
 		spark.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 		spark.EmissionDirection = Enum.NormalId.Front
-		spark.Color = ColorSequence.new(Impact.ParryGold)
+		spark.Color = ColorSequence.new(Impact.ParryBurstColor)
 		spark.Speed = NumberRange.new(Impact.RingSpeed * Impact.ParryBurstScale)
 		spark.Lifetime = NumberRange.new(Impact.RingLifetime)
 		spark.Size = NumberSequence.new(Impact.RingSize * Impact.ParryBurstScale, 0)
@@ -237,7 +237,37 @@ local function createBurst(): Burst
 	return {anchor=anchor,light=light,brightness=0,sparks=sparks,dust=dust,lines=lines,start=-math.huge,direction=Vector3.zero}
 end
 
-local function burst(target: BasePart, cut: Vector3, color: Color3, strong: boolean)
+local function blade(model: Instance?): (Vector3?, Vector3?)
+	local sword = model and model:FindFirstChild("WB_Sword")
+	local base = sword and sword:FindFirstChild("WB_TrailBase", true)
+	local tip = sword and sword:FindFirstChild("WB_TrailTip", true)
+	if base and base:IsA("Attachment") and tip and tip:IsA("Attachment") then
+		return base.WorldPosition, tip.WorldPosition
+	end
+	return nil, nil
+end
+
+-- Midpoint of the closest pair on two finite segments, including parallel blades.
+local function contact(target: BasePart, attacker: Instance?): Vector3
+	local a, b = blade(target.Parent)
+	local c, d = blade(attacker)
+	if a and b and c and d then
+		local u, v, w = b - a, d - c, a - c
+		local uu, vv, uv = u:Dot(u), v:Dot(v), u:Dot(v)
+		if uu > 0 and vv > 0 then
+			local uw, vw = u:Dot(w), v:Dot(w)
+			local det = uu * vv - uv * uv
+			local s = if det > 0 then math.clamp((uv * vw - vv * uw) / det, 0, 1) else 0
+			local t = math.clamp((uv * s + vw) / vv, 0, 1)
+			s = math.clamp((uv * t - uw) / uu, 0, 1)
+			return (a + u * s + c + v * t) / 2
+		end
+	end
+	local other = rootOf(attacker) or target
+	return (target.Position + other.Position) / 2 + Vector3.yAxis * Impact.RingHeight
+end
+
+local function burst(target: BasePart, cut: Vector3, color: Color3, strong: boolean, attacker: Instance?)
 	cursor = cursor % #bursts + 1
 	local slot = bursts[cursor]
 	local point = target.Position + Vector3.yAxis * 0.7
@@ -250,7 +280,7 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.sparks.Speed = if block then Impact.BlockSpeed elseif strong then Impact.HeavySparkSpeed else Impact.SparkSpeed
 	if parry then
 		-- Keep the small bright core at blade contact, away from the face.
-		local center = target.Position + Vector3.yAxis * Impact.RingHeight + target.CFrame.LookVector * Impact.RingForward
+		local center = contact(target, attacker)
 		slot.anchor.WorldPosition = center
 		parryRing(target.CFrame, center)
 	else
@@ -262,7 +292,8 @@ local function burst(target: BasePart, cut: Vector3, color: Color3, strong: bool
 	slot.light.Enabled = not Impact.ReducedMotion
 	slot.light.Range = if parry then Impact.LightRange * Impact.ParryBurstScale
 		elseif strong then Impact.HeavyLightRange else Impact.LightRange
-	slot.light.Color, slot.light.Brightness = color, slot.brightness
+	slot.light.Color = if parry then Impact.ParryBurstColor else color
+	slot.light.Brightness = slot.brightness
 	if strong then
 		local feet = slot.dust.Parent :: Attachment
 		local hum = target.Parent and target.Parent:FindFirstChildOfClass("Humanoid")
@@ -383,7 +414,7 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 	if not target then return end
 	if kind == Net.FX.Parry then
 		flash(a, COLORS.Parry, Impact.ParryFlash, if Impact.ReducedMotion then Impact.ParryReducedFill else Impact.ParryFill)
-		burst(target, target.CFrame.LookVector, COLORS.Parry, false)
+		burst(target, target.CFrame.LookVector, COLORS.Parry, false, b)
 		if not Impact.ReducedMotion and me and (a == me or b == me) then
 			kickStart = -math.huge
 			punchStart = os.clock()

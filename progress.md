@@ -69,6 +69,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 ### 2026-12-26
+- T-041b follow-up clears the sword-tip warning on parry and places smaller gold sparks at blade contact. Offline geometry checks passed. Studio appearance pending.
 - T-041b reduces the gold burst to 70%, lowers additive bloom and moves the light to blade contact. Tap the Studio lighting button or press L. Compiled offline, visual and touch checks pending.
 - T-042 adds Bright and Studio-only L beside the sword selector. Epic remains the default. Verified preset values and mocked round trip offline. Yard and bridge readability await Studio.
 - T-041 on agent/developer applies S6 combat colours and trails, gold parry with asymmetric freeze and arm recoil, and a shared phone particle cap. Producer audio, 0.30 s window and damage unchanged. Offline cue, freeze, FOV and cap checks passed. Studio and phone review pending.
