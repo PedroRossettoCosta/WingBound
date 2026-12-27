@@ -160,6 +160,16 @@ def limb(root, target, pole, v1, L2):
     return mid, end, up, z
 
 
+def turn_between(a, b):
+    v, c = np.cross(a, b), float(a @ b)
+    BEND.append(math.degrees(math.acos(min(max(c, -1), 1))))
+    k = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + k + k @ k / max(1 + c, 1e-4)
+
+
+BEND = []
+
+
 def fore_rot(mid, end, up):
     """Forearm on the same elbow axis as the upper arm, so a deep bend never flips it."""
     y = unit(mid - end)
@@ -177,9 +187,32 @@ BLADE_IN_HAND = -GRIP.r[:, 1]
 ANG = []  # sword arm: angle between arm and elbow direction (near 0 or 180 the elbow flips)
 
 
-def solve(ctrls):
+WANT = []  # per frame: forearm turn that would put the blade in the hand's natural plane, and how clear that is
+
+
+def solve_smooth(ctrls):
+    """Turn the forearm with the blade, smoothly: where the blade lies along the forearm the turn is carried over."""
+    twist = None
+    for _ in range(4):
+        for l in (ANG, BEND, WANT):
+            l.clear()
+        res = solve(ctrls, twist)
+        n = len(ctrls)
+        goal, w, cur = np.zeros(n), np.array([x[1] ** 2 for x in WANT]), 0.0
+        for i, (a, c) in enumerate(WANT):
+            a = cur + (a - cur + math.pi) % (2 * math.pi) - math.pi
+            goal[i] = a
+            cur += (a - cur) * min(1, 3 * c * c)
+        lam = 12.0
+        A = np.diag(w + 1e-3)
+        for i in range(n - 1):
+            A[i, i] += lam; A[i + 1, i + 1] += lam; A[i, i + 1] -= lam; A[i + 1, i] -= lam
+        twist = np.linalg.solve(A, w * goal)
+    return res
+
+
+def solve(ctrls, twist=None):
     rows, worlds, notes = [], [], []
-    prev_down = None
     for fi, c in enumerate(ctrls):
         rots = {p: np.eye(3) for p in R.SOURCE}
         rots["LowerTorso"], rots["UpperTorso"], rots["Head"] = (body_rot(c[n][1]) for n in ("Hips", "Chest", "Head"))
@@ -211,27 +244,23 @@ def solve(ctrls):
         wrist = grip
         for _ in range(4):
             mid, end, up, z = limb(sh, wrist, pole, ARM1["Right"], ARM2)
-            fore = unit(end - mid)
-            down = fore - blade * np.dot(fore, blade)  # the hand follows the forearm as far as the blade allows
-            if prev_down is not None:
-                down = down + 0.12 * (prev_down - blade * np.dot(prev_down, blade))
-            down = unit(down)
-            b = BLADE_IN_HAND
-            hd = np.array([0, -1.0, 0])
-            hd = unit(hd - b * np.dot(hd, b))
-            rh = np.column_stack([blade, down, np.cross(blade, down)]) @ np.column_stack([b, hd, np.cross(b, hd)]).T
+            rf = fore_rot(mid, end, up)
+            want = rf.T @ blade
+            tw = twist[fi] if twist is not None else 0.0
+            rf = rf @ ry(tw)
+            rh = turn_between(rf @ BLADE_IN_HAND, blade) @ rf
             wrist = grip - rh @ (GRIP.p - R.att("RightHand", "RightWrist"))
-        prev_down = down
+        WANT.append((math.atan2(want[0], want[2]) - math.atan2(BLADE_IN_HAND[0], BLADE_IN_HAND[2]), math.hypot(want[0], want[2])))
         gap = np.linalg.norm(wrist - end)
         ANG.append(math.degrees(math.acos(float(np.clip(unit(wrist - sh) @ pole, -1, 1)))))
         if gap > 0.03:
             short["SwordArm"] = gap
-        rots["RightUpperArm"], rots["RightLowerArm"], rots["RightHand"] = up, fore_rot(mid, end, up), rh
+        rots["RightUpperArm"], rots["RightLowerArm"], rots["RightHand"] = up, rf, rh
         # free arm: hand given from the left shoulder in chest space; "two" pulls it onto the handle
         ls = w["UpperTorso"].point(R.att("UpperTorso", "LeftShoulder"))
         lt = ls + w["UpperTorso"].r @ (M @ c["FreeHand"][0])
         two = c["TwoHands"][0][0]
-        lp = w["UpperTorso"].r @ unit(np.array([-0.7, -0.65, 0.5]))
+        lp = w["UpperTorso"].r @ unit(np.array([-0.7, -0.65, 0.5]) * (1 - two) + np.array([-0.6, -0.8, 0.0]) * two)
         lt = lt * (1 - two) + (end + (grip - wrist) - blade * 0.55 + np.array([-0.1, -0.1, 0])) * two
         lmid, lend, lup, lz = limb(ls, lt, lp, ARM1["Left"], ARM2)
         rots["LeftUpperArm"], rots["LeftLowerArm"] = lup, fore_rot(lmid, lend, lup)
@@ -243,8 +272,8 @@ def solve(ctrls):
     return rows, worlds, notes
 
 
-# ---------------------------------------------------------------- what the game shows (client timing, lunge, foot pinning)
-TIMING = {k: {"wind": [(0, c - 0.25), (0.42, c - 0.14), (1, c)], "rec": [(0, c), (0.5, c + 0.16), (1, c + 0.32)]}
+# ---------------------------------------------------------------- what the game shows (client timing, crossfades, lunge; clipFeet = the feet are the clip's own)
+TIMING = {k: {"wind": [(0, c - 0.25), (0.42, c - 0.14), (1, c)], "rec": [(0, c), (0.5, c + 0.16), (1, c + 0.42)]}
           for k, c in enumerate((C1, C2, C3, C4), 1)}
 TIMING[5] = {"wind": [(0, C5 - 0.25), (0.48, C5 - 0.13), (1, C5)], "rec": [(0, C5), (0.35, C5 + 0.11), (1, C5 + 0.38)]}
 TIMING[6] = {"wind": [(0, CH - 0.63), (0.76, CH - 0.15), (1, CH)], "rec": [(0, CH), (1, CH + 0.58)]}
@@ -290,56 +319,16 @@ def row_world(row, z=0.0):
     return w
 
 
-class Feet:
-    """FootLock.apply for the clip's own steps: a foot the clip has down stays where it landed."""
-
-    def __init__(self):
-        self.s = {k: {"lock": None, "from": None, "t": 0} for k in ("Right", "Left")}
-
-    def __call__(self, w, dt):
-        an = {k: w[k + "LowerLeg"].point(R.att(k + "LowerLeg", k + "Ankle")) for k in self.s}
-        low = min(a[1] for a in an.values())
-        w = dict(w)
-        for k, s in self.s.items():
-            a = an[k]
-            target = a
-            if a[1] < low + 0.12:
-                if s["lock"] is None or np.linalg.norm(s["lock"] - a) > 1.8:
-                    s["lock"] = a
-                s["from"] = None
-                target = np.array([s["lock"][0], a[1], s["lock"][2]])
-            else:
-                if s["lock"] is not None:
-                    s["from"], s["t"], s["lock"] = s["lock"], 0, None
-                if s["from"] is not None:
-                    s["t"] += dt
-                    e = min(s["t"] / 0.12, 1)
-                    e = e * e * (3 - 2 * e)
-                    target = s["from"] * (1 - e) + a * e
-                    if e >= 1:
-                        s["from"] = None
-            hip = w["LowerTorso"].point(R.att("LowerTorso", k + "Hip"))
-            knee0 = w[k + "UpperLeg"].point(R.att(k + "UpperLeg", k + "Knee"))
-            knee, ank = R.two_bone(hip, target, knee0 - hip, LEG1, LEG2)
-            u = frame_y_z(hip - knee, w[k + "UpperLeg"].r[:, 2])
-            l = frame_y_z(knee - ank, w[k + "LowerLeg"].r[:, 2])
-            f = w[k + "Foot"].r
-            w[k + "UpperLeg"] = R.CF(u, hip - u @ R.att(k + "UpperLeg", k + "Hip"))
-            w[k + "LowerLeg"] = R.CF(l, knee - l @ R.att(k + "LowerLeg", k + "Knee"))
-            w[k + "Foot"] = R.CF(f, ank - f @ R.att(k + "Foot", k + "Ankle"))
-        return w
-
-
 def play(rows, mode, dt=1 / 60):
     """List of (part CFrames, label) at game speed. fast = combo cancels, slow = one click after each hit ends."""
     if mode == "clip":
         return [(row_world(r), "%.2f" % (i / FPS)) for i, r in enumerate(rows)]
     seq = [("H", 6, 0.63, 0.58, 4.0)] if mode == "heavy" else [(str(k), k, 0.25, 0.32, 3.0 if k == 5 else 1.5) for k in range(1, 6)]
     guard = at(rows, 0)
-    out, feet, last, z, prev = [], Feet(), guard, 0.0, None
+    out, last, z, prev = [], guard, 0.0, None
 
     def show(row, label):
-        out.append((feet(row_world(row, z), dt), label))
+        out.append((row_world(row, z), label))
 
     for _ in range(15):
         show(guard, "guard")
@@ -355,7 +344,7 @@ def play(rows, mode, dt=1 / 60):
             b = min(e / fade, 1)
             last = lerp_row(base, at(rows, t), b * b * (3 - 2 * b))
             prev = t
-            show(last, name + (" contact" if abs(e - wd) < dt / 2 else ""))
+            show(last, name + (" contact" if abs(e - wd) <= dt / 2 + 1e-6 and not (out and "contact" in out[-1][1]) else ""))
         z = z0 - lunge
         if full:
             hold = 0.35 if n == len(seq) - 1 else 0.2
@@ -380,6 +369,10 @@ def blade_ends(w):
     return s.point(np.array([0, -R.GAME_BLADE[0], 0])), s.point(np.array([0, -R.GAME_BLADE[1], 0]))
 
 
+# Shift-lock camera: focus 1.75 right and 2 above the root, 12.5 studs back, looking 20 and 35 degrees down
+CAMS = [(1.75, 2 + 12.5 * math.sin(math.radians(d)), 12.5 * math.cos(math.radians(d))) for d in (20, 35)]
+
+
 def measure(rows, notes):
     print("== clip")
     for name, c in (("1", C1), ("2", C2), ("3", C3), ("4", C4), ("5", C5), ("H", CH)):
@@ -396,18 +389,36 @@ def measure(rows, notes):
                 bad[k] = (round(float(v), 2), round(i / FPS, 2))
     k = [int(i) for i in np.argsort(ANG)[:3]] + [int(np.argmax(ANG))]
     print("  arm/elbow angle, extremes:", [(round(i / FPS, 2), round(ANG[i])) for i in k])
+    wb = BEND[3::4]
+    if "-v" in sys.argv:
+        for i in range(0, len(rows)):
+            print("    %.2f bend %3.0f arm %3.0f want %4.0f (%.2f) short %s" % (i / FPS, wb[i], ANG[i], math.degrees(WANT[i][0]), WANT[i][1], {k: round(float(v), 2) for k, v in notes[i].items()}))
+    print("  wrist bend: worst %.0f deg at %.2f s" % (max(wb), wb.index(max(wb)) / FPS))
     print("  out of reach (worst studs, time):", bad)
     for mode in ("fast", "slow", "heavy"):
         fr = play(rows, mode)
-        SL = []
+        SL, views, still = [], {}, []
         hits, legs, floor, jump, slide, prevw = [], [], [], (0, 0, ""), {}, None
+        joins = {}
         run = {"Right": 0.0, "Left": 0.0}
         for i, (w, lab) in enumerate(fr):
             a, b = blade_ends(w)
             if any(R.seg_box_hits(a, b, w[p], np.array(h)) for p, h in R.BODY_BOXES.items()):
                 hits.append((i, lab))
-            if any(R.seg_box_hits(a, b, w[p], np.array((0.4, 0.5, 0.4))) for p in w if "Leg" in p or p.startswith("LeftU") or p.startswith("LeftL")):
-                legs.append((i, lab))
+            root = (w["RightHand"] * GRIP).point(np.array([0, -0.8, 0]))  # from the guard on, for the arm that holds it
+            for p in SIZES:
+                if ("Arm" in p or "Leg" in p or p == "LeftHand") and R.seg_box_hits(root, b, w[p], np.array(SIZES[p]) / 2 - 0.04):
+                    legs.append((i, lab, p))
+            if "contact" in lab:
+                f = w["HumanoidRootPart"].p
+                vis = []
+                for cam in CAMS:
+                    eye, seen = f + np.array(cam), 0
+                    for q in np.linspace(0.05, 1, 20):
+                        pt = root + (b - root) * q
+                        seen += not any(R.seg_box_hits(eye, pt, w[p], np.array(SIZES[p]) / 2) for p in SIZES)
+                    vis.append(seen * 5)
+                views[lab.split()[0]] = tuple(vis)
             if b[1] - GROUND < 0.05:
                 floor.append((i, lab))
             if prevw:
@@ -415,19 +426,31 @@ def measure(rows, notes):
                     p, c = R.JOINTS[j]
                     q = (prevw[p].r.T @ prevw[c].r).T @ (w[p].r.T @ w[c].r)
                     ang = math.degrees(math.acos(min(max((np.trace(q) - 1) / 2, -1), 1)))
+                    n = lab.split()[0]
+                    away = min(abs(i - k) for k, x in enumerate(fr) if "contact" in x[1])
+                    if ang > 45 and away > 8:
+                        still.append((i, lab, j, round(ang)))
+                    if n.isdigit() and sum(1 for x in fr[:i] if x[1].split()[0] == n) < 3 and ang > joins.get(n, (0,))[0]:
+                        joins[n] = (round(ang), j)
                     if ang > jump[0]:
                         jump = (ang, i, j + " in " + lab)
                 for s in run:
                     y = w[s + "Foot"].p[1] - GROUND
                     y0 = prevw[s + "Foot"].p[1] - GROUND
-                    if y < 0.27 and y0 < 0.27:
+                    if y < 0.18 and y0 < 0.18:  # sole within 0.03 of the floor
                         slide.setdefault(s, 0.0)
                         d = float(np.linalg.norm((w[s + "Foot"].p - prevw[s + "Foot"].p)[[0, 2]]))
                         slide[s] += d
                         if d > 0.05:
                             SL.append((s[0], i, lab, round(d, 2)))
             prevw = w
-        print("== %s: %d frames | blade in body %s | through legs/free arm %s | tip in floor %s" % (mode, len(fr), hits[:6] or 0, legs[:4] or 0, floor[:4] or 0))
+        print("== %s: %d frames | blade in body %s | through arms/legs %s | tip in floor %s" % (mode, len(fr), hits[:6] or 0, legs[:6] or 0, floor[:4] or 0))
+        print("   blade seen from behind at contact, percent (camera 20, 35 deg down):", views)
+        print("   joints over 45 deg in one frame outside the cut:", still or 0)
+        tipv = [float(np.linalg.norm(blade_ends(fr[i][0])[1] - blade_ends(fr[i - 1][0])[1])) * 60 for i in range(1, len(fr))]
+        cs = [i for i, x in enumerate(fr) if "contact" in x[1]]
+        print("   frames between hits with the tip under 5 studs/s:", [sum(v < 5 for v in tipv[p:q]) for p, q in zip(cs, cs[1:])])
+        print("   biggest joint step in the first 3 frames of each hit:", joins)
         print("   biggest joint step per 1/60 s: %.0f deg (frame %d, %s) | foot slide while down, studs in total: %s" % (*jump, {k: round(v, 2) for k, v in slide.items()}), SL[:12])
 
 
@@ -454,7 +477,7 @@ for _s in ("Right", "Left"):
                   _s + "UpperLeg": (1, 1.22, 1), _s + "LowerLeg": (1, 1.19, 1), _s + "Foot": (1, 0.3, 1)})
 
 
-def render(rows, out, mode, view, every=1, res=(480, 400)):
+def render(rows, out, mode, view, every=1, res=(640, 480)):
     from mathutils import Matrix
     fr = play(rows, mode)[::every]
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -534,7 +557,7 @@ def render(rows, out, mode, view, every=1, res=(480, 400)):
             cam.location, look = Vector((15, f + 1.5, 3.6)), Vector((0, f + 1.5, 2.9))
             cam.data.angle = math.radians(42)
         else:
-            cam.location, look = Vector((2.2, f - 11.5, 8.0)), Vector((0.6, f + 1.5, 2.8))
+            cam.location, look = Vector((1.75, f - 11.0, 11.0)), Vector((0.7, f + 1.5, 3.0))
             cam.data.angle = math.radians(45)
         cam.rotation_euler = (look - cam.location).to_track_quat("-Z", "Y").to_euler()
         r.use_stamp = True
@@ -554,7 +577,7 @@ def main():
     if a[0] == "build":
         build()
         bpy.ops.wm.save_as_mainfile(filepath=BLEND, compress=True)
-    rows, worlds, notes = solve(sample_controls())
+    rows, worlds, notes = solve_smooth(sample_controls())
     if a[0] in ("build", "export"):
         measure(rows, notes)
         export(rows)

@@ -24,7 +24,7 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current" }
+SwordSets.order = { "Current", "Handmade" }
 SwordSets.sets = {
 	Current = {
 		label = "Current",
@@ -37,6 +37,27 @@ SwordSets.sets = {
 		},
 		strikes = { 1, 2, 3, 4, 2 },
 		chains = { [2] = true, [3] = true },
+		attackFade = 0.12,
+		chainFade = 0.05,
+	},
+	-- Keyed by hand (tools/blender/handmade_sword.py). Strikes: 1 down from the right, 2 rising backhand,
+	-- 3 overhead, 4 flat backhand, 5 thrust, 6 two-handed overhead (heavy).
+	Handmade = {
+		label = "Handmade",
+		clip = "SwordHandmade",
+		timing = {
+			{ wind = { {0, 0.15}, {0.42, 0.26}, {1, 0.40} }, rec = { {0, 0.40}, {0.5, 0.56}, {1, 0.82} } },
+			{ wind = { {0, 0.90}, {0.42, 1.01}, {1, 1.15} }, rec = { {0, 1.15}, {0.5, 1.31}, {1, 1.57} } },
+			{ wind = { {0, 1.65}, {0.42, 1.76}, {1, 1.90} }, rec = { {0, 1.90}, {0.5, 2.06}, {1, 2.32} } },
+			{ wind = { {0, 2.40}, {0.42, 2.51}, {1, 2.65} }, rec = { {0, 2.65}, {0.5, 2.81}, {1, 3.07} } },
+			{ wind = { {0, 3.15}, {0.48, 3.27}, {1, 3.40} }, rec = { {0, 3.40}, {0.35, 3.51}, {1, 3.78} } },
+			{ wind = { {0, 4.47}, {0.76, 4.95}, {1, 5.10} }, rec = { {0, 5.10}, {1, 5.68} } },
+		},
+		strikes = { 1, 2, 3, 4, 5 },
+		heavyStrike = 6,
+		finisherStrike = 5,
+		chains = { [2] = true, [3] = true, [4] = true, [5] = true },
+		clipFeet = true, -- the steps are keyed for the 1.5 / 3 / 4 stud lunges
 		attackFade = 0.12,
 		chainFade = 0.05,
 	},
