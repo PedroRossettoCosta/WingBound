@@ -40,6 +40,7 @@ Config.Impact = table.freeze({
 	FallTime = 0.36,
 	FloorBlend = 0.12,
 	RiseTime = 0.66,
+	KnockdownImmunity = 1.5, -- after standing up
 	BlendIn = 0.055,
 	BlendOut = 0.12,
 	FlinchRoll = 13,

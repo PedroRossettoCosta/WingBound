@@ -58,6 +58,7 @@ export type Entity = {
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
+	knockdownReadyAt: number,
 
 	sprintHeld: boolean,
 	sprinting: boolean,
@@ -340,12 +341,14 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	local strong = finisher or def == ATTACKS.PlayerHeavy or def == ATTACKS.FistHeavy or def == ATTACKS.NpcHeavy
 	local interrupt = canInterrupt(attacker, target)
 	local behavior = target.model:GetAttribute("Behavior")
-	local down = strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
+	local recovering = strong and t < target.knockdownReadyAt
+	local down = not recovering and strong and interrupt and target.isNpc and (behavior == "Raider" or behavior == "Sparring") and isAlive(target)
 	fx(Net.FX.Hit, target.model, attacker.model, {
 		attack = attackName, strong = strong, finisher = finisher, down = down,
 		side = if attacker.comboIndex % 2 == 0 then -1 else 1,
 	})
-	if not interrupt or not isAlive(target) then return end
+	-- Keep damage and the visual stagger, but give the NPC a turn to act.
+	if recovering or not interrupt or not isAlive(target) then return end
 	local posture = def.posture * (if finisher then COMBAT.FINISHER_POSTURE_MULTIPLIER else 1)
 	damagePosture(target, posture)
 
@@ -356,7 +359,9 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 
 	if down then
-		stun(target, Impact.HeavyStop + Impact.FallTime + Impact.FloorBlend + Impact.RiseTime)
+		local duration = Impact.HeavyStop + Impact.FallTime + Impact.FloorBlend + Impact.RiseTime
+		target.knockdownReadyAt = t + duration + Impact.KnockdownImmunity
+		stun(target, duration)
 		local away = (target.root.Position - attacker.root.Position) * Vector3.new(1, 0, 1)
 		task.delay(Impact.HeavyStop, pushBack, target, away)
 	elseif strong and target.isNpc and behavior == "Captain" then
@@ -901,6 +906,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
+		knockdownReadyAt = 0,
 		sprintHeld = false,
 		sprinting = false,
 		phase = "Idle",
