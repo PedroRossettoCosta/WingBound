@@ -170,16 +170,19 @@ Config.Stamina = table.freeze({
 	MIN_TO_SPRINT = 10,
 })
 
--- Sword styles with clipFeet (SwordSets): when the clip's own steps are shown. A foot on the ground never slides:
--- it is held where it landed. If the body does not travel the way the clip expects (lunge shortened or skipped,
--- player walking), that swing goes over to planted feet with procedural steps. Used by FootLock and AnimController.
+-- Sword styles with clipFeet (SwordSets) show the clip's own steps, turns and leaps. A foot on the ground never slides:
+-- it is held where it landed. When the body travels differently than the clip expects (walking, lunge shortened or
+-- skipped) and the held foot is too far off, it takes a quick step. Used by FootLock and AnimController.
 Config.ClipFeet = table.freeze({
 	WALK_SPEED = 3, -- studs/s outside the lunge: faster than this counts as walking
 	MAX_ERROR = 0.8, -- studs a held foot may be off from where the clip wants it
 	LAG = 0.035, -- seconds the body may run behind the clip during the lunge (adds LAG x lunge speed to MAX_ERROR)
 	DOWN_HEIGHT = 0.08, -- studs above standing height at which a foot still counts as on the ground
 	BLEND = 0.07, -- seconds a lifted foot takes from the held spot back to the clip
-	SPIN_SPEED = 450, -- degrees/s the clip turns the hips: from here on the feet always follow the clip (also in a leap)
+	STEP_TIME = 0.13, -- seconds of one quick step
+	LEAD_TIME = 0.05, -- a step while walking lands this many seconds of walking ahead, so it can stay longer
+	BOTH_STEP = 1.4, -- one foot at a time, unless a foot is this many times MAX_ERROR off
+	SPIN_SPEED = 450, -- degrees/s: hips turning faster than this count as spinning (which way a crossfade turns)
 })
 
 Config.Camera = table.freeze({
