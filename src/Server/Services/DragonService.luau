@@ -74,7 +74,7 @@ end
 
 function Service.spawnWild(id: string, cf: CFrame): Model
 	local entry = variant(id)
-	local model = Rig.build(entry.color, entry.size)
+	local model = Rig.build(entry.color, entry.size, id)
 	model:SetAttribute("DragonId", id)
 	model:PivotTo(cf)
 	model.Parent = workspace

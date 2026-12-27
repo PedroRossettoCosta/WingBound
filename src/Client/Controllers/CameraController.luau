@@ -1,7 +1,7 @@
 --!strict
 -- Shift-lock style combat camera: the character always faces where the camera looks,
 -- the mouse is locked to the center and the camera sits over the right shoulder.
--- Caps Lock frees the mouse (for menus) and locks it again. (Left Ctrl is "fly down", which swallowed the key.)
+-- Caps Lock frees the mouse (for menus) and locks it again; an open story card frees it too. (Left Ctrl is "fly down", which swallowed the key.)
 -- Roblox's own Shift Lock option is turned off in StarterPlayer (Shift is our sprint key).
 
 local Players = game:GetService("Players")
@@ -20,7 +20,15 @@ local CameraController = {}
 local _player = Players.LocalPlayer
 local _locked = true
 
+local function cardOpen(): boolean
+	return _player:GetAttribute("QuestModal") == true
+end
+
 local function step()
+	-- a story card needs the pointer (also while respawning); the lock returns when it closes
+	if cardOpen() and UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+	end
 	local character = _player.Character
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -34,7 +42,7 @@ local function step()
 		return
 	end
 
-	if not UserInputService.TouchEnabled or UserInputService.MouseEnabled then
+	if not cardOpen() and (not UserInputService.TouchEnabled or UserInputService.MouseEnabled) then
 		UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 	end
 	humanoid.AutoRotate = false
@@ -53,7 +61,7 @@ function CameraController:Start()
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
 
 	UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() then
+		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() or cardOpen() then
 			return
 		end
 		_locked = not _locked
