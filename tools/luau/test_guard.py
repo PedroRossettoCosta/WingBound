@@ -21,6 +21,13 @@ DT = 1 / 60
 sys.setrecursionlimit(20000)
 
 
+def clip_file(path):
+    """licensed clips are not in git: WB_MOCAP may name a folder that has the ones missing here (only read)"""
+    here = os.path.join(ROOT, path)
+    there = os.path.join(os.environ.get("WB_MOCAP", ""), os.path.basename(path))
+    return here if os.path.exists(here) or "Shared/Mocap/" not in path or not os.path.exists(there) else there
+
+
 class Any:
     """anything this test does not look at"""
     def get(self, k): return self
@@ -29,7 +36,7 @@ class Any:
 
 
 def load(path, glob):
-    src = re.sub(r"`[^`\n]*`", '"text"', open(os.path.join(ROOT, path), encoding="utf-8").read())
+    src = re.sub(r"`[^`\n]*`", '"text"', open(clip_file(path), encoding="utf-8").read())
     run = mini.Run(path, glob)
     try:
         run.block(mini.Parser(src, path).block("<eof>"), mini.Env())
@@ -104,7 +111,7 @@ class Game:
                     return Node(os.path.dirname(s.path))
                 if k == "IsA":
                     return lambda c: c == "ModuleScript"
-                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if os.path.exists(os.path.join(ROOT, s.path, n + e))), None)
+                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if os.path.exists(clip_file(s.path + "/" + n + e))), None)
 
         class Script(Node):
             pass
@@ -142,8 +149,13 @@ class Game:
         """pick a sword style; its hand roll comes from play_sword_set.py (the same sum, much faster than here)"""
         self.model.attr["SwordStyle"] = name
         clip = P.load_set(name)["clip"]
-        got = self.clips["get"](clip)
-        for f, row in enumerate(P.load_clip(clip)[0], 1):
+        if not os.path.exists(clip_file("src/Shared/Mocap/" + clip + ".luau")):
+            return print("  (clip %s is not here: the game shows the Classic swings)" % clip)
+        got, repo = self.clips["get"](clip), rt.REPO
+        if not os.path.exists(os.path.join(repo, "src/Shared/Mocap", clip + ".luau")):
+            rt.REPO = os.path.abspath(os.path.join(os.environ["WB_MOCAP"], "../../.."))
+        rows, rt.REPO = P.load_clip(clip)[0], repo
+        for f, row in enumerate(rows, 1):
             got["frames"][f][P.WRIST // 4 + 1] = CF(P.quat_to_mat(row[P.WRIST:P.WRIST + 4]))
 
     def build(self):
@@ -155,14 +167,15 @@ class Game:
         m = self.model = inst("Model", "Me", None)
         world = Inst("Workspace")
         m.set("Parent", world)
-        self.parts = {n: inst("Part", n, m, CFrame=CF(), Size=V3(1, 1, 1)) for n in ["HumanoidRootPart"] + [c for _, c in rt.JOINTS.values()]}
+        self.parts = {n: inst("Part", n, m, CFrame=CF(), Size=V3(self.boxes.get(n, np.array([1, 1, 1])) * 2)) for n in ["HumanoidRootPart"] + [c for _, c in rt.JOINTS.values()]}
         self.parts["HumanoidRootPart"].p["AssemblyLinearVelocity"] = V3(0, 0, 0)
         for (part, joint), v in rt.ATT.items():
             inst("Attachment", joint + "RigAttachment", self.parts[part], Position=V3(v), CFrame=CF(None, v))
         self.joints = {j: inst("Motor6D", j, self.parts[c]) for j, (_, c) in rt.JOINTS.items()}
-        h = inst("Humanoid", "Humanoid", m, Health=100, HipHeight=2, FloorMaterial="Grass")
+        h = inst("Humanoid", "Humanoid", m, Health=100, HipHeight=-self.floor() - 1, FloorMaterial="Grass")
         h.p.update(RootPart=self.parts["HumanoidRootPart"])
         m.m_FindFirstChildOfClass = lambda c: next((k for k in m.kids if k.p["ClassName"] == c), None)
+        h.m_GetState = lambda: "Running"
         h.m_FindFirstChildOfClass = lambda c: None
         m.attr["HasSword"] = True
         sword = inst("Model", "WB_Sword", m)
@@ -174,6 +187,12 @@ class Game:
         self.tip = inst("Attachment", "WB_TrailTip", blade, WorldPosition=V3(0, 0, 0), Position=V3(0, -2, 0))
         inst("Attachment", "WB_TrailBase", blade, WorldPosition=V3(0, 0, 0), Position=V3(0, 0, 0))
         inst("Trail", "WB_Trail", blade, Attachment1=self.tip).m_Clear = lambda: None
+
+    @staticmethod
+    def floor():
+        """underside of the feet, seen from the HumanoidRootPart"""
+        w = P.fk(np.array([0, 0, 0, 1.0] * 15 + [0, 0, 0]))
+        return w["LeftFoot"].p[1] + rt.ATT[("LeftFoot", "LeftAnkle")][1] - 0.256 * rt.ATT[("LeftFoot", "LeftAnkle")][1] / 0.106
 
     def row(self):
         r = np.zeros(63)
@@ -245,7 +264,8 @@ def tell(label, rows, g, held=None):
 
 def swings(g):
     for name in [a for a in sys.argv[1:] if a in STYLES]:
-        if not os.path.exists(os.path.join(ROOT, "src/Shared/Mocap", P.load_set(name)["clip"] + ".luau")):
+        if not os.path.exists(clip_file("src/Shared/Mocap/" + P.load_set(name)["clip"] + ".luau")):
+            print("  %s: its clip is not here, not tested" % name)
             continue
         g.style(name)
         for kind, combo, windup in [("PlayerLight", n, 0.25) for n in range(1, 6)] + [("PlayerHeavy", 1, 0.63)]:
