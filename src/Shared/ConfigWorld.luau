@@ -268,18 +268,17 @@ ConfigWorld.College = table.freeze({
 	},
 })
 
--- Stormspan Bridge: parapet balance run running South (+Z) -> North (-Z) into Highspire Citadel.
--- Jump metrics: JumpHeight = 7.2, WalkSpeed = 16 -> max flat reach ~8.67 studs (plus foot forgiveness).
--- Design limits: edge-to-edge gap <= 4.5 studs, step-up <= 1.5 studs, path ~905-920 studs center-to-center (~58-85 s).
+-- Stormspan Bridge: narrow parapet balance run running South (+Z) -> North (-Z) into Highspire Citadel.
+-- GatehousePlaza stays fixed at Z = 99; StartTerrace and Checkpoints 1-3 sit 30 studs apart edge-to-edge (T-078).
 local function plat(def: BridgePlatformDef): BridgePlatformDef
 	return table.freeze(def)
 end
 
 local BRIDGE_PLATFORMS: { BridgePlatformDef } = {
-	plat({ name = "StartTerrace", topCenter = Vector3.new(0, 32, 956), size = Vector3.new(22, 6, 20), style = "Terrace", hasBanners = true }),
-	plat({ name = "Checkpoint1", topCenter = Vector3.new(0, 33, 731), size = Vector3.new(18, 6, 16), style = "Checkpoint", checkpointIndex = 1, hasBanners = true }),
-	plat({ name = "Checkpoint2", topCenter = Vector3.new(0, 35, 499), size = Vector3.new(18, 6, 18), style = "Checkpoint", checkpointIndex = 2, hasBanners = true }),
-	plat({ name = "Checkpoint3", topCenter = Vector3.new(0, 34, 270), size = Vector3.new(18, 6, 16), style = "Checkpoint", checkpointIndex = 3, hasBanners = true }),
+	plat({ name = "StartTerrace", topCenter = Vector3.new(0, 32, 262), size = Vector3.new(22, 6, 20), style = "Terrace", hasBanners = true }),
+	plat({ name = "Checkpoint1", topCenter = Vector3.new(0, 33, 218), size = Vector3.new(9, 6, 8), style = "Checkpoint", checkpointIndex = 1, hasBanners = true }),
+	plat({ name = "Checkpoint2", topCenter = Vector3.new(0, 35, 180), size = Vector3.new(9, 6, 8), style = "Checkpoint", checkpointIndex = 2, hasBanners = true }),
+	plat({ name = "Checkpoint3", topCenter = Vector3.new(0, 34, 142), size = Vector3.new(9, 6, 8), style = "Checkpoint", checkpointIndex = 3, hasBanners = true }),
 	plat({ name = "GatehousePlaza", topCenter = Vector3.new(0, 32, 99), size = Vector3.new(28, 6, 18), style = "Terrace", hasBanners = true }),
 }
 
@@ -291,7 +290,7 @@ ConfigWorld.Bridge = table.freeze({
 	CORRIDOR_MIN_X = -105,
 	CORRIDOR_MAX_X = 105,
 	CORRIDOR_MIN_Z = 92,
-	CORRIDOR_MAX_Z = 990,
+	CORRIDOR_MAX_Z = 296,
 	CHECKPOINT_RADIUS = 11.5,
 	CHECKPOINT_MAX_SPEED = 45, -- average studs/s, above sprint plus dashes
 	RESPAWN_HEIGHT_OFFSET = 3.5,
@@ -304,7 +303,7 @@ ConfigWorld.Bridge = table.freeze({
 	RAMP_TOP_Y = 32,
 	RAMP_BOTTOM_Y = 0,
 	-- Markers on exact solid ground top surface
-	START_MARKER_POS = Vector3.new(0, 32, 960),
+	START_MARKER_POS = Vector3.new(0, 32, 266),
 	END_MARKER_POS = Vector3.new(0, 32, 98),
 })
 
