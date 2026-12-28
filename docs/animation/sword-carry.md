@@ -47,3 +47,15 @@ Judged from the code, Kestrel's stills and offline runs of the real `AnimControl
 **Accepted, small:** the head for 1 frame on the way back from a light while jogging, the hips or thigh for 1 frame in draw and sheathe, the pommel on the upper arm and ribs, the tip up to 0.5 below ground on the small body, and 100 to 114 degrees for Duelist into block (it has to be fast).
 
 **For Studio:** the cost on a phone of choosing the sword's way, with several fighters changing at once; Classic's end of a swing at real speed.
+
+## Verdict on `2ee437e`: pass
+Judged from the code and offline runs. Not seen in Studio. Kestrel did not redo the stills, and neither did I: the values of the four looks are unchanged.
+
+- **Heavy Guard jogging left:** 108 degrees before, no arm joint over 60 in any direction now, on normal, small and large.
+- **Duelist running off after a light or heavy:** 170 before, at most 42 in my runs on all three sizes. The other styles stay at 47 or less.
+- **Moving, all styles and sizes, 288 cases:** never level and ahead, blade never in head, torso or legs, never below ground (closest 0.17 studs), no arm joint over 60 degrees in a frame.
+- **Between holds, against `a134923`:** no new contact. Mostly calmer.
+
+**Accepted:** Heavy Guard's first light turns the right wrist 96 degrees in one frame (86 before), and Duelist into block 90 to 104. Both are single frames of a fast start.
+
+**For Studio:** Heavy Guard's first light from a stand, Heavy Guard jogging left, Duelist into block, draw and sheathe, and the cost on a phone with several fighters. Classic's shoulder jumps 120 degrees in one frame in the light chain when hit 5 starts; the old code does the same.
