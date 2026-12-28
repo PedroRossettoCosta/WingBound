@@ -53,6 +53,7 @@ export type Entity = {
 	exhausted: boolean,
 
 	defending: boolean,
+	guardHeld: boolean, -- player input survives windup and stun, never a respawn
 	yardPressUsed: boolean,
 	lessonPressAt: number?, -- a lesson block need not be a combat parry
 	defendPressAt: number?, -- nil = this press has no parry window
@@ -317,6 +318,32 @@ local function beginGuard(e: Entity, t: number)
 	e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
 end
 
+local function current(e: Entity): boolean
+	return _entities[e.model] == e and isAlive(e) and (not e.player or e.player.Character == e.model)
+end
+
+-- Only a fresh, immediately accepted Down calls beginGuard. Resuming a hold
+-- never grants a parry or lesson press, or changes the missed-press history.
+local function tryHeldGuard(e: Entity): boolean
+	if not e.guardHeld or e.defending then return false end
+	local player = e.player
+	if not player or not current(e) or player:GetAttribute("Mounted") or player:GetAttribute("Balancing")
+		or e.model:GetAttribute("SheathBusy") then
+		e.guardHeld = false
+		return false
+	end
+	if e.phase == "Windup" or isStunned(e) then return false end
+	if e.phase == "Recovery" then cancelAttack(e) end
+	if not isAttackLocked(e) then e.pressuredBy = nil end
+	e.defending = true
+	e.parried = false
+	e.sprinting = false
+	e.yardPressUsed = false
+	e.defendPressAt = nil
+	e.lessonPressAt = nil
+	return true
+end
+
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean, attackName: string)
 	local t = now()
 	markCombat(attacker)
@@ -327,6 +354,8 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 		return
 	end
 
+	-- A stun may have expired between the last heartbeat and this hit.
+	tryHeldGuard(target)
 	if target.defending and not def.unparryable then
 		if target.player and target.player:GetAttribute("QuestStep") == "Yard"
 			and attacker.model:GetAttribute("Behavior") == "Sparring"
@@ -694,10 +723,6 @@ end
 
 -- ===== public API =====
 
-local function current(e: Entity): boolean
-	return _entities[e.model] == e and isAlive(e) and (not e.player or e.player.Character == e.model)
-end
-
 function CombatService.markCombat(e: Entity): boolean
 	if not current(e) then return false end
 	markCombat(e)
@@ -901,7 +926,8 @@ function CombatService.startAttack(e: Entity, attackName: string, intended: Base
 		end
 		if not valid then return end
 		if e.attackToken ~= token then
-			return -- got parried during resolution
+			tryHeldGuard(e) -- parried during resolution, possibly also stunned
+			return
 		end
 		e.phase = "Recovery"
 		-- Defending can cancel the animation, but cannot start another hit sooner.
@@ -909,6 +935,8 @@ function CombatService.startAttack(e: Entity, attackName: string, intended: Base
 			local light = attackName == "PlayerLight" or attackName == "FistLight"
 			e.attackReadyAt = now() + def.recovery * (if light then COMBAT.COMBO_CANCEL else 1)
 		end
+		-- Resolve all hits and commit the usual recovery deadline before guarding.
+		if tryHeldGuard(e) then return end
 		-- combo cancel: a buffered light attack may start partway through the recovery
 		task.delay(def.recovery * COMBAT.COMBO_CANCEL, function()
 			if e.attackToken == token and e.bufferedAttack == attackName and (attackName == "PlayerLight" or attackName == "FistLight") then
@@ -982,6 +1010,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		lastStaminaUse = 0,
 		exhausted = false,
 		defending = false,
+		guardHeld = false,
 		yardPressUsed = false,
 		lessonPressAt = nil,
 		defendPressAt = nil,
@@ -1073,7 +1102,9 @@ local function onAction(player: Player, action: unknown)
 	end
 	local character = player.Character
 	local e = character and _entities[character]
-	if not e or not isAlive(e) or rateLimited(e) then
+	if not e or not isAlive(e) then return end
+	-- Count every input. A release can only clear an existing hold, even at the cap.
+	if rateLimited(e) and not (action == Net.Actions.DefendUp and e.guardHeld) then
 		return
 	end
 	local t = now()
@@ -1101,17 +1132,9 @@ local function onAction(player: Player, action: unknown)
 	local fists = e.model:GetAttribute("HasSword") ~= true -- no sword, or it is on the back
 
 	if action == Net.Actions.DefendDown then
-		if isStunned(e) or e.phase == "Windup" or e.defending then
-			return
-		end
-		if e.phase == "Recovery" then
-			cancelAttack(e)
-		end
-		if not isAttackLocked(e) then e.pressuredBy = nil end
-		e.defending = true
-		e.parried = false
-		e.sprinting = false
-		e.yardPressUsed = false
+		if e.guardHeld then return end
+		e.guardHeld = true
+		if not tryHeldGuard(e) then return end
 		beginGuard(e, t)
 		-- Never widen defendPressAt. Only the two lessons read this timestamp.
 		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
@@ -1122,6 +1145,7 @@ local function onAction(player: Player, action: unknown)
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
 		end
 	elseif action == Net.Actions.DefendUp then
+		e.guardHeld = false
 		player:SetAttribute("YardReleaseHint", nil)
 		e.lessonPressAt = nil
 		if not e.defending then
@@ -1184,6 +1208,8 @@ local function update(dt: number)
 		if not isAlive(e) then
 			continue
 		end
+
+		tryHeldGuard(e) -- resume after a stagger or posture break
 
 		-- Sprint
 		-- Use real horizontal speed (MoveDirection isn't reliable on the server for players).

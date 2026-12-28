@@ -26,7 +26,7 @@ local A = Net.Actions
 
 local InputController = {}
 
--- Read by AnimController so your own guard comes up instantly (no wait for the server).
+-- AnimController reads the server-confirmed guard, including delayed blocks.
 InputController.isDefending = false
 
 local _player = Players.LocalPlayer
@@ -110,10 +110,8 @@ InputController.dash = doDash
 local function onDefend(_: string, state: Enum.UserInputState)
 	if state == Enum.UserInputState.Begin then
 		if _player:GetAttribute("ChoosingStyle") then return Enum.ContextActionResult.Sink end
-		InputController.isDefending = true
 		send(A.DefendDown)
 	elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
-		InputController.isDefending = false
 		send(A.DefendUp)
 	end
 	return Enum.ContextActionResult.Sink
@@ -253,9 +251,26 @@ function InputController:Start()
 		end
 	end)
 
-	_player.CharacterAdded:Connect(function()
+	local guardConnection: RBXScriptConnection? = nil
+	local function watchGuard(character: Model?)
+		if guardConnection then
+			guardConnection:Disconnect()
+			guardConnection = nil
+		end
+		InputController.isDefending = false
+		if not character then return end
+		local function refresh()
+			InputController.isDefending = _player.Character == character and character:GetAttribute("Defending") == true
+		end
+		guardConnection = character:GetAttributeChangedSignal("Defending"):Connect(refresh)
+		refresh()
+	end
+	_player.CharacterRemoving:Connect(function() watchGuard(nil) end)
+	_player.CharacterAdded:Connect(function(character)
 		_sprintToggled = false
+		watchGuard(character)
 	end)
+	watchGuard(_player.Character)
 end
 
 return InputController
