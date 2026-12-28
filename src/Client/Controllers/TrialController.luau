@@ -32,7 +32,7 @@ type Mark = {
 
 local TrialController = {}
 
-local BLUE = Color3.fromRGB(110, 185, 255)
+local BLUE = Color3.fromRGB(90, 170, 255) -- Block, same as ConfigUI.Ring
 local ORANGE = Color3.fromRGB(255, 140, 20)
 local FIRE = Color3.fromRGB(255, 70, 0)
 local GREEN = Color3.fromRGB(110, 255, 140)
@@ -45,9 +45,10 @@ local CUES: { [string]: { text: string, color: Color3, edge: boolean? } } = {
 	Go = { text = "GO!", color = GREEN },
 	Stir = { text = "It stirs...", color = YELLOW },
 	Freeze = { text = "FREEZE!", color = RED, edge = true },
-	Run = { text = "RUN!", color = ORANGE },
+	Run = { text = "RUN!", color = YELLOW },
 	Watch = { text = "WATCH", color = WHITE },
 	Walk = { text = "YOUR TURN", color = GREEN },
+	Again = { text = "Try again!", color = YELLOW },
 	Real = { text = "NOW FOR REAL!", color = YELLOW },
 }
 
@@ -303,8 +304,6 @@ local function bigWords(gui: ScreenGui): TextLabel
 	local label = Instance.new("TextLabel")
 	label.Name = "Cue"
 	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.Position = UDim2.new(0.5, 0, 0.2, 105) -- below the card, above the ring
-	label.Size = UDim2.new(0.8, 0, 0, 44)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.GothamBlack
 	label.TextScaled = true
@@ -312,6 +311,7 @@ local function bigWords(gui: ScreenGui): TextLabel
 	label.TextStrokeTransparency = 0
 	label.Visible = false
 	label.Parent = gui
+	UISkin.placeCue(label, gui)
 	return label
 end
 
@@ -373,6 +373,7 @@ local function onResult(data: Result)
 	end
 	if not data.ring then
 		if data.text then
+			_ring:hide() -- on a phone the words and the ring share some space, so only one shows
 			_message = { text = data.text, color = if good then GREEN else RED, ends = os.clock() + 1.4 }
 		end
 		return
@@ -449,6 +450,7 @@ function TrialController:Start()
 			end
 			if mine then
 				_strike, _ticks = strike, 0
+				_message = nil
 				Sounds.play("GroundWarn", strike.from)
 				showRing(strike)
 			end
