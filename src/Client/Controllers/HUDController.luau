@@ -88,6 +88,11 @@ local function buildGui()
 	bars.Position = if touch then UDim2.fromOffset(SIZE.BarsX, SIZE.BarsY) else UDim2.new(0.5, 30, 1, -24)
 	bars.Size = UDim2.fromOffset(BAR_WIDTH, BARS_HEIGHT)
 	bars.BackgroundTransparency = 1
+	local function refreshBars()
+		bars.Visible = _player:GetAttribute("Balancing") ~= true
+	end
+	_player:GetAttributeChangedSignal("Balancing"):Connect(refreshBars)
+	refreshBars()
 	bars.Parent = gui
 	local layout = Instance.new("UIListLayout")
 	layout.Padding = UDim.new(0, SIZE.BarGap)

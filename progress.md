@@ -95,6 +95,17 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 
+### 2026-12-28 (night, Producer log)
+Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says so:
+- T-053b walk on the parapet, leap and landing poses (Animator, e30e3b6). T-048 follow-up: gusts and rain spread out, HUD hidden while balancing, steering prediction (Developer, 1009734).
+- T-054b bigger, higher meter, ring beside the player (UI Designer, 919e05f). T-059 trial cues grow with the screen (e405137).
+- T-048c rain message clear of the meter (Developer, 8f67ab2). T-060 parapet eases after repeated falls on a part, server decides; 54 offline cases passed (Developer, 854df7c). Respawn, network and HUD need QA.
+- T-056 Director's five changes accepted: `docs/T-056-rules-check.md` on agent/director.
+In progress: T-057 round 1 (QA, has the Studio turn, build 402efea), T-058 (Engineer), T-051 judging (Lead Animator), T-049 numbers (Balance, waits at a permission prompt). Pedro: stop at 05:00.
+
+### 2026-12-27 | T-048 weather, visibility and steering follow-up (agent/developer)
+Producer confirmed the first version in Studio with a 250 ms reaction bot, including falls and retries. This revision spaces randomized gusts on each side of the gap and can start rain after landing. Part 1 stays calm. Short sections cap speed to fit full warnings, two quiet seconds between gusts and 2.5 seconds clear of the ring. Orla's complete line appears at spawn. Balancing hides speech, bars and Studio buttons. Local balance prediction replays steering against server snapshots. Local Python model passed 30,000 forecasts and 120 steering cases at 150 ms RTT plus 250 ms reaction. Pending Producer Studio checks for pace (especially part 4), HUD restoration, audio and real latency. No new stubs.
+
 ### 2026-12-27 | T-048 (agent/developer)
 Four server-guided parapets, wind, wet footing, timed jumps and fading rain audio. Add the planned ConfigParapet, Modules/ParapetPath and Controllers/ParapetController stubs. Studio J stages span 4 during Bridge. Local math checks only. Producer to run P1-P6 including anchored movement, pose, touch jump and audio.
 

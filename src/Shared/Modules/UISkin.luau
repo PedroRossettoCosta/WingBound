@@ -97,6 +97,47 @@ function UISkin.shine(fill: GuiObject)
 end
 
 local TRIAL = ConfigUI.Trial
+local CUE = ConfigUI.Cue
+
+-- How much bigger than on a phone the trial cues are on a screen this tall.
+function UISkin.cueScale(height: number): number
+	return math.clamp(height / CUE.BaseHeight, 1, CUE.MaxScale)
+end
+
+-- Calls apply(scale) now and whenever the screen changes size, until object is destroyed.
+local function follow(parent: Instance, object: Instance, apply: (number) -> ())
+	if not parent:IsA("GuiBase2d") then
+		apply(1)
+		return
+	end
+	local screen = parent
+	local function update()
+		apply(UISkin.cueScale(screen.AbsoluteSize.Y))
+	end
+	local connection = screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(update)
+	object.Destroying:Connect(function()
+		connection:Disconnect()
+	end)
+	update()
+end
+
+-- Grows a top-anchored plate, its distance from the top included.
+local function growFromTop(parent: Instance, object: GuiObject, y: number)
+	local grow = Instance.new("UIScale")
+	grow.Parent = object
+	follow(parent, object, function(scale)
+		grow.Scale = scale
+		object.Position = UDim2.new(0.5, 0, 0, y * scale)
+	end)
+end
+
+-- Places and sizes the big cue word (anchor 0.5, 0.5, TextScaled) under the task card.
+function UISkin.placeCue(label: GuiObject, parent: Instance)
+	follow(parent, label, function(scale)
+		label.Position = UDim2.new(0.5, 0, 0, CUE.WordsY * scale)
+		label.Size = UDim2.new(0.8, 0, 0, CUE.WordsHeight * scale)
+	end)
+end
 
 local function text(parent: Instance, content: string, size: number): TextLabel
 	local label = Instance.new("TextLabel")
@@ -139,6 +180,7 @@ function UISkin.trialRow(parent: Instance): TrialRow
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 	row.Parent = parent
+	growFromTop(parent, row, TRIAL.RowY)
 
 	local hearts: { TextLabel } = {}
 	local pips: { Frame } = {}
@@ -222,6 +264,7 @@ function UISkin.taskCard(parent: Instance): TaskCard
 	label.Size = UDim2.new(1, -side - 18, 1, -4)
 	label.TextWrapped = true
 	card.Parent = parent
+	growFromTop(parent, card, TRIAL.CardY)
 
 	local api = {}
 	function api.show(_: TaskCard, icon: string, words: string)

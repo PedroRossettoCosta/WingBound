@@ -19,32 +19,32 @@ return table.freeze({
 	SwipeDelay = 0.12, -- let a press at zero reach the server
 	DefenseWindow = 0.4, -- a press counts this long before the hit (each trial sets its own)
 	Rest = 1.2,
-	-- One trial per dragon, easiest first. chance = how likely the dragon is in the woods after each roll.
+	-- One trial per dragon, easiest first. level = shown in the dragon picker, chance = how likely the dragon is in the woods after each roll.
 	-- Attacks: count = chains to survive, chain = hits per chain, windup = first hit, quick = the hits after it,
 	--   window = how early a press counts, dash = share of dash-only sweeps, feint = share of fake-outs
 	--   (fooled = pressing on one costs a heart), fire = chance of a fire circle under you at the same time.
 	-- Sneak: sleep = seconds of green, then StirTime of yellow, grace = seconds to stop once it is red.
 	-- Fire: extra = extra circles. Stones: count = length.
 	Trials = table.freeze({
-		Brown = {title = "Stand your ground", hearts = 3, chance = 1, tasks = {
+		Brown = {title = "Stand your ground", level = "Easy", hearts = 3, chance = 1, tasks = {
 			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 2, quick = {1.5, 1.8}, window = 0.55},
 		}},
-		Green = {title = "Quiet steps", hearts = 3, chance = 0.9, tasks = {
+		Green = {title = "Quiet steps", level = "Easy", hearts = 3, chance = 0.9, tasks = {
 			{kind = "Sneak", count = 6, sleep = {1, 2.4}, grace = 0.6},
 			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.9, quick = {1.4, 1.7}, window = 0.5},
 		}},
-		Navy = {title = "Claw and tail", hearts = 3, chance = 0.6, tasks = {
+		Navy = {title = "Claw and tail", level = "Medium", hearts = 3, chance = 0.6, tasks = {
 			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1.8, quick = {1.3, 1.6}, window = 0.48, dash = 0.45, feint = 0.12},
 		}},
-		Red = {title = "Dance with fire", hearts = 3, chance = 0.45, tasks = {
+		Red = {title = "Dance with fire", level = "Medium", hearts = 3, chance = 0.45, tasks = {
 			{kind = "Fire", count = 8, windup = 1.6, extra = 2},
 			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1.7, quick = {1.3, 1.6}, window = 0.45, dash = 0.3, fire = 0.4},
 		}},
-		White = {title = "The singing stones", hearts = 3, chance = 0.2, tasks = {
+		White = {title = "The singing stones", level = "Hard", hearts = 3, chance = 0.2, tasks = {
 			{kind = "Stones", count = 5}, {kind = "Stones", count = 6, fire = 1},
 			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 1.6, quick = {1.2, 1.5}, window = 0.42, dash = 0.4, feint = 0.25, fooled = true},
 		}},
-		Black = {title = "The long night", hearts = 3, chance = 0.05, tasks = {
+		Black = {title = "The long night", level = "Very hard", hearts = 3, chance = 0.05, tasks = {
 			{kind = "Sneak", count = 7, sleep = {0.8, 2}, grace = 0.5},
 			{kind = "Fire", count = 10, windup = 1.4, extra = 3},
 			{kind = "Stones", count = 7, fire = 1},
@@ -52,11 +52,14 @@ return table.freeze({
 		}},
 	}),
 	-- Before a new kind of task: a card (icon from ConfigUI.Images or a short symbol, at most 6 words), then slow practice without hearts.
-	-- Practice entries are tasks like the ones above; every entry is one try. No entry = card only.
+	-- Practice entries are tasks like the ones above; every entry repeats until it went right once. No entry = card only.
+	PracticeTries = 3, -- then it goes on anyway
+	PracticeReason = 1.5, -- seconds to read what went wrong...
+	PracticeAgain = 1, -- ...and to read "Try again!"
 	CardTime = 2.6,
 	Cards = table.freeze({
 		Attacks = {icon = "Block", text = "Ring closes? Press Block!"},
-		AttacksDash = {icon = "Dash", text = "White: Block. Orange: Dash."},
+		AttacksDash = {icon = "Dash", text = "Blue: Block. Orange: Dash."},
 		Feint = {icon = "?", text = "Some are fakes. Wait!"},
 		Sneak = {icon = "Zz", text = "Green: grab. Red: freeze!"},
 		Fire = {icon = "Fire", text = "Leave before the circle fills!"},

@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ConfigUI = require(script.Parent.Parent:WaitForChild("ConfigUI"))
+local UISkin = require(script.Parent:WaitForChild("UISkin"))
 local R = ConfigUI.Ring
 
 export type Kind = "Jump" | "Block" | "Dash"
@@ -91,7 +92,14 @@ function TimingRing.new(parent: Instance): Ring
 
 	local verdict = words(root, R.ResultText, 5)
 	verdict.Position = UDim2.new(0.5, 0, 0, -24)
-	verdict.Size = UDim2.fromOffset(360, 36)
+	verdict.Size = UDim2.fromOffset(R.ResultWidth, 36)
+	verdict.TextScaled = true
+	local cap = Instance.new("UITextSizeConstraint")
+	cap.MaxTextSize = R.ResultText
+	cap.Parent = verdict
+
+	local grow = Instance.new("UIScale")
+	grow.Parent = root
 
 	root.Parent = parent
 
@@ -105,6 +113,18 @@ function TimingRing.new(parent: Instance): Ring
 			connection = nil
 		end
 	end
+
+	-- beside the player: left on touch (the buttons are on the right), right otherwise
+	local function place(kind: Kind)
+		local screen = if parent:IsA("GuiBase2d") then parent.AbsoluteSize else Vector2.new(667, 375)
+		local scale = UISkin.cueScale(screen.Y)
+		grow.Scale = scale
+		local side = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then -1 else 1
+		local offset = (if kind == "Jump" then R.JumpSide else R.Side) * scale
+		offset = math.min(offset, math.max(0, screen.X / 2 - R.Start * scale / 2 - 8))
+		root.Position = UDim2.new(0.5, side * offset, R.PositionY, 0)
+	end
+	local lastKind: Kind = "Block"
 
 	local function paint(color: Color3)
 		discStroke.Color = color
@@ -132,6 +152,7 @@ function TimingRing.new(parent: Instance): Ring
 		local share = math.clamp(left / math.max(current.lead, 0.05), 0, 1)
 		local diameter = R.Target + (R.Start - R.Target) * share
 		closing.Size = UDim2.fromOffset(diameter, diameter)
+		place(current.kind)
 		local open = left <= current.window and left >= 0
 		paint(if open then R.Go else (R :: any)[current.kind])
 		disc.BackgroundColor3 = if open then R.Go else ConfigUI.Colors.Slate
@@ -150,6 +171,7 @@ function TimingRing.new(parent: Instance): Ring
 	function api.show(_: Ring, newCue: Cue)
 		token += 1
 		cue = newCue
+		lastKind = newCue.kind
 		local image = ConfigUI.Images[newCue.kind] -- there is no jump picture: the word fills the disc
 		icon.Image = image or ""
 		key.Position = UDim2.fromScale(0.5, if image then 0.76 else 0.5)
@@ -167,6 +189,7 @@ function TimingRing.new(parent: Instance): Ring
 		cue = nil
 		stop()
 		local color = if outcome == "Good" then R.Go else R.Bad
+		place(lastKind)
 		paint(color)
 		disc.BackgroundColor3 = color
 		closing.Visible = false

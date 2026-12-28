@@ -10,8 +10,7 @@ local guides: {[string]: Guide} = {
 		step = "Bridge", name = "Warden Orla", marker = "BridgeStart", offset = Vector3.new(6, 0, -7), gate = false,
 		outfit = "Warden", skin = Color3.fromRGB(141, 95, 66),
 		lines = {
-			"Step onto the wall. You walk on your own. Lean left or right to stay level.",
-			"Lean into the wind. Jump on green. At the last gap, press again to land!",
+			"Lean left or right into the wind. Jump on green. Tap again for the last landing!",
 		},
 	},
 	Instructor = {

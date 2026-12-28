@@ -69,7 +69,7 @@ function BalanceGauge.new(parent: Instance): Gauge
 	root.BackgroundTransparency = 1
 	root.Visible = false
 
-	local centerX, centerY = G.Width / 2, G.Height - 5
+	local centerX, centerY = G.Width / 2, G.CenterY
 	local function point(angle: number, radius: number): (number, number)
 		return centerX + math.sin(angle) * radius, centerY - math.cos(angle) * radius
 	end
@@ -85,23 +85,25 @@ function BalanceGauge.new(parent: Instance): Gauge
 		segment.Rotation = math.deg(angle)
 	end
 
-	local needle = box(root, 7, 54, centerX, centerY, Color3.new(1, 1, 1))
+	local needle = box(root, 7, G.Radius + 12 - G.NeedleFoot, centerX, centerY, Color3.new(1, 1, 1))
 	needle.ZIndex = 3
 	outline(needle, 2)
 
-	local windLeft = words(root, "WIND ▶", 34, G.Height - 14, G.Water)
-	local windRight = words(root, "◀ WIND", G.Width - 34, G.Height - 14, G.Water)
+	local windLeft = words(root, "WIND ▶", 36, 10, G.Water)
+	local windRight = words(root, "◀ WIND", G.Width - 36, 10, G.Water)
 
 	-- a drop: a circle with a turned square for its tip
 	local drop = Instance.new("Frame")
 	drop.BackgroundTransparency = 1
 	drop.Size = UDim2.fromScale(1, 1)
 	drop.Parent = root
-	local tip = box(drop, 9, 9, centerX - 20, G.Height - 20, G.Water)
+	local tip = box(drop, 9, 9, centerX - 20, 6, G.Water)
 	tip.Rotation = 45
-	round(box(drop, 13, 13, centerX - 20, G.Height - 14, G.Water))
-	words(drop, "WET", centerX + 6, G.Height - 14, G.Water).Size = UDim2.fromOffset(40, 20)
+	round(box(drop, 13, 13, centerX - 20, 12, G.Water))
+	words(drop, "WET", centerX + 6, 10, G.Water).Size = UDim2.fromOffset(40, 20)
 
+	local grow = Instance.new("UIScale")
+	grow.Parent = root
 	root.Parent = parent
 
 	local balance, gust, wet = 0, 0, false
@@ -120,7 +122,7 @@ function BalanceGauge.new(parent: Instance): Gauge
 		local head = character and character:FindFirstChild("Head")
 		local camera = Workspace.CurrentCamera
 		if head and head:IsA("BasePart") and camera then
-			local view = camera:WorldToViewportPoint(head.Position + Vector3.yAxis * G.HeadGap)
+			local view = camera:WorldToViewportPoint(head.Position + Vector3.yAxis * (head.Size.Y / 2 + G.HeadGap))
 			if view.Z > 0 then
 				local inset = GuiService:GetGuiInset()
 				local origin = if parent:IsA("GuiBase2d") then parent.AbsolutePosition else Vector2.zero
@@ -137,7 +139,7 @@ function BalanceGauge.new(parent: Instance): Gauge
 		end
 		local value = math.clamp(balance, -1, 1)
 		local angle = value * span
-		local x, y = point(angle, G.Radius - 15)
+		local x, y = point(angle, (G.Radius + 12 + G.NeedleFoot) / 2)
 		needle.Position = UDim2.fromOffset(x, y)
 		needle.Rotation = math.deg(angle)
 		needle.BackgroundColor3 = if math.abs(value) >= G.Red then G.Danger else Color3.new(1, 1, 1)
@@ -151,8 +153,11 @@ function BalanceGauge.new(parent: Instance): Gauge
 			elseif camera then camera.ViewportSize
 			else Vector2.new(667, 375)
 		local head = headPoint(screen)
-		local px = math.clamp(head.X, G.Width / 2, math.max(G.Width / 2, screen.X - G.Width / 2))
-		local py = math.clamp(head.Y, G.Height + G.TopLimit, math.max(G.Height + G.TopLimit, screen.Y))
+		local scale = G.Scale * math.clamp(screen.Y / G.GrowFrom, 1, G.MaxGrow)
+		grow.Scale = scale
+		local half, top = G.Width * scale / 2, G.Height * scale + G.TopLimit
+		local px = math.clamp(head.X, half, math.max(half, screen.X - half))
+		local py = math.clamp(head.Y, top, math.max(top, screen.Y))
 		if math.abs(value) >= G.Red then
 			px += math.random(-G.Shake, G.Shake)
 			py += math.random(-G.Shake, G.Shake)
