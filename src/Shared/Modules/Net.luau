@@ -11,7 +11,7 @@ local Net = {}
 
 -- Everything the client is allowed to ask for.
 Net.Actions = table.freeze({
-	DefendDown = "DefendDown",
+	DefendDown = "DefendDown", -- optional press number echoed for guard visuals
 	DefendUp = "DefendUp",
 	Light = "Light",
 	Heavy = "Heavy",

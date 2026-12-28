@@ -1,9 +1,10 @@
 """Films the wild dragon's take-off, sky flight and landing without Studio (LandingPath + DragonRig, the real files).
 
-    blender -b --factory-startup -P tools/blender/dragon_flight_preview.py -- <out dir> <model.glb> <follow|scene|side|wide|check> <from> <to> <frames per second> [dive starts at]
+    blender -b --factory-startup -P tools/blender/dragon_flight_preview.py -- <out dir> <model.glb> <follow|scene|side|wide|check|reach> <from> <to> <frames per second> [dive starts at]
 Times are seconds after take-off. follow = beside the dragon, turning with it. scene = the landing scene's first camera, behind the player.
 side = level with the clearing, wide = the whole flight from outside.
 check = no pictures: the fastest bone turn in one frame, and how high the lowest point is around the touch-down.
+reach = no pictures: how close any part comes to the valley's straight walls from the outer clearings (real cliffs bulge a little).
 """
 import math
 import os
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bpy  # noqa: E402
 import dragon_acts_preview as acts  # noqa: E402
 import mini  # noqa: E402
+import numpy as np  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 
@@ -27,6 +29,35 @@ def heights():
                 part = o.vertex_groups[max(v.groups, key=lambda g: g.weight).group].name if v.groups else "?"
                 low[part] = min(low.get(part, 99), (e.matrix_world @ moved.co).z)
     return low
+
+
+# clearing (ConfigWorld.Woods), where it looks, and the wall: axis, position
+WALLS = {
+    "spot 3 north": ((318, -124), (258, -64), 1, -202), "spot 4 south": ((326, 118), (262, 58), 1, 202),
+    "spot 5 east": ((444, -56), (380, -28), 0, 521), "spot 6 east": ((448, 64), (380, 32), 0, 521),
+}
+
+
+def reach(t, best):
+    """Smallest gap to each wall so far: (studs, seconds, height)."""
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH" or not any(m.type == "ARMATURE" for m in o.modifiers):
+            continue
+        e = o.evaluated_get(graph)
+        co = np.empty(len(e.data.vertices) * 3)
+        e.data.vertices.foreach_get("co", co)
+        m = np.array(e.matrix_world)
+        at = (co.reshape(-1, 3) @ m[:3, :3].T + m[:3, 3]) @ np.array(acts.B)  # back to Roblox axes
+        for name, (c, to, axis, wall) in WALLS.items():
+            look = np.array([to[0] - c[0], to[1] - c[1]], float)
+            look /= np.linalg.norm(look)
+            right = np.array([-look[1], look[0]])
+            world = c[axis] + at[:, 0] * right[axis] - at[:, 2] * look[axis]
+            gap = (wall - world) * (1 if wall > c[axis] else -1)
+            k = int(gap.argmin())
+            best[name] = min(best.get(name, (99, 0, 0)), (round(float(gap[k]), 2), round(t, 2), round(float(at[k, 1]), 1)))
 
 
 def words(low):
@@ -64,7 +95,7 @@ def main():
     os.makedirs(out, exist_ok=True)
     d.show()
     print("CHECK at rest, lowest: %s" % words(heights())) if view == "check" else None
-    was, fast, under, heads = {}, [], {}, []
+    was, fast, under, heads, walls = {}, [], {}, [], {}
     frame, step, aim = 0, max(1, round(60 / fps)), None
     first = round(max(0, t0 - 3) * 60)  # the pose has a memory: start early
     for i in range(first, round(t1 * 60) + 1):
@@ -81,6 +112,11 @@ def main():
         d.model.set("Airborne", air)
         root.set("CFrame", cf)
         rig["pose"](d.model, at + t, air)
+        if view == "reach":
+            if i >= round(t0 * 60) and i % 4 == 0:
+                d.show()
+                reach(t, walls)
+            continue
         if view == "check":
             for n, b in d.bone.items():
                 now = b.p["Transform"].r if b.p.get("Transform") is not None else None
@@ -134,6 +170,8 @@ def main():
         r.stamp_font_size = 22
         bpy.ops.render.render(write_still=True)
         frame += 1
+    for name, (gap, t, high) in sorted(walls.items()):
+        print("CHECK %s wall: nearest %.1f studs, %.2f s, %.0f studs up" % (name, gap, t, high))
     if view == "check":
         print("CHECK lowest of all: " + "  ".join("%s %.2f at %.2f s" % (n, z, w) for z, w, n in sorted((z, w, n) for n, (z, w) in under.items())[:6]))
         print("CHECK head height after the touch: " + " ".join("%.2f" % z for _, z in heads))

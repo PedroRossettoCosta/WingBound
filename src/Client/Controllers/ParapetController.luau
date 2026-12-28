@@ -72,8 +72,18 @@ function Controller:Start()
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Parent = game:GetService("Lighting")
 	local message = Instance.new("TextLabel")
-	-- Keep the warning left of the head meter and above the touch jump ring.
-	message.Size, message.Position = UDim2.fromScale(0.24,0.07),UDim2.fromScale(0.02,0.04)
+	message.Size = UDim2.fromScale(0.24,0.07)
+	local limit = Instance.new("UISizeConstraint")
+	limit.MaxSize = Vector2.new(320,32)
+	limit.Parent = message
+	local function placeWarning()
+		-- Quest ignores the top bar. Convert its actual bottom to Parapet coordinates.
+		local quest = pg:FindFirstChild("Quest")
+		local panel = quest and quest:FindFirstChild("Tasks")
+		local bottom = if panel and panel:IsA("GuiObject") and panel.Visible
+			then panel.AbsolutePosition.Y + panel.AbsoluteSize.Y - gui.AbsolutePosition.Y else 0
+		message.Position = UDim2.new(0.02,0,0,math.max(0,bottom)+10)
+	end
 	message.BackgroundTransparency, message.TextStrokeTransparency = 1,0
 	message.TextColor3, message.Font = Color3.new(1,1,1), Enum.Font.GothamBold
 	message.TextScaled, message.Visible = true,false
@@ -100,6 +110,7 @@ function Controller:Start()
 		if rain.Enabled == on then return end
 		Sound.setRain(on)
 		rain.Enabled = on
+		if on then placeWarning() end
 		message.Visible = on
 		if on then task.delay(C.MessageTime,function() message.Visible = false end) end
 		for _,part in Tags:GetTagged("ParapetDeck") do stone(part) end
@@ -234,6 +245,7 @@ function Controller:Start()
 
 	Run:BindToRenderStep("ParapetChase",Enum.RenderPriority.Camera.Value+2,function(dt)
 		if not active then return end
+		if message.Visible then placeWarning() end
 		local char, camera = player.Character, workspace.CurrentCamera
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local root = char and char:FindFirstChild("HumanoidRootPart")
