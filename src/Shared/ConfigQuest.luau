@@ -16,7 +16,7 @@ return table.freeze({
 	TrialRadius = 19,
 	Leash = 33,
 	Windup = 1.8,
-	SwipeDelay = 0.12, -- let a press at zero reach the server
+	SwipeDelay = 0.2, -- a press at zero may take this long to reach the server
 	DefenseWindow = 0.4, -- a press counts this long before the hit (each trial sets its own)
 	Rest = 1.2,
 	-- One trial per dragon, easiest first. level = shown in the dragon picker, chance = how likely the dragon is in the woods after each roll.
@@ -27,28 +27,28 @@ return table.freeze({
 	-- Fire: extra = extra circles. Stones: count = length.
 	Trials = table.freeze({
 		Brown = {title = "Stand your ground", level = "Easy", hearts = 3, chance = 1, tasks = {
-			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 2, quick = {1.5, 1.8}, window = 0.55},
+			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 2, quick = {1.5, 1.8}, window = 0.65},
 		}},
 		Green = {title = "Quiet steps", level = "Easy", hearts = 3, chance = 0.9, tasks = {
 			{kind = "Sneak", count = 6, sleep = {1, 2.4}, grace = 0.6},
-			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.9, quick = {1.4, 1.7}, window = 0.5},
+			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.9, quick = {1.4, 1.7}, window = 0.6},
 		}},
 		Navy = {title = "Claw and tail", level = "Medium", hearts = 3, chance = 0.6, tasks = {
-			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1.8, quick = {1.3, 1.6}, window = 0.48, dash = 0.45, feint = 0.12},
+			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1.8, quick = {1.3, 1.6}, window = 0.58, dash = 0.45, feint = 0.12},
 		}},
 		Red = {title = "Dance with fire", level = "Medium", hearts = 3, chance = 0.45, tasks = {
 			{kind = "Fire", count = 8, windup = 1.6, extra = 2},
-			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1.7, quick = {1.3, 1.6}, window = 0.45, dash = 0.3, fire = 0.4},
+			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1.7, quick = {1.3, 1.6}, window = 0.55, dash = 0.3, fire = 0.4},
 		}},
 		White = {title = "The singing stones", level = "Hard", hearts = 3, chance = 0.2, tasks = {
-			{kind = "Stones", count = 5}, {kind = "Stones", count = 6, fire = 1},
-			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 1.6, quick = {1.2, 1.5}, window = 0.42, dash = 0.4, feint = 0.25, fooled = true},
+			{kind = "Stones", count = 5}, {kind = "Stones", count = 5, fire = 1},
+			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 1.6, quick = {1.2, 1.5}, window = 0.5, dash = 0.4, feint = 0.25, fooled = true},
 		}},
 		Black = {title = "The long night", level = "Very hard", hearts = 3, chance = 0.05, tasks = {
 			{kind = "Sneak", count = 7, sleep = {0.8, 2}, grace = 0.5},
-			{kind = "Fire", count = 10, windup = 1.4, extra = 3},
-			{kind = "Stones", count = 7, fire = 1},
-			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 1.45, quick = {1.05, 1.35}, window = 0.38, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
+			{kind = "Fire", count = 10, windup = 1.4, extra = 2},
+			{kind = "Stones", count = 6, fire = 1},
+			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 1.45, quick = {1.05, 1.35}, window = 0.42, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
 		}},
 	}),
 	-- Before a new kind of task: a card (icon from ConfigUI.Images or a short symbol, at most 6 words), then slow practice without hearts.

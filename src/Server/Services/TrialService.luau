@@ -29,6 +29,7 @@ type Attempt = {
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
 	failed: boolean, practice: boolean, missed: number?, -- when the practice try went wrong
 	props: {Instance}, glow: Highlight,
+	strikeAt: number?, -- server time of the newest hit
 	landAt: number?, roared: boolean, -- server time of the touchdown; nil while it circles
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
@@ -298,6 +299,7 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 	local flat = (a.position - a.center) * FLAT
 	local reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
 	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
+	a.strikeAt = at
 	showRemote:FireAllClients(owner, "Strike", {
 		at = at, lead = windup, window = window, dash = dash, from = a.center, to = a.position,
 	})
@@ -337,12 +339,13 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 			for i = -1, 1 do
 				local slash = effectPart(Vector3.new(0.28, 0.4, 0.12), view * CFrame.new(i * 1.3 + 1.4, 2.2, 0) * CFrame.Angles(0, 0, math.rad(32)), color)
 				tween(slash, 0.12, {Size = Vector3.new(0.34, 6.4, 0.12), CFrame = view * CFrame.new(i * 1.3, 0, 0) * CFrame.Angles(0, 0, math.rad(32))})
-				task.delay(0.14, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
+				task.delay(0.06 + C.SwipeDelay, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
 			end
 		end
 	end)
-	task.delay(windup + 0.16, function()
-		if root.Parent and not stopped() then tween(root, 0.25, {CFrame = rest}) end
+	-- it stays on the player until the hit is decided; in a chain the next strike pulls it back instead
+	task.delay(windup + C.SwipeDelay + 0.04, function()
+		if root.Parent and not stopped() and a.strikeAt == at then tween(root, 0.25, {CFrame = rest}) end
 	end)
 end
 
@@ -400,8 +403,14 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 			tell(p, last, if last == "Early" then "Too early!" elseif last == "Wrong" then wrong else nil, true)
 		end
 	end
+	local shown = false
 	while true do
 		look()
+		-- a good press shows with the blow, it does not wait for late ones
+		if press == "Good" and not shown and os.clock() >= impact then
+			shown = true
+			effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
+		end
 		if os.clock() >= deadline then break end
 		coroutine.yield()
 	end
@@ -413,7 +422,6 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 		else tell(p, "Late", "Too late!", true) end
 		return false
 	end
-	effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
 	return true
 end
 
