@@ -220,6 +220,27 @@ local FOLLOW_AT, SETTLE_AT = 0.18, 0.55 -- fractions of recovery
 local Impact = Config.Impact
 local CombatFX = require(script.Parent:WaitForChild("FXController"))
 local BLOCK_BLEND_SPEED = 25
+-- Two-handed sword guard (holding block with the sword out), one for every style and for NPCs: both fists on the handle
+-- in front of the chest, blade across the body with the tip above the left shoulder, hips low, right foot forward.
+-- Everything is measured on the avatar, so it fits every size. tools/mocap/check_guard.py has the same numbers.
+local GUARD = {
+	hips = math.rad(40), chest = math.rad(5), -- turned to the left
+	lean = math.rad(14), -- chest into the blow
+	head = math.rad(2),
+	drop = 0.27, -- hips lowered, in leg lengths
+	right = { x = 0.42, z = -0.36, toes = math.rad(-24) }, -- feet, in leg lengths
+	left = { x = -0.46, z = 0.34, toes = math.rad(48) },
+	grip = Vector3.new(0, -0.28, -0.72), -- right fist from the middle between the shoulders, in arm lengths
+	arm = 1.7, lift = 0.5, -- arms shorter than this hold the sword higher: its pommel is always as long
+	hold = 0.95, -- the left arm never stretches further than this
+	along = 0.6, -- studs between the fists
+	blade = Vector3.new(-0.62, 0.78, -0.06).Unit, -- character space
+	poleRight = Vector3.new(0.6, -1, 0.1).Unit,
+	poleLeft = Vector3.new(-0.6, -1, 0.1).Unit,
+	breath = math.rad(1),
+}
+local HANDOVER = 0.08 -- seconds from the mocap / guard pose into a parry, stagger or hit clip
+local ANKLE_SPEED = 14 -- how fast the feet go flat in the guard and back to the animation
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
@@ -879,6 +900,65 @@ local function holdHandle(state: State, pose: { [string]: CFrame }, dt: number):
 	return out
 end
 
+-- The held guard for this avatar (see GUARD).
+local function guardPose(state: State): CFPose?
+	local model = state.model
+	-- measured again each time the guard goes up: the avatar may have been resized
+	local rigR, rigL = ArmIK.measure(model, "Right"), ArmIK.measure(model, "Left")
+	if not (rigR and rigL) then
+		return nil
+	end
+	state.rigR, state.rigL = rigR, rigL
+	local G = GUARD
+	local hips = CFrame.Angles(0, G.hips, 0)
+	local chest = CFrame.Angles(-G.lean, 0, 0) * CFrame.Angles(0, G.chest, 0)
+	local blade = chest:Inverse() * G.blade
+	local fist = (rigR.shoulder + rigL.shoulder) / 2 + G.grip * rigL.reach
+		+ Vector3.new(0, G.lift * math.max(G.arm - rigL.reach, 0), 0)
+	-- the left arm has to cross the body: broad shoulders bring both fists in until it reaches
+	local far = fist - blade * G.along - rigL.shoulder
+	fist -= far.Unit * math.max(far.Magnitude - rigL.reach * G.hold, 0)
+	local centre = handCentre(model, "Right")
+	local sR, eR, wR = ArmIK.solve(rigR, fist, blade, G.poleRight)
+	for _ = 1, 2 do
+		sR, eR, wR = ArmIK.solve(rigR, fist - (sR * eR * wR).Rotation * centre, blade, G.poleRight)
+	end
+	local sL, eL, wL = leftOnHandle(state, sR, eR, wR, G.along, G.poleLeft)
+	return FootLock.stand(model, {
+		Root = hips, Waist = hips:Inverse() * chest, Neck = chest:Inverse() * CFrame.Angles(-G.head, 0, 0),
+		RightShoulder = sR, RightElbow = eR, RightWrist = wR,
+		LeftShoulder = sL, LeftElbow = eL, LeftWrist = wL,
+	}, G.drop, G.right, G.left)
+end
+
+-- The ankles normally belong to the Animator. In the low guard they would tilt with the shins, so there the feet are
+-- held flat (pose = this frame's pose, nil when another layer has the body), and given back slowly.
+local function easeAnkles(state: State, pose: CFPose?, on: boolean, dt: number)
+	local s = state :: any
+	if not on and not s.ankles then
+		return
+	end
+	s.ankles = s.ankles or { w = 0, goal = {}, written = {} }
+	local a = s.ankles
+	a.w += ((if on then 1 else 0) - a.w) * math.min(1, dt * ANKLE_SPEED)
+	for _, name in { "RightAnkle", "LeftAnkle" } do
+		local joint = state.model:FindFirstChild(name, true) :: any
+		a.goal[name] = pose and pose[name] or a.goal[name]
+		if joint and a.goal[name] and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+			local current: CFrame = joint.Transform
+			if current == a.written[name] then
+				current = CFrame.identity -- no animation wrote it since
+			end
+			local result = if not on and a.w < 0.01 then current else current:Lerp(a.goal[name], a.w)
+			joint.Transform = result
+			a.written[name] = joint.Transform
+		end
+	end
+	if not on and a.w < 0.01 then
+		s.ankles = nil
+	end
+end
+
 -- Cutting edge first: during an attack, roll the sword around its own blade axis so the edge (the blade's
 -- width, along the handle's Z) leads the swing instead of slapping with the flat. Eases back afterwards.
 local function updateEdgeRoll(state: State, attacking: boolean, dt: number)
@@ -1026,7 +1106,8 @@ end
 -- Returns true when mocap drove this frame.
 local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
 	local action = state.action :: any
-	if state.blockW > 0.3 or state.brokenW > 0.3 or (action and action.kind ~= "Attack") then
+	-- (blockW only rises once the posture is back, so holding block takes over from the stagger at once)
+	if (state.brokenW > 0.3 and state.blockW <= 0.3) or (action and action.kind ~= "Attack") then
 		local s = state :: any
 		s.mocapKey = nil -- coming back will crossfade from whatever the other layers showed
 		s.mocapPrevAction = nil
@@ -1059,6 +1140,16 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	s.mocapRunPhase = ((s.mocapRunPhase or 0) + dt * math.clamp(speed / (MOCAP_RUN_SPEED * stride), 0.6, 2.4) * (if backwards then -1 else 1)) % run.length
 	s.mocapMoveW = (s.mocapMoveW or 0) + ((if moving then 1 else 0) - (s.mocapMoveW or 0)) * math.min(1, dt * 8)
 
+	-- The server lets you guard from the recovery on, never during the windup: the swing is cut off there.
+	local guarding = state.blockW > 0.3 and not (action and elapsed < (action.windup or 0.3))
+	if guarding and action then
+		state.action, action = nil, nil
+	end
+	if guarding and s.mocapKey ~= "guard" then
+		s.guardHeld, s.guardW = guardPose(state), 0
+	end
+	guarding = guarding and s.guardHeld ~= nil
+
 	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
 	-- that pose, so quick clicks chain seamlessly), then relax into idle.
 	if not action and s.mocapPrevAction then
@@ -1080,7 +1171,13 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	if action and not action.swordSet then action.swordSet = SwordSets.current(state.model) end
 	local set: SwordSets.SwordSet = if action then action.swordSet else SwordSets.current(state.model)
 	local swing = MocapPlayer.get(set.clip) or combo
-	if action and not set.finisherStrike and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
+	if guarding then
+		s.mocapLingerUntil, s.lastStrike = nil, nil
+		s.guardW += (1 - s.guardW) * math.min(1, dt * BLOCK_BLEND_SPEED)
+		key, fade = "guard", 0.01
+		target = table.clone(s.guardHeld)
+		target.Waist *= CFrame.Angles(GUARD.breath * math.sin(now * 2), 0, 0)
+	elseif action and not set.finisherStrike and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
 		s.lastStrike = nil
 		-- combo finisher: a straight thrust (the mocap combo has no thrust), built on the idle stance
 		local w, r = action.windup or 0.3, action.recovery or 0.3
@@ -1238,6 +1335,9 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	end
 	local k = math.clamp((now - (s.mocapFadeStart or 0)) / math.max(s.mocapFadeDur or fade, 1e-3), 0, 1)
 	k = k * k * (3 - 2 * k) -- smoothstep
+	if guarding then
+		k = if s.guardW > 0.999 then 1 else s.guardW -- the guard goes up at the speed of the block, from any pose
+	end
 	local pose = if s.mocapFrom and k < 1 then MocapPlayer.blend(s.mocapFrom, target, k) else target
 	if k < 1 and s.mocapFrom and s.mocapFrom.Root and target.Root then
 		pose = table.clone(pose)
@@ -1260,12 +1360,17 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt, nil, key == "loco", thrustDrop, clipFeet)
+		pose = FootLock.step(state.model, pose, dt, nil, key == "loco" or guarding, thrustDrop, clipFeet)
 	else
 		FootLock.reset(state.model)
 	end
 
-	pose = holdHandle(state, pose, dt)
+	if guarding then
+		s.holdW, s.holdSide = 1, 1 -- letting go of the guard starts with the left fist on the handle
+	else
+		pose = holdHandle(state, pose, dt)
+	end
+	easeAnkles(state, pose, guarding, dt)
 	for name, cf in target do
 		local jointPose = pose[name] or cf
 		if name == "Root" then jointPose += Vector3.xAxis * impactOffset(state, dt) end
@@ -1722,6 +1827,27 @@ local function applySheathOverlay(state: State, serverNow: number)
 	end
 end
 
+-- From the mocap / guard layer into the clip + IK layer: ease over from what was on screen instead of jumping.
+local function handOver(state: State, shown: CFPose?, dt: number)
+	local s = state :: any
+	if not s.handover then
+		return
+	end
+	s.handFrom = if s.handover == 0 then shown else s.handFrom
+	s.handover += dt / HANDOVER
+	if s.handover >= 1 or not s.handFrom then
+		s.handover, s.handFrom = nil, nil
+		return
+	end
+	local k = Ease.smooth(s.handover)
+	for name, from in s.handFrom do
+		local joint = state.joints[name]
+		if joint then
+			writeJoint(state, name, from:Lerp((joint :: any).Transform, k))
+		end
+	end
+end
+
 local function stepModel(state: State, dt: number, serverNow: number, clockNow: number)
 	local model = state.model
 	local isMe = model == _player.Character
@@ -1790,15 +1916,19 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		local v = if rootPart and rootPart:IsA("BasePart") then rootPart.AssemblyLinearVelocity else Vector3.zero
 		local moving = Vector3.new(v.X, 0, v.Z).Magnitude > 3
 		local blockData = AnimClips.Block
-		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
 		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
 		if hasSword and USE_MOCAP then
 			if stepMocap(state, dt, elapsed, moving, Vector3.new(v.X, 0, v.Z).Magnitude) then
 				setHeld(model, "Idle", false, 0)
+				;(state :: any).handover = 0
 				return
 			end
-			updateEdgeRoll(state, false, dt) -- block, parry, stagger: the last swing's roll eases out
+			updateEdgeRoll(state, false, dt) -- parry, stagger: the last swing's roll eases out
 		end
+		-- (the guard above replaced this clip; it is left for when the sword clips are missing)
+		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
+		easeAnkles(state, nil, false, dt)
+		local shown = if (state :: any).handover == 0 then table.clone(state.lastWritten) else nil
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
 			-- Angled idle stance (shift lock keeps the root squared to the camera; the body turns toward the sword side)
@@ -1817,6 +1947,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 			local torso = model:FindFirstChild("UpperTorso")
 			if torso and torso:IsA("BasePart") and rootPart and rootPart:IsA("BasePart") then
 				applySwordArms(state, actionPose, actionW, torso.CFrame.Rotation:Inverse() * rootPart.CFrame.Rotation)
+				handOver(state, shown, dt)
 			end
 		else
 			-- No sword in hand: mocap idle/walk/jog/sprint (Quaternius) over the Roblox animations, fists on top

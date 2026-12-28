@@ -190,8 +190,8 @@ Poses.Ready = {
 	-- blade pointing forward-right and RISING ~30 deg so the tip sits out in front around chest/head height
 	R = R({ 0.38, -0.88, -0.22 }, 0.9, { 0.35, 0.5, -0.8 }),
 } :: Pose
--- Holding defend: two-handed guard, blade across in front of the face.
-Poses.Block = { body = body(SET, { Root = { 0, 8, 0, 0, -0.15, 0 }, Waist = { -4, 12, 0 } }), R = R({ 0.3, 0.35, -0.85 }, 0.62, { -1, 0.2, -0.15 }, { 1, -0.5, 0.2 }), L = "grip" } :: Pose
+-- Holding defend: the arms of the two-handed guard (GUARD in AnimController), where a parry or a stagger starts from.
+Poses.Block = { body = body(CROUCH, { Root = { 0, 40, 0, 0, -0.4, 0 }, Waist = { -14, -35, 0 } }), R = R({ -0.87, -0.24, -0.43 }, 0.81, { -0.62, 0.78, -0.06 }, { 0.52, -0.82, 0.25 }), L = "grip" } :: Pose
 -- Successful parry: sharp outward deflect up and to the left.
 Poses.Parry = { body = body(SET, { Root = { 0, -10, 0, 0, -0.1, 0.1 }, Waist = { 8, -25, 0 }, LeftShoulder = { 40, 0, -50 } }), R = R({ 0.2, 0.8, -0.55 }, 0.85, { -0.6, 0.75, -0.25 }) } :: Pose
 -- Got parried: sword knocked up and back, body rocked back.
