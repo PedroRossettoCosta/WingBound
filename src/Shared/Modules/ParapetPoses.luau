@@ -389,7 +389,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	if pose == "Set" then
 		along, over1 = mix((As + Am) / 2, As, 0.35 * smooth(0, 1, u)), standing.sign * 0.5 * smooth(0, 1, u)
 		sink, heel = 0.27 - 0.05 * u, 14
-		bend, nod = -5, mix(-9, -24, smooth(0.3, 1, u))
+		bend, nod = -5, mix(0, -22, smooth(0.35, 1, u))
 		open, elbow = 76, 28
 	elseif pose == "Reach" then
 		local rest = mix((As + ahead(moving, moving.from)) / 2, As, 0.35) -- where Set left her
@@ -412,7 +412,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		over1 = mix(standing.sign, 0, w)
 		sink = 0.36 - 0.08 * w + 0.07 * hill(CONTACT, 0.45, 0.5, 0.85, u)
 		yaw, pitch = moving.sign * mix(9, 6, w), -6
-		bend, nod = mix(-13, -4, w), mix(-34, -7 + 3 * vary(step, 10), smooth(0.45, 0.95, u)) -- then she looks up
+		bend, nod = mix(-13, -4, w), mix(-34, 2 + 4 * vary(step, 10), smooth(0.35, 0.7, u)) -- then she looks up
 		heel = 20 * smooth(0.5, 1, u)
 		open, elbow = 82 - 6 * hill(CONTACT, 0.45, 0.6, 0.9, u), 25
 	elseif pose == "Edge" then
@@ -422,7 +422,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		along = mix((As + Am) / 2, Am, 0.3 * smooth(0, 0.3, u) - 0.15 * crouch)
 		sink = mix(0.26, 0.76, crouch) + 0.015 * math.sin(t * 5)
 		pitch, bend = mix(-6, -20, crouch), mix(mix(-10, -24, hill(0, 0.15, 0.25, 0.42, u)), -46, crouch)
-		nod = mix(mix(-12, -46, hill(0, 0.14, 0.26, 0.42, u)), -3, smooth(0.35, 0.55, u))
+		nod = mix(mix(-12, -52, hill(-0.05, 0.08, 0.24, 0.4, u)), 2, smooth(0.26, 0.4, u))
 		heel = mix(12, 30, crouch)
 		open, reach, elbow = mix(72, 48, crouch), mix(6, -62, crouch), mix(24, 14, crouch)
 	elseif pose == "Leap" then
@@ -581,7 +581,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		-- near-fall: big circles, one arm half a turn behind the other
 		local wheel = self.wheel + (if sign > 0 then 0 else 2.6)
 		a += 42 * near * math.cos(wheel)
-		f += near * (44 * math.sin(wheel) - 8)
+		f += near * (36 * math.sin(wheel) - 16)
 		-- hands trail the arms
 		local wrist = hand + 0.05 * -self.up[name].v + 6 * drift(t * 1.3, n + 3)
 		solveArm(out, name, sign, math.clamp(a, 12, 148), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
