@@ -127,18 +127,13 @@ end
 
 local function schedule(i: number, before: number, after: number): ({[number]: number}, number)
 	local gusts: {[number]: number} = {}
-	local counts = C.GustCounts[i]
-	local count = rng:NextInteger(counts[1],counts[2])
-	-- One late gust on the far side. Each earlier gust gets its own group of
-	-- steps, clear of the first footfall, the lip and the landing.
-	if count > 0 and after >= 3 then
-		gusts[before + rng:NextInteger(2,after-1)] = side()
-		count -= 1
-	end
+	-- One server roll per equal share of the stretch after the first two steps.
+	local count = C.Gusts[i]
+	local available = before + after - 2
 	for j = 1,count do
-		local first = 2 + math.floor((j-1)*(before-3)/count)
-		local last = math.floor(j*(before-3)/count)
-		gusts[rng:NextInteger(first,math.max(first,last))] = side()
+		local first = 3 + math.floor((j-1)*available/count)
+		local last = 2 + math.floor(j*available/count)
+		gusts[rng:NextInteger(first,last)] = side()
 	end
 	local rain = math.huge
 	if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance) then
@@ -162,6 +157,7 @@ local function newRun(root: BasePart, i: number, height: number, failures: numbe
 		root = root, i = i, height = height, state = state, window = window,
 		before = before, after = after, gusts = gusts, rain = rain,
 		lastSide = 0, repeats = 0, move = 0,
+		pending = 0, received = 0, ack = 0, appliedAt = 0,
 		deadline = 0, pressed = false, unlock = 0,
 		lastInput = -math.huge, lastJump = -math.huge, nextUpdate = 0,
 	}
@@ -176,12 +172,12 @@ local function stride(r: Run, index: number)
 	local goal = first + (last-first)*n/count
 	local gust = r.gusts[index] or 0
 	local direction = side()
-	if r.repeats >= C.SameSideLimit then direction = -r.lastSide end
+	if r.repeats >= C.SameSideMax then direction = -r.lastSide end
 	r.repeats = if direction == r.lastSide then r.repeats + 1 else 1
 	r.lastSide = direction
-	local bias = direction*rng:NextNumber(C.TipMin,C.TipMax)
+	local bias = direction*rng:NextNumber(C.TipMin[r.i],C.TipMax[r.i])
 	local wet = index >= r.rain and index < r.rain+C.RainSteps
-	local slide = if wet and rng:NextNumber() < C.SlideChance then direction*C.SlideDistance else 0
+	local slide = if wet and rng:NextNumber() < C.SlideChance then side() else 0
 	Step.begin(r.state,index,goal,bias,gust,wet,slide)
 end
 
@@ -215,7 +211,7 @@ local function fall(p: Player, r: Run, direction: number)
 	root.AssemblyLinearVelocity = root.CFrame.RightVector*direction*C.FallSide - Vector3.yAxis*C.FallDown
 end
 
-local function onInput(p: Player, action: unknown, value: unknown)
+local function onInput(p: Player, action: unknown, value: unknown, seq: unknown)
 	local now = Workspace:GetServerTimeNow()
 	if action == "Test" and RunService:IsStudio() and now-(lastTest[p] or 0) > 1 then
 		lastTest[p] = now
@@ -234,8 +230,9 @@ local function onInput(p: Player, action: unknown, value: unknown)
 	local r = runs[p]
 	if not r then return end
 	if action == "Move" and typeof(value) == "number" and value >= -1 and value <= 1
-		and now-r.lastInput >= C.InputInterval then
-		r.move, r.lastInput = value, now
+		and typeof(seq) == "number" and seq > r.received and seq <= C.MaxSequence and seq%1 == 0 then
+		-- Store only the newest sample. Simulation consumes at most one per interval.
+		r.pending, r.received = value, seq
 	elseif action == "Jump" and value == nil and (r.state.pose == "Edge" or (r.state.pose == "Leap" and r.i == 4))
 		and not r.pressed and now >= r.unlock and now-r.lastJump >= C.InputInterval then
 		r.lastJump = now
@@ -249,9 +246,37 @@ local function onInput(p: Player, action: unknown, value: unknown)
 	end
 end
 
+local function enoughTravelTime(player: Player, goal: CFrame, now: number): boolean
+	local start = _markers[CHECKPOINT_MARKERS[_bridgeCheckpoint[player] or 0]]
+	local reached = _checkpointAt[player]
+	if not start or not reached then return false end
+	return now - reached >= (goal.Position - start.Position).Magnitude / BRIDGE.CHECKPOINT_MAX_SPEED
+end
+
+-- Only the final authoritative Plant can earn the next checkpoint. Walking
+-- back through a radius, jumping onto a stand or receiving a late packet cannot.
+local function finishStretch(p: Player, r: Run)
+	local i = r.i
+	local now = os.clock()
+	local marker = if i == 4 then _markers.BridgeEnd else _markers[CHECKPOINT_MARKERS[i]]
+	if marker and _bridgeCheckpoint[p] == i-1 and completed[p] == i-1 and enoughTravelTime(p,marker,now) then
+		completed[p] = i
+		falls[p] = nil
+		if i < 4 then
+			_bridgeCheckpoint[p], _checkpointAt[p] = i, now
+			p:SetAttribute("BridgeCheckpoint",i)
+		end
+	end
+	release(p)
+end
+
 local function advance(p: Player, r: Run, dt: number, now: number)
 	local s = r.state
 	local prior = s.pose
+	if r.received > r.ack and now-r.lastInput >= C.InputInterval then
+		r.move, r.ack = r.pending, r.received
+		r.lastInput, r.appliedAt = now, now-dt
+	end
 	local axis = if now-r.lastInput < C.InputTimeout then r.move else 0
 	if prior == "Edge" or prior == "Leap" then
 		-- Ring, root and pose all use the same deadline, including after a hitch.
@@ -288,15 +313,14 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 		else
 			-- Completion is earned only by the last Plant, inside the next stand.
 			r.root.CFrame = Path.root(s,r.height)
-			completed[p] = r.i
-			release(p)
+			finishStretch(p,r)
 			return
 		end
 	end
 	r.root.CFrame = Path.root(s,r.height)
 	if prior ~= s.pose or now >= r.nextUpdate then
 		r.nextUpdate = now+C.ReplicateInterval
-		input:FireClient(p,"State",s,now,r.height,r.window)
+		input:FireClient(p,"State",s,now,r.height,r.window,r.ack,r.appliedAt)
 	end
 end
 
@@ -315,9 +339,7 @@ local function stepRuns(dt: number)
 			advance(p,r,math.min(dt,C.MaxFrame),now)
 		elseif not root.Anchored then
 			local i = (_bridgeCheckpoint[p] or 0)+1
-			local offset = root.Position-Path.frame(i,0).Position
-			if offset.Z <= 0 and offset.Z >= -C.EntryDepth and math.abs(offset.X) <= C.EntryWidth
-				and offset.Y >= 0 and offset.Y <= C.EntryHeight then
+			if completed[p] ~= 4 and Path.onBeam(i,root.Position) then
 				completed[p] = i-1
 				local run = newRun(root,i,hum.HipHeight+root.Size.Y/2,falls[p] or 0)
 				stride(run,1)
@@ -371,20 +393,12 @@ local function respawnAtCheckpoint(player: Player, root: BasePart)
 	root.CFrame = target + Vector3.new(0, BRIDGE.RESPAWN_HEIGHT_OFFSET, 0)
 end
 
-local function enoughTravelTime(player: Player, goal: CFrame, now: number): boolean
-	local start = _markers[CHECKPOINT_MARKERS[_bridgeCheckpoint[player] or 0]]
-	local reached = _checkpointAt[player]
-	if not start or not reached then return false end
-	return now - reached >= (goal.Position - start.Position).Magnitude / BRIDGE.CHECKPOINT_MAX_SPEED
-end
-
 function WorldService.canFinishBridge(player: Player): boolean
 	return completed[player] == 4 and _bridgeCheckpoint[player] == 3 and enoughTravelTime(player, _markers.BridgeEnd, os.clock())
 end
 
-local function stepBridgeCheckpoints()
+local function checkBridgeFalls()
 	local now = os.clock()
-	local cpRadius = BRIDGE.CHECKPOINT_RADIUS
 
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -395,24 +409,6 @@ local function stepBridgeCheckpoints()
 		end
 
 		local pos = root.Position
-
-		-- Advance bridge checkpoints strictly one at a time (no skipping).
-		local currentIdx = _bridgeCheckpoint[player] or 0
-		local nextIdx = currentIdx + 1
-		if nextIdx <= 3 and completed[player] == nextIdx then
-			local cpMarker = _markers[CHECKPOINT_MARKERS[nextIdx]]
-			if cpMarker then
-				local flatDist = Vector3.new(pos.X - cpMarker.Position.X, 0, pos.Z - cpMarker.Position.Z).Magnitude
-				local dy = math.abs(pos.Y - cpMarker.Position.Y)
-				local onStand = math.min(cpRadius, BRIDGE.PLATFORMS[nextIdx+1].size.Z/2)
-					if flatDist <= onStand and dy <= 8 and enoughTravelTime(player, cpMarker, now) then
-					_checkpointAt[player] = now
-					falls[player] = nil
-					_bridgeCheckpoint[player] = nextIdx
-					player:SetAttribute("BridgeCheckpoint", nextIdx)
-				end
-			end
-		end
 
 		-- Respawn on fall inside the bridge chasm corridor (never interfere when mounted on a dragon).
 		if
@@ -493,7 +489,7 @@ function WorldService:Start()
 	task.spawn(function()
 		while _started do
 			task.wait(BRIDGE.CHECK_INTERVAL)
-			stepBridgeCheckpoints()
+			checkBridgeFalls()
 		end
 	end)
 end

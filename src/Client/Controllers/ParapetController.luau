@@ -207,12 +207,16 @@ function Controller:Start()
 	local cue, wobbleAt, slipAt = 0,0,0
 	local pose = CFrame.identity
 	local director: ParapetCamera.ParapetCamera? = nil
-	local history: {{at: number, axis: number}} = {}
+	local history: {Step.Sample} = {}
+	local sequence, ack = 0, 0
+	local stamp, receivedAt, transit = 0, 0, 0
+	local rendered: Step.State? = nil
 	local correction = 0
 
 	local function stop(removing: Model?)
 		active, danger, cue = false,false,0
-		sent, correction = -math.huge,0
+		sent, correction, sequence, ack = -math.huge,0,0,0
+		rendered = nil
 		table.clear(history)
 		if director then director:stop() end
 		local char = removing or player.Character
@@ -224,30 +228,26 @@ function Controller:Start()
 	end
 	player.CharacterRemoving:Connect(stop)
 
-	-- Extrapolate only the confirmed pose. A late packet cannot rewind the foot
-	-- within that pose, or pull the root through the air while waiting to plant.
-	local function reconcile(snapshot: Step.State, stamp: number)
-		local same = active and state.step == snapshot.step and state.pose == snapshot.pose
-		local age = math.clamp(workspace:GetServerTimeNow()-stamp,0,C.PredictionLimit)
-		if same then age = math.max(age,state.time-snapshot.time) end
-		local cursor = stamp
-		for _,sample in history do
-			if sample.at > cursor and sample.at < stamp+age then
-				Step.advance(snapshot,sample.axis,sample.at-cursor,true)
-				cursor = sample.at
-			end
-		end
-		local latest = history[#history]
-		Step.advance(snapshot,if latest then latest.axis else 0,stamp+age-cursor,true)
-		correction = if same and (snapshot.pose == "Reach" or snapshot.pose == "Hover")
-			then state.balance+correction-snapshot.balance else 0
-		state = snapshot
+	local function meter(now: number): number
+		return Step.predict(state,stamp,now,history,ack,transit)
+	end
+
+	local function reconcile(snapshot: Step.State, at: number, used: number, appliedAt: number)
+		local now = workspace:GetServerTimeNow()
+		local old = if active then meter(now)+correction else nil
+		state, stamp, receivedAt, ack = snapshot, at, now, used
+		-- Keep the last used axis as the starting value, plus every pending sample.
+		while history[1] and history[1].seq < ack do table.remove(history,1) end
+		local first = history[1]
+		local lag = if first and first.seq == ack then appliedAt-first.at else now-at
+		transit = math.clamp(lag,-C.MaxFrame,C.PredictionLimit)
+		correction = if old then old-meter(now) else 0
 	end
 
 	local function show(at: number, lead: number)
 		ring:show({at=at,lead=lead,window=jumpWindow,kind="Jump"})
 	end
-	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, height: number, window: number)
+	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, height: number, window: number, used: number, appliedAt: number)
 		if event == "State" then
 			local s: Step.State = a
 			local now = os.clock()
@@ -268,7 +268,7 @@ function Controller:Start()
 			end
 			shower(s.wet)
 			hip, jumpWindow = height,window
-			reconcile(s,b)
+			reconcile(s,b,used,appliedAt)
 			if not active then
 				active = true
 				gauge:show(true)
@@ -335,18 +335,21 @@ function Controller:Start()
 		local right = Vector3.new(-look.Z,0,look.X)
 		local axis = if right.Magnitude > 0 then math.clamp(hum.MoveDirection:Dot(right.Unit),-1,1) else 0
 		local now = workspace:GetServerTimeNow()
-		while history[1] and now-history[1].at > C.PredictionLimit do table.remove(history,1) end
-		table.insert(history,{at=now,axis=axis})
 		if now-sent >= C.ReplicateInterval then
-			sent = now
-			remote:FireServer("Move",axis)
+			sent, sequence = now, sequence+1
+			while history[1] and now-history[1].at > 2*C.PredictionLimit+C.InputTimeout do
+				table.remove(history,1)
+			end
+			table.insert(history,{seq=sequence,at=now,axis=axis})
+			remote:FireServer("Move",axis,sequence)
 		end
-		Step.advance(state,axis,math.min(dt,C.MaxFrame),true)
-		correction *= math.exp(-dt/C.ReconcileTime)
-		pose = Path.root(state,hip)
+		local frame = math.min(dt,C.MaxFrame)
+		correction *= math.exp(-frame/C.ReconcileTime)
+		local visible = Step.present(rendered,state,now-receivedAt,frame)
+		rendered = visible
+		visible.balance = math.clamp(meter(now)+correction,-1,1)
+		pose = Path.root(visible,hip)
 		if root.Anchored then root.CFrame = pose end
-		local visible = table.clone(state)
-		visible.balance = math.clamp(state.balance+correction,-1,1)
 		publish(char,visible)
 		gauge:set(visible.balance,state.gust,state.wet)
 		if state.gust ~= 0 then drawWind(state.gust) end

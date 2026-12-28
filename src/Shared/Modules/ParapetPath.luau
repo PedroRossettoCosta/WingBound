@@ -31,15 +31,28 @@ function Path.gap(i: number): number
 	return if i == 1 then math.huge else Path.length(i)*C.GapFraction
 end
 
+-- A dash or a running jump may clear the first stone. Catch the player
+-- anywhere over the next beam, never over the empty gap or a later stretch.
+function Path.onBeam(i: number, position: Vector3): boolean
+	local start = Path.bounds(i)
+	local d = start.Z-position.Z
+	if d < 0 or d > Path.length(i) then return false end
+	local gap = Path.gap(i)
+	if d > gap and d < gap+C.Gap then return false end
+	local off = position-Path.frame(i,d).Position
+	return math.abs(off.X) <= C.EntryWidth and off.Y >= 0 and off.Y <= C.EntryHeight
+end
+
 -- Fit whole strides to each walkable leg. No correction slide at the lip or pier.
 function Path.leg(i: number, afterGap: boolean): (number, number, number)
 	local first = if afterGap then Path.gap(i) + C.Gap + C.Margin else 0
 	local last = if i == 1 or afterGap then Path.length(i) + C.ExitInset else Path.gap(i) - C.Margin
-	return first, last, math.max(1, math.round((last - first) / C.StepLength))
+	local count = if i == 1 then C.Steps[i] elseif afterGap then C.Steps[i]-C.BeforeGap else C.BeforeGap
+	return first, last, count
 end
 
 function Path.root(s: Step.State, hip: number): CFrame
-	return Path.frame(s.span,s.distance)*CFrame.new(Step.offset(s), hip+s.height, 0)
+	return Path.frame(s.span,s.distance)*CFrame.new(0, hip+s.height, 0)
 end
 
 return Path
