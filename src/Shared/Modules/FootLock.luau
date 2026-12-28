@@ -282,6 +282,27 @@ local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
+-- Puts both feet flat on the ground at given spots, with the hips lowered, whatever the length of the legs.
+-- drop, x and z in leg lengths (x = right, z = back, from the middle of the body), toes in radians to the left.
+export type FootSpot = { x: number, z: number, toes: number }
+function FootLock.stand(model: Model, pose: Pose, drop: number, right: FootSpot, left: FootSpot): Pose
+	local rig = getRig(model)
+	if not rig or not pose.Root then
+		return pose
+	end
+	local out = table.clone(pose)
+	local size = rig.legs.Left.L1 + rig.legs.Left.L2
+	out.Root = CFrame.new(0, -drop * size, 0) * pose.Root.Rotation
+	local lt = rig.root0 * out.Root * rig.root1:Inverse()
+	for side, spot in { Right = right, Left = left } do
+		local leg = rig.legs[side]
+		local ft = CFrame.Angles(0, spot.toes, 0)
+		local hip = (lt * leg.hip0).Position
+		solveLeg(leg, lt, ft, ft, ft, hip, hip + ft.LookVector, Vector3.new(spot.x * size, rig.restY, spot.z * size), out, side)
+	end
+	return out
+end
+
 -- The clip's own steps without sliding: a foot the clip has on the ground is held where it landed, a foot in the
 -- air follows the clip. When the body does not travel the way the clip expects (short or no lunge, walking), the
 -- held foot ends up too far from the clip's spot and takes a quick step to it, one foot at a time.

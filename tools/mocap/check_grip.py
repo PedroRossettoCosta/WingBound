@@ -10,6 +10,7 @@ import sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import check_guard  # noqa: E402
 import play_sword_set as P  # noqa: E402
 import retarget as rt  # noqa: E402
 from ue_math import mat_to_quat, unit  # noqa: E402
@@ -45,16 +46,6 @@ def reach_for(point, blade, grip):
     for _ in range(2):
         s = P.arm_solve(R, point - s[0] @ s[1] @ s[2] @ inside, blade, pole)
     return s
-
-
-def left_on_handle(right, along, pole):
-    """leftOnHandle (AnimController.luau), used by the block"""
-    a, (p, h) = P.ARMS["Left"], P.fist(R, *right)
-    goal = p + h[:, 2] * along
-    s = P.arm_solve(a, goal, -h[:, 2], pole)
-    for _ in range(2):
-        s = P.arm_solve(a, goal - s[0] @ s[1] @ s[2] @ a["c"], -h[:, 2], pole)
-    return s, np.linalg.norm(P.fist(a, *s)[0] - goal)
 
 
 def flat_roll(hand, grip):
@@ -103,10 +94,10 @@ def main():
     rise, right = np.radians(30), np.radians(20)
     lo, hi = P.arm_reach(R, np.radians(150)), P.arm_reach(R, 0)
     add("idle", P.arm_solve(R, R["s"] + unit(V(0.75, -1.1, -1.05)) * (lo + (hi - lo) * 0.97), V(np.sin(right) * np.cos(rise), np.sin(rise), -np.cos(right) * np.cos(rise)), unit(V(0.6, -0.4, 0.5))))
-    block = P.arm_solve(R, R["s"] + unit(V(0.3, 0.35, -0.85)) * (lo + (hi - lo) * 0.62), V(-1, 0.2, -0.15), unit(V(1, -0.5, 0.2)))
-    left, miss = left_on_handle(block, 0.5, unit(V(-0.45, -1, 0.45)))
-    print("block: left fist %.2f studs from its place on the handle" % miss)
-    add("block", block, left)
+    guard = check_guard.guard()
+    print("block: left fist %.2f studs from its place on the handle" % check_guard.miss(guard, check_guard.GUARD["along"]))
+    rows.append((guard, 0.0))
+    labels.append("block")
     run = P.load_clip("TCSwordRun")[0]
     for i in (0, len(run) // 2):
         rows.append((run[i], 0.0))
