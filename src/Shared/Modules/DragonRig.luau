@@ -167,11 +167,12 @@ type Shape = {
 	tailLength: number, tailUp: number,
 	wingUp: number,
 	wingLow: number, -- degrees: lower than this and the wing goes through the ground
+	heel: number, -- how far the foot reaches behind its hip, as a share of hip
 }
 local NECK_BACK = math.rad(108) -- a neck never leans further back than this
 local JOINTS = { "Body", "Neck", "Head", "Tail1", "WingL", "WingR", "LegFL", "LegFR", "LegBL", "LegBR" }
 
-local function newShape(at: { [string]: Vector3 }, tailEnd: Vector3, wingEnd: Vector3, belly: number, wingLow: number): Shape?
+local function newShape(at: { [string]: Vector3 }, tailEnd: Vector3, wingEnd: Vector3, belly: number, wingLow: number, heel: number): Shape?
 	for _, name in JOINTS do
 		if not at[name] then
 			return nil
@@ -186,7 +187,7 @@ local function newShape(at: { [string]: Vector3 }, tailEnd: Vector3, wingEnd: Ve
 	local _, wingUp = line(at.WingR, wingEnd)
 	return {
 		hip = (at.LegBL.Y + at.LegBR.Y) / 2, belly = belly, at = at,
-		neckLength = neckLength, neckUp = neckUp, tailLength = tailLength, tailUp = tailUp, wingUp = wingUp, wingLow = wingLow,
+		neckLength = neckLength, neckUp = neckUp, tailLength = tailLength, tailUp = tailUp, wingUp = wingUp, wingLow = wingLow, heel = heel,
 	}
 end
 
@@ -270,6 +271,8 @@ local function actTurns(shape: Shape, p: DragonActs.Pose, time: number): { [stri
 	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
 		local rest = at[name]
 		local angle = math.acos(math.clamp(place(rest).Y / rest.Y, 0.12, 1))
+		-- a hind leg that slides forward turns its heel down: it bends (moves up into the haunch) by as much
+		local bend = if name == "LegBL" or name == "LegBR" then math.sin(angle) * shape.heel * hip else 0
 		angle += rad(math.sin(time * 11 + (if name == "LegFL" or name == "LegBR" then math.pi else 0)) * 13 * p.steps)
 		if name == "LegFR" then
 			angle += (rad(p.clawUp) - angle) * p.claw
@@ -277,7 +280,7 @@ local function actTurns(shape: Shape, p: DragonActs.Pose, time: number): { [stri
 			angle += rad(p.tuck)
 		end
 		local out = if name == "LegFR" then rad(p.clawOut) * p.claw else 0
-		turns[name] = upright * CFrame.Angles(0, 0, -out) * CFrame.Angles(angle, 0, 0)
+		turns[name] = CFrame.new(upright * Vector3.new(0, bend, 0)) * upright * CFrame.Angles(0, 0, -out) * CFrame.Angles(angle, 0, 0)
 	end
 	return turns
 end
@@ -317,7 +320,7 @@ local function boneRig(model: Model): BoneRig?
 		placed[known] = position
 	end
 	local wing = if joint.WingL_Shoulder == "WingR" then at.WingL_Outer else at.WingR_Outer
-	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32) else nil
+	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32, 0.17) else nil
 	rig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0 }
 	_bones[model] = rig
 	return rig
@@ -382,7 +385,10 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	f.power = ease(f.power, if brake < 0.5 and (sailing or climb < -AIR.FoldFrom) then 0 else 1, if brake > 0 then 7 else 3, dt)
 	f.phase += dt * (AIR.Beat + AIR.HoverBeat * hover) * (0.4 + 0.6 * f.power)
 	local power, fold, beat = f.power, f.fold, f.phase
-	local low = smooth((AIR.LowFrom - left) / AIR.LowTime) -- close to the ground: no wing tip may beat into it
+	local size = (model:GetAttribute("DragonScale") or 1) :: number
+	-- close to the ground no wing tip may beat into it: before the touch-down, and a big dragon's first beat
+	local first = math.clamp((size - AIR.SmallSize) / 0.2, 0, 1) * (1 - smooth((since - AIR.FirstBeat) / 0.4)) * AIR.FirstBeatHeld
+	local low = math.max(smooth((AIR.LowFrom - left) / AIR.LowTime), first)
 	local leap = 1 - smooth((since - AIR.LeapTail) / 0.5) -- just off the ground: the tail stays up
 	local level = 1 - hover
 
@@ -400,7 +406,6 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	end
 	local rightName, leftName = "WingR", "WingL"
 	if rig.joint.WingL_Shoulder == "WingR" then rightName, leftName = leftName, rightName end
-	local size = (model:GetAttribute("DragonScale") or 1) :: number
 	local bob = math.sin(beat + 0.6) * 0.05 * power
 	local body = AIR.BodyPitch * level + bob
 	-- neck stretched out from the shoulders; the head turns back to where it is going, or to the ground it lands on
@@ -422,7 +427,7 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 		f.trail[i] = own
 		local bendX = math.clamp(own.X - before.X, -AIR.TailBend, AIR.TailBend)
 		local bendY = math.clamp(wrap(own.Y - before.Y), -AIR.TailBend, AIR.TailBend)
-		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power) + bendX + AIR.BrakeTail * brake + (if i == 1 then AIR.LeapTailUp * leap else 0), 0, 0)
+		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power) + bendX + AIR.BrakeTail * brake + (if i == 1 then AIR.LeapTailUp * leap + AIR.BrakeTailRoot * brake else 0), 0, 0)
 			* CFrame.Angles(0, bendY + math.sin(time * 1.6 - i * 0.6) * 0.05, 0)
 		before = own
 	end
@@ -550,7 +555,7 @@ local function partRig(model: Model): PartRig?
 	at.Head = at.Neck + motors.Head.C0.Position
 	local tailEnd = at.Tail1 + motors.Tail2.C0.Position + motors.Tail3.C0.Position * 1.7
 	local wing = motors.WingR
-	local shape = newShape(at, tailEnd, at.WingR + wing.C0.Rotation * Vector3.new(1, 0, 0), 0.82, -90)
+	local shape = newShape(at, tailEnd, at.WingR + wing.C0.Rotation * Vector3.new(1, 0, 0), 0.82, -90, 0)
 	if not shape then
 		return nil
 	end

@@ -38,11 +38,11 @@ return {
 		Heave = 0.55, BodyPitch = -0.16,
 		NeckUp = -0.08, BrakeNeckUp = 0.45, HeadShare = 0.55, BrakeHead = -0.2, -- neck above the back; the head looks where it goes
 		NeckTurn = 0.42, HeadTurn = 0.3,
-		TailLag = 7, TailBend = 0.4, TailWave = 0.09, BrakeTail = -0.2, -- the tail follows the way the body went
+		TailLag = 7, TailBend = 0.4, TailWave = 0.09, BrakeTail = -0.2, BrakeTailRoot = -0.35, -- the tail follows the way the body went
 		LegBack = -1.35, ForeLegBack = -1.4, -- legs along the belly
 		LegReach = 0.35, ForeLegReach = 0.35, ReachFrom = 1.2, ReachTime = 0.6, -- before the touch-down they reach for the ground
-		LowFrom = 0.75, LowTime = 0.3, LowUp = 0.12, -- seconds before the touch-down from which the wings stay above the ground
-		LeapTail = 0.15, LeapTailUp = -0.45, -- the tail while it leaps
+		LowFrom = 0.75, LowTime = 0.3, LowUp = 0.12, SmallSize = 0.95, FirstBeat = 0.55, FirstBeatHeld = 0.75, -- seconds before the touch-down from which the wings stay above the ground
+		LeapTail = 0.15, LeapTailUp = -0.65, -- the tail while it leaps
 		HeadHold = 0.16, HeadRise = 0.45, -- after the touch-down
 	}),
 	-- Flight feel (server)
@@ -51,8 +51,8 @@ return {
 		Crouch = 0.55, LeapEase = 0.32, LeapTurn = 0.95, -- take-off: it gathers itself, then the legs throw it forward and up
 		ClimbRadius = 23, ClimbOut = 1.35, ClimbTurn = 1.7, ClimbTurnTime = 2, -- the climbing turn inside the clearing
 		Rise = 3, WidenAfter = 3.4, Widen = 5, -- climbs slower and slower, then out to the wide circle
-		Radius = 56, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
-		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, -- sinks and speeds up, climbs and slows down
+		Radius = 53, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
+		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, RadiusTurn = math.rad(-90), -- sinks and speeds up, climbs and slows down
 		Bank = math.rad(48), BankGravity = 30, MaxPitch = math.rad(50), PitchShare = 0.85,
 		DiveFrom = 1.5, -- a dive asked for sooner after the take-off starts here, and is shorter
 		Dive = 4.6, FlareTime = 1.35, FlareTurn = 0.85, -- seconds from the circle to the feet on the ground, and the last part of it

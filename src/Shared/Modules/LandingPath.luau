@@ -21,7 +21,7 @@ local function skyPoint(home: CFrame, t: number): Vector3
 	local settled = smooth((s - L.WidenAfter) / L.Widen)
 	-- a living flight, not a ring: it sinks and gains speed, then climbs and slows, on a slightly uneven circle
 	local a = math.pi + turn - L.SpeedWave * settled * math.sin(turn)
-	local out = L.ClimbRadius * (1 - math.exp(-s / L.ClimbOut)) + (L.Radius * (1 + L.RadiusWave * math.sin(2 * turn)) - L.ClimbRadius) * settled
+	local out = L.ClimbRadius * (1 - math.exp(-s / L.ClimbOut)) + (L.Radius * (1 + L.RadiusWave * math.sin(2 * turn + L.RadiusTurn)) - L.ClimbRadius) * settled
 	local up = L.Height * (1 - math.exp(-s / L.Rise)) + L.HeightWave * settled * math.cos(turn)
 	return home.Position + home:VectorToWorldSpace(Vector3.new(math.sin(a) * out, 0, math.cos(a) * out)) + Vector3.yAxis * up
 end
