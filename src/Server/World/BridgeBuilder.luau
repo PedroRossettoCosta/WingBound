@@ -148,19 +148,19 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 end
 
 local function buildStartAndGatehouse(ctx: WorldParts.BuilderContext, parent: Instance)
-	-- Start Terrace arrival arch + warm guiding braziers + rear safety stone wall.
+	-- Start Terrace arrival arch + warm guiding braziers + rear safety stone wall (T-078 layout, Z = 262).
 	local startPos = BRIDGE.START_MARKER_POS
 	WorldParts.part(ctx, {
 		name = "StartBackWall",
 		size = Vector3.new(22, 4.5, 2.2),
-		cframe = CFrame.new(0, startPos.Y + 2.25, 965.2),
+		cframe = CFrame.new(0, startPos.Y + 2.25, 271.2),
 		color = PALETTE.StoneDark,
 		material = Enum.Material.Cobblestone,
 		parent = parent,
 	})
-	WorldParts.stoneArch(ctx, parent, "StartEntryArch", Vector3.new(0, 32, 947), 0, 12, 14, 2.8, PALETTE.StoneDark, PALETTE.LimestoneCap)
-	WorldParts.brazier(ctx, parent, "StartBrazierL", Vector3.new(-8.5, 32, 950), PALETTE.FlameAmber, 1.0, 30)
-	WorldParts.brazier(ctx, parent, "StartBrazierR", Vector3.new(8.5, 32, 950), PALETTE.FlameAmber, 1.0, 30)
+	WorldParts.stoneArch(ctx, parent, "StartEntryArch", Vector3.new(0, 32, 253), 0, 12, 14, 2.8, PALETTE.StoneDark, PALETTE.LimestoneCap)
+	WorldParts.brazier(ctx, parent, "StartBrazierL", Vector3.new(-8.5, 32, 256), PALETTE.FlameAmber, 1.0, 30)
+	WorldParts.brazier(ctx, parent, "StartBrazierR", Vector3.new(8.5, 32, 256), PALETTE.FlameAmber, 1.0, 30)
 	WorldParts.registerMarker(ctx, "BridgeStart", startPos, startPos + Vector3.new(0, 0, -60))
 
 	-- Citadel Gatehouse monumental archway at BridgeEnd (Z = 98, Y = 32).
@@ -243,8 +243,8 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 	for i, layer in mistLayers do
 		WorldParts.part(ctx, {
 			name = `ChasmMist_{i}`,
-			size = Vector3.new(260, 0.2, 910),
-			cframe = CFrame.new(0, layer.y, 540),
+			size = Vector3.new(260, 0.2, 320),
+			cframe = CFrame.new(0, layer.y, 245),
 			color = layer.col,
 			material = Enum.Material.SmoothPlastic,
 			transparency = layer.trans,
@@ -255,21 +255,22 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		})
 	end
 
-	-- Rolling fog along both cliff feet and down the middle. It tops out below the lowest jump edge (Y = 31).
+	-- Rolling fog between Z 110 and 250. Tops stay under Y 28 so the beam stands clear against it.
 	local fog = ConfigWorld.Fog
-	for i = 1, fog.CHASM_BANKS do
-		local z = 90 + (i - 0.5) * 900 / fog.CHASM_BANKS
-		WorldTerrain.fogBank(parent, `ChasmFog_{i}`, Vector3.new(0, BRIDGE.MIST_Y - 2, z), Vector3.new(150, 2, 112), fog.CHASM_SIZE, fog.CHASM_RATE)
+	local fogZ = { 133, 180, 227 }
+	for i, z in fogZ do
+		WorldTerrain.fogBank(parent, `ChasmFog_{i}`, Vector3.new(0, BRIDGE.MIST_Y - 2, z), Vector3.new(120, 2, 56), fog.CHASM_SIZE, fog.CHASM_RATE)
 		ctx.partCount += 1
 	end
 
-	-- Canyon cliffs on both sides of the chasm, shaped from Terrain. Solid: dragons can land on them.
-	local cliffZ = { 920, 810, 700, 590, 480, 370, 260, 160 }
+	-- Canyon cliffs on both sides of the shorter chasm, shaped from Terrain. Solid: dragons can land on them.
+	-- Inner rock edges stay well outside the 8-stud camera-safe space along every stretch.
+	local cliffZ = { 340, 240, 150 }
 	for i, z in cliffZ do
 		local heightL = 56 + ((i * 17) % 34)
 		local heightR = 60 + ((i * 23) % 30)
-		local offsetL = -82 - ((i * 11) % 18)
-		local offsetR = 82 + ((i * 13) % 18)
+		local offsetL = -78 - ((i * 11) % 14)
+		local offsetR = 78 + ((i * 13) % 14)
 
 		WorldTerrain.cliff(
 			CFrame.new(offsetL, heightL * 0.5 - 10, z) * CFrame.Angles(0, math.rad((i % 3 - 1) * 7), 0),
@@ -283,12 +284,12 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		)
 	end
 
-	WorldTerrain.snow(Vector3.new(-150, 40, 90), Vector3.new(150, 110, 1000), ConfigWorld.Snow.LINE)
+	WorldTerrain.snow(Vector3.new(-150, 40, 90), Vector3.new(150, 110, 420), ConfigWorld.Snow.LINE)
 
-	-- Broken outer banner spires flanking the final Razor Spine for heroic framing.
+	-- Broken outer banner spires framing the final stretch, kept well outside the 8-stud camera-safe space.
 	for _, side in { -1, 1 } do
 		local suffix = if side < 0 then "L" else "R"
-		local basePos = Vector3.new(side * 16, 32, 146)
+		local basePos = Vector3.new(side * 22, 32, 123)
 		WorldParts.part(ctx, {
 			name = "SpineSpire_" .. suffix,
 			size = Vector3.new(5.5, 44, 5.5),
@@ -300,7 +301,7 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 			castShadow = false,
 			parent = parent,
 		})
-		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 90 else -90, PALETTE.BannerBlue, 14)
+		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 180 else 0, PALETTE.BannerBlue, 14)
 	end
 end
 
