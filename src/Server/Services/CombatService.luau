@@ -337,17 +337,24 @@ local function current(e: Entity): boolean
 	return _entities[e.model] == e and isAlive(e) and (not e.player or e.player.Character == e.model)
 end
 
+local function releaseGuard(e: Entity)
+	e.guardHeld, e.defending = false, false
+	e.lessonPressAt, e.defendPressAt = nil, nil
+	if e.player then e.player:SetAttribute("YardReleaseHint", nil) end
+end
+
 -- Only a fresh, immediately accepted Down calls beginGuard. Resuming a hold
 -- never grants a parry or lesson press, or changes the missed-press history.
 local function tryHeldGuard(e: Entity): boolean
-	if not e.guardHeld or e.defending then return false end
+	if not e.guardHeld then return false end
 	local player = e.player
 	if not player or not current(e) or player:GetAttribute("Mounted") or player:GetAttribute("Balancing")
 		or e.model:GetAttribute("SheathBusy") then
-		e.guardHeld = false
+		-- The touch button can disappear without a corresponding DefendUp.
+		releaseGuard(e)
 		return false
 	end
-	if e.phase == "Windup" or isStunned(e) then return false end
+	if e.defending or e.phase == "Windup" or isStunned(e) then return false end
 	if e.phase == "Recovery" then cancelAttack(e) end
 	if not isAttackLocked(e) then e.pressuredBy = nil end
 	e.defending = true
@@ -1167,14 +1174,7 @@ local function onAction(player: Player, action: unknown, request: unknown?)
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
 		end
 	elseif action == Net.Actions.DefendUp then
-		e.guardHeld = false
-		player:SetAttribute("YardReleaseHint", nil)
-		e.lessonPressAt = nil
-		if not e.defending then
-			return
-		end
-		e.defending = false
-		e.defendPressAt = nil
+		releaseGuard(e)
 	elseif action == Net.Actions.Light then
 		CombatService.requestAttack(e, if fists then "FistLight" else "PlayerLight")
 	elseif action == Net.Actions.Heavy then
