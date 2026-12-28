@@ -63,6 +63,40 @@ return {
 		Face = Color3.fromRGB(62, 82, 112),
 		Primary = Color3.fromRGB(232, 170, 60),
 	},
+	-- Balance meter over the head on the parapet (pixels).
+	Gauge = {
+		Width = 200, Height = 110,
+		Radius = 80, Span = 65, -- degrees each side of straight up
+		Segments = 27, Thickness = 14,
+		Yellow = 0.45, Red = 0.75, -- |balance| where the colour changes
+		Shake = 4,
+		HeadGap = 1.6, -- studs above the head's middle
+		TopLimit = 40, -- never closer than this to the top of the screen
+		Text = 16,
+		Green = Color3.fromRGB(80, 220, 110),
+		Amber = Color3.fromRGB(255, 205, 60),
+		Danger = Color3.fromRGB(255, 70, 60),
+		Water = Color3.fromRGB(90, 180, 255),
+	},
+	-- Closing ring for quick-time presses (pixels).
+	Ring = {
+		PositionY = 0.64, -- share of the screen height
+		Target = 88, Start = 176, Thickness = 7,
+		LateGrace = 0.6, ResultTime = 0.7,
+		KeyText = 22, ResultText = 30,
+		Block = Color3.fromRGB(90, 170, 255),
+		Dash = Color3.fromRGB(255, 140, 40),
+		Jump = Color3.fromRGB(255, 220, 80),
+		Go = Color3.fromRGB(70, 235, 100),
+		Bad = Color3.fromRGB(255, 70, 60),
+	},
+	-- Trial screen: hearts and progress row, and the short card that shows what to do.
+	Trial = {
+		RowY = 72, RowHeight = 30, HeartSize = 26, PipSize = 14,
+		CardY = 106, CardWidth = 280, CardHeight = 50, CardText = 20,
+		Heart = Color3.fromRGB(255, 80, 90),
+		Empty = Color3.fromRGB(95, 105, 125),
+	},
 	-- The disc fills 77% of its image and sits a little high; these make it match the button's real edge.
 	BASE_SCALE = 1.29,
 	BASE_SHIFT_Y = 0.016,
