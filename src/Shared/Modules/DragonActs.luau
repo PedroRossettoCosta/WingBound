@@ -145,8 +145,8 @@ local function lastingPose(name: string, time: number): Pose
 end
 
 -- Before the leap: it sinks onto its legs with the wings going up, then the hind legs push. k = 0..1
-local CROUCH: Pose = { pitch = 4, drop = 0.95, fwd = -0.12, neck = -22, head = 12, wings = 1, wingUp = 72, wingBack = 4, tailLow = 0.4, still = 1 }
-local PUSH: Pose = { pitch = 24, drop = 0.1, fwd = 0.2, neck = -30, head = 8, wings = 1, wingUp = 80, still = 1 }
+local CROUCH: Pose = { pitch = 4, drop = 0.72, fwd = -0.12, neck = -22, head = 12, wings = 1, wingUp = 72, wingBack = 4, tailLow = 0.4, still = 1 }
+local PUSH: Pose = { pitch = 24, drop = 0.1, fwd = 0.2, neck = -30, head = 8, wings = 1, wingUp = 80, tailLow = 1, still = 1 }
 
 function DragonActs.crouch(state: State, time: number, k: number): Pose
 	local pose = if k < 0.72 then mix(NEUTRAL, CROUCH, smooth(k / 0.72)) else mix(CROUCH, PUSH, ((k - 0.72) / 0.28) ^ 2)

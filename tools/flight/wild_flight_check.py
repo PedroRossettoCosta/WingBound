@@ -17,6 +17,9 @@ import numpy as np  # noqa: E402
 SHARED = os.path.join(REPO, "src", "Shared")
 
 
+EARLY = [0.0, 0.3, 0.8, 1.2, 1.5, 2.2, 3.0]  # the player leaves right after picking
+
+
 def woods(away):
     return 42 * min(1, max(0, (away - 34) / 9))
 
@@ -45,17 +48,21 @@ def dives(began):
         return [("sky", 0, track(lambda t: path["sky"](home, t), np.arange(0, 30, 1 / 30)))]
     for k in range(8):
         goal = mini.CF(mini.axis(1, k * math.pi / 4))
+        # an early dive finishes its leap first: measured from the take-off
         times = dive - np.arange(int((dive + 0.2) * 30), -1, -1) / 30
-        out.append((began, k * 45, track(lambda s: path["sky"](home, began + s) if s < 0 else path["dive"](home, goal, began, dive - s), times)))
+        out.append((began, k * 45, track(lambda s: path["sky"](home, max(0, began + s)) if s < 0 else path["dive"](home, goal, began, dive - s), times)))
     return out
 
 
 if __name__ == "__main__":
     with ProcessPoolExecutor(6) as pool:
-        every = [r for group in pool.map(dives, [None] + [4 + i * 1.3 for i in range(24)]) for r in group]
+        every = [r for group in pool.map(dives, [None] + EARLY + [4 + i * 1.3 for i in range(24)]) for r in group]
     print("sky   ", {k: round(float(v), 1) for k, v in every[0][2].items()})
+    late = [r for r in every[1:] if r[0] > 3.5]
+    print("early dives, start after take-off: worst turn", {b: round(max(r[2]["turn"] for r in every[1:] if r[0] == b)) for b in EARLY},
+          "clear", {b: round(min(float(r[2]["clear"]) for r in every[1:] if r[0] == b), 1) for b in EARLY})
     for key in ("turn", "yaw", "fast", "push", "wide", "touch", "clear", "low"):
-        v = sorted((float(r[2][key]), r[0], r[1]) for r in every[1:])
+        v = sorted((float(r[2][key]), r[0], r[1]) for r in late)
         if key in ("clear", "low"):
             v.reverse()
         print("%-6s middle %6.1f  worst %6.1f (dive after %.1f s, facing %d)  over 180: %d of %d" % (key, v[len(v) // 2][0], v[-1][0], v[-1][1], v[-1][2], sum(x[0] > 180 for x in v), len(v)))

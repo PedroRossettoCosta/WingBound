@@ -211,7 +211,7 @@ local function actPose(model: Model, time: number, airborne: boolean): DragonAct
 		_acts[model] = state
 	end
 	local skyAt = model:GetAttribute("SkyAt")
-	if not airborne and type(skyAt) == "number" and time >= skyAt and time < skyAt + LANDING.Crouch and not model:GetAttribute("LandAt") then
+	if not airborne and type(skyAt) == "number" and time >= skyAt and time < skyAt + LANDING.Crouch then
 		return DragonActs.crouch(state, time, (time - skyAt) / LANDING.Crouch)
 	end
 	local act = model:GetAttribute("Act")
@@ -342,7 +342,7 @@ local function wildFlight(model: Model, time: number): (number?, number)
 	local skyAt, landAt = model:GetAttribute("SkyAt"), model:GetAttribute("LandAt")
 	if type(skyAt) ~= "number" then return nil, 0 end
 	local left = if type(landAt) == "number" then landAt - time else math.huge
-	local since = time - skyAt - (if left == math.huge then LANDING.Crouch else 0)
+	local since = time - skyAt - LANDING.Crouch
 	if since < 0 or left <= 0 then return nil, 0 end
 	return since, left
 end
@@ -382,13 +382,17 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	f.power = ease(f.power, if brake < 0.5 and (sailing or climb < -AIR.FoldFrom) then 0 else 1, if brake > 0 then 7 else 3, dt)
 	f.phase += dt * (AIR.Beat + AIR.HoverBeat * hover) * (0.4 + 0.6 * f.power)
 	local power, fold, beat = f.power, f.fold, f.phase
+	local low = smooth((AIR.LowFrom - left) / AIR.LowTime) -- close to the ground: no wing tip may beat into it
+	local leap = 1 - smooth((since - AIR.LeapTail) / 0.5) -- just off the ground: the tail stays up
 	local level = 1 - hover
 
 	local wave = math.sin(beat)
 	local flap = wave * (AIR.Flap + AIR.ClimbFlap * math.clamp(climb * 3 + hover, 0, 1) + AIR.BrakeFlap * brake) * power
 		+ AIR.GlideUp * (1 - power) * (1 - fold) - AIR.FoldDrop * fold
+	flap += (math.max(flap, 0) * 0.6 + AIR.LowUp - flap) * low
 	-- the outer wing follows late, and folds a little while the wing comes up
 	local tip = (math.sin(beat - 0.9) * 0.42 - math.max(0, math.cos(beat)) * 0.22) * power + math.sin(time * 5) * 0.03 * (1 - power)
+	tip += (math.max(tip, 0) - tip) * low
 	local back = AIR.FoldBack * fold - AIR.SpreadForward * brake
 	local function wing(side: number): (CFrame, CFrame)
 		return CFrame.Angles(0, -side * back, 0) * CFrame.Angles(0, 0, side * flap),
@@ -418,7 +422,7 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 		f.trail[i] = own
 		local bendX = math.clamp(own.X - before.X, -AIR.TailBend, AIR.TailBend)
 		local bendY = math.clamp(wrap(own.Y - before.Y), -AIR.TailBend, AIR.TailBend)
-		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power) + bendX + AIR.BrakeTail * brake, 0, 0)
+		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power) + bendX + AIR.BrakeTail * brake + (if i == 1 then AIR.LeapTailUp * leap else 0), 0, 0)
 			* CFrame.Angles(0, bendY + math.sin(time * 1.6 - i * 0.6) * 0.05, 0)
 		before = own
 	end
@@ -479,7 +483,7 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 		rig.turns = flightTurns(rig, model, time, dt, since, left)
 	else
 		rig.flight = nil
-		if air < 0.01 then rig.turns = nil end -- until then the last pose in the air fades out
+		if air < 0.0001 then rig.turns = nil end -- until then the last pose in the air fades out
 	end
 	local wildTurns = rig.turns
 	if wildTurns then
@@ -490,6 +494,9 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 	local act = actPose(model, time, airborne)
 	local acting = if act and rig.shape then actTurns(rig.shape, act, time) else nil
 	local still = if act then act.still else 0
+	-- after the touch-down neck and head go down with the body as they were in the air, and only then rise with it
+	local landAt = model:GetAttribute("LandAt")
+	local held = if wildTurns and not since and type(landAt) == "number" then 1 - smooth((time - landAt - AIR.HeadHold) / AIR.HeadRise) else 0
 	for name, list in rig.bones do
 		local q = flying and flying[name]
 		local base = if q and air > 0.01 and not (wildTurns and FROM_REST[name]) then CFrame.identity:Lerp(CFrame.new(0, 0, 0, q[1], q[2], q[3], q[4]), air) else CFrame.identity
@@ -498,6 +505,9 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 			local move = acting[rig.joint[name]]
 			local idle = (turn or CFrame.identity):Lerp(CFrame.identity, still)
 			turn = if move then move * idle else idle
+		end
+		if held > 0 and wildTurns and (name == "Neck" or name == "Head") and wildTurns[name] then
+			turn = (turn or CFrame.identity):Lerp(wildTurns[name], held)
 		end
 		for _, bone in list do
 			local rest = rig.rest[bone]

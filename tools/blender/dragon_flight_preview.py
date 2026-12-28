@@ -16,8 +16,8 @@ import mini  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 
-def lowest():
-    """How low each part reaches (height, part), the lowest first."""
+def heights():
+    """How low each part reaches."""
     bpy.context.view_layer.update()
     graph, low = bpy.context.evaluated_depsgraph_get(), {}
     for o in bpy.context.scene.objects:
@@ -26,6 +26,10 @@ def lowest():
             for v, moved in zip(o.data.vertices, e.data.vertices):
                 part = o.vertex_groups[max(v.groups, key=lambda g: g.weight).group].name if v.groups else "?"
                 low[part] = min(low.get(part, 99), (e.matrix_world @ moved.co).z)
+    return low
+
+
+def words(low):
     return "  ".join("%s %.2f" % (n, z) for z, n in sorted((z, n) for n, z in low.items())[:5])
 
 
@@ -59,8 +63,8 @@ def main():
     d.model.attr.update(SkyAt=at, SkyHome=home, Airborne=True)
     os.makedirs(out, exist_ok=True)
     d.show()
-    print("CHECK at rest, lowest: %s" % lowest()) if view == "check" else None
-    was, fast = {}, []
+    print("CHECK at rest, lowest: %s" % words(heights())) if view == "check" else None
+    was, fast, under, heads = {}, [], {}, []
     frame, step, aim = 0, max(1, round(60 / fps)), None
     first = round(max(0, t0 - 3) * 60)  # the pose has a memory: start early
     for i in range(first, round(t1 * 60) + 1):
@@ -84,9 +88,15 @@ def main():
                     fast.append((math.degrees(math.acos(max(-1, min(1, ((was[n].T @ now).trace() - 1) / 2)))) * 60, n, round(t, 2)))
                 was[n] = now
             touch = t - dive - land["Dive"]
-            if -0.35 < touch < 1.5 and i % 6 == 0:
+            if (t < 2 or -0.7 < touch < 1) and i % 2 == 0:
                 d.show()
-                print("CHECK touch %+.2f lowest: %s" % (touch, lowest()))
+                low = heights()
+                for n, z in low.items():
+                    under[n] = min(under.get(n, (99, 0)), (z, round(t if t < 2 else touch, 2)))
+                if -0.02 < touch < 0.7:
+                    heads.append((touch, low["Head"]))
+                if i % 12 == 0 and touch > -0.3:
+                    print("CHECK touch %+.2f lowest: %s" % (touch, words(low)))
             continue
         p = Vector((acts.B @ cf.p).tolist()) + Vector((0, 0, 3.5))
         if view == "follow":
@@ -125,6 +135,10 @@ def main():
         bpy.ops.render.render(write_still=True)
         frame += 1
     if view == "check":
+        print("CHECK lowest of all: " + "  ".join("%s %.2f at %.2f s" % (n, z, w) for z, w, n in sorted((z, w, n) for n, (z, w) in under.items())[:6]))
+        print("CHECK head height after the touch: " + " ".join("%.2f" % z for _, z in heads))
+        rise = max((b[1] - a[1] for a, b in zip(heads, heads[1:]) if b[0] < 0.15), default=0)
+        print("CHECK head's biggest step up in one frame, first 0.15 s: %.3f" % rise)
         seen = set()
         for v, n, t in sorted(fast, reverse=True):
             if n not in seen and len(seen) < 8:

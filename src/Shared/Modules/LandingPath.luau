@@ -45,6 +45,7 @@ end
 
 type Plan = {
 	home: CFrame, goal: CFrame, began: number,
+	flight: number, -- seconds from the circle to the flare
 	from: Vector3, fromSpeed: Vector3, fromPush: Vector3, -- leaving the circle
 	gate: Vector3, gateSpeed: Vector3, gatePush: Vector3, -- where the flare begins
 	turn: number, -- what is left to turn in the flare, + = left
@@ -53,13 +54,11 @@ type Plan = {
 local plans: { [number]: Plan } = {} -- by `began`; only a memory, so it is not worked out again every frame
 local planned = 0
 
-local FLIGHT = L.Dive - L.FlareTime -- from the circle to the flare
-
 local function plannedPoint(p: Plan, s: number): Vector3
-	if s < FLIGHT then
-		return curve(p.from, p.fromSpeed, p.fromPush, p.gate, p.gateSpeed, p.gatePush, FLIGHT, s)
+	if s < p.flight then
+		return curve(p.from, p.fromSpeed, p.fromPush, p.gate, p.gateSpeed, p.gatePush, p.flight, s)
 	end
-	return curve(p.gate, p.gateSpeed, p.gatePush, p.goal.Position, p.touchSpeed, Vector3.zero, L.FlareTime, math.min(s, L.Dive) - FLIGHT)
+	return curve(p.gate, p.gateSpeed, p.gatePush, p.goal.Position, p.touchSpeed, Vector3.zero, L.FlareTime, math.min(s - p.flight, L.FlareTime))
 end
 
 local function heading(v: Vector3): number
@@ -73,7 +72,7 @@ end
 -- How bad an approach is: hard turns, speed, and anything lower than the woods around the clearing.
 local SAMPLES = 13
 local function cost(p: Plan): number
-	local step = FLIGHT / SAMPLES
+	local step = p.flight / SAMPLES
 	local turning = math.abs(p.turn) * 1.5 / (L.FlareTime * L.FlareTurn) -- radians per second in the flare
 	local low, fast = 0, 0
 	local last, lastYaw = p.from, heading(p.fromSpeed)
@@ -89,7 +88,7 @@ local function cost(p: Plan): number
 	return turning + low * 0.4 + math.max(0, fast - L.DiveSpeed) * 0.04 + math.abs(p.turn) * 0.15
 end
 
-local function planFor(home: CFrame, goal: CFrame, began: number): Plan
+local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan
 	local known = plans[began]
 	if known and known.goal == goal and known.home == home then return known end
 	local function sky(t: number): Vector3
@@ -108,7 +107,7 @@ local function planFor(home: CFrame, goal: CFrame, began: number): Plan
 			local yaw = heading(inward.LookVector) - past * L.SpiralStep
 			local along = CFrame.Angles(0, yaw, 0).LookVector
 			local plan: Plan = {
-				home = home, goal = goal, began = began, from = from, fromSpeed = fromSpeed, fromPush = fromPush,
+				home = home, goal = goal, began = began, flight = flight, from = from, fromSpeed = fromSpeed, fromPush = fromPush,
 				gate = goal.Position - inward.LookVector * L.ApproachBack + Vector3.yAxis * L.ApproachHeight,
 				gateSpeed = along * L.ApproachSpeed - Vector3.yAxis * L.ApproachSink,
 				gatePush = Vector3.yAxis * L.PullUp,
@@ -159,18 +158,23 @@ end
 
 -- left = seconds until the feet touch; began = seconds after take-off at which the dive started
 function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: number): CFrame
-	local p = planFor(home, goal, began)
-	local s = math.clamp(L.Dive - left, 0, L.Dive)
+	local late = math.max(0, L.DiveFrom - began) -- it finishes its leap first
+	began += late
+	local dive = L.Dive - late
+	if left > dive then return LandingPath.sky(home, began - (left - dive)) end
+	local flight = dive - L.FlareTime
+	local p = planFor(home, goal, began, flight)
+	local s = math.clamp(dive - left, 0, dive)
 	local function point(at: number): Vector3
 		return if at < 0 then skyPoint(home, began + at) else plannedPoint(p, at)
 	end
 	-- while it dives it does not know the flare yet: looking ahead goes straight on
 	local function diving(at: number): Vector3
-		return if at > FLIGHT then p.gate + p.gateSpeed * (at - FLIGHT) else point(at)
+		return if at > flight then p.gate + p.gateSpeed * (at - flight) else point(at)
 	end
 	local rest = heading(goal.LookVector)
 	local yaw, pitch, bank = 0, 0, 0
-	if s < FLIGHT then
+	if s < flight then
 		yaw, pitch, bank = attitude(diving, s)
 		if s < L.RollIn then -- the circle's bank becomes the dive's
 			local _, _, circling = attitude(function(at: number): Vector3
@@ -178,17 +182,15 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 			end, s)
 			bank = circling + (bank - circling) * smooth(s / L.RollIn)
 		end
-		bank *= 1 - smooth((s - FLIGHT + L.RollOut) / L.RollOut) -- wings level before the flare
-		local off = smooth((began + s - L.Crouch) / L.LeapTurn) -- a dive that starts on the ground
-		pitch, bank = pitch * off, bank * off
+		bank *= 1 - smooth((s - flight + L.RollOut) / L.RollOut) -- wings level before the flare
 	else
-		local flare = s - FLIGHT
-		local _, gatePitch = attitude(diving, FLIGHT)
+		local flare = s - flight
+		local _, gatePitch = attitude(diving, flight)
 		yaw = rest - p.turn * (1 - smooth(flare / (L.FlareTime * L.FlareTurn)))
 		pitch = gatePitch
 	end
 	-- the flare: chest up, wings against the air, level again as the feet touch
-	pitch += (L.Flare - pitch) * smooth((s - FLIGHT + L.FlareEarly) / L.FlareRaise)
+	pitch += (L.Flare - pitch) * smooth((s - flight + L.FlareEarly) / L.FlareRaise)
 	pitch *= 1 - smooth((L.LevelTime - left) / L.LevelTime)
 	return pose(point(s), yaw, pitch, bank)
 end

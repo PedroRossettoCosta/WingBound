@@ -41,6 +41,9 @@ return {
 		TailLag = 7, TailBend = 0.4, TailWave = 0.09, BrakeTail = -0.2, -- the tail follows the way the body went
 		LegBack = -1.35, ForeLegBack = -1.4, -- legs along the belly
 		LegReach = 0.35, ForeLegReach = 0.35, ReachFrom = 1.2, ReachTime = 0.6, -- before the touch-down they reach for the ground
+		LowFrom = 0.75, LowTime = 0.3, LowUp = 0.12, -- seconds before the touch-down from which the wings stay above the ground
+		LeapTail = 0.15, LeapTailUp = -0.45, -- the tail while it leaps
+		HeadHold = 0.16, HeadRise = 0.45, -- after the touch-down
 	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
@@ -51,6 +54,7 @@ return {
 		Radius = 56, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
 		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, -- sinks and speeds up, climbs and slows down
 		Bank = math.rad(48), BankGravity = 30, MaxPitch = math.rad(50), PitchShare = 0.85,
+		DiveFrom = 1.5, -- a dive asked for sooner after the take-off starts here, and is shorter
 		Dive = 4.6, FlareTime = 1.35, FlareTurn = 0.85, -- seconds from the circle to the feet on the ground, and the last part of it
 		ApproachBack = 20, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, PullUp = 8, -- where the flare begins
 		Sides = 24, SpiralStep = math.rad(25), DiveSpeed = 45, -- approaches it chooses from
