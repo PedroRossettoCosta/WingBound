@@ -61,6 +61,12 @@ function GuideController:Start()
 	hint.TextXAlignment = Enum.TextXAlignment.Right
 	hint.Text = if touch then "Tap \u{25B6}" else "Enter \u{25B6}"
 
+	local speaking = false
+	local function refreshVisibility()
+		gui.Enabled = speaking and not player:GetAttribute("Balancing")
+	end
+	player:GetAttributeChangedSignal("Balancing"):Connect(refreshVisibility)
+
 	local run = 0 -- a new talk ends the loop of the old one
 	local tapped = false
 	box.Activated:Connect(function() tapped = true end)
@@ -72,7 +78,8 @@ function GuideController:Start()
 		run += 1
 		local mine = run
 		local guide = C.Guides[player:GetAttribute("GuideTalk") or ""]
-		gui.Enabled = guide ~= nil
+		speaking = guide ~= nil
+		refreshVisibility()
 		if not guide then return end
 		who.Text = guide.name
 		for _, line in guide.lines do
@@ -81,7 +88,8 @@ function GuideController:Start()
 			local start = os.clock()
 			local length = utf8.len(line) or #line
 			while os.clock() - start < C.LineSeconds do
-				local shown = math.floor((os.clock() - start) / C.LetterSeconds)
+				-- Orla starts in range at spawn. Show her full line before the first step.
+				local shown = if guide == C.Guides.Warden then length else math.floor((os.clock() - start) / C.LetterSeconds)
 				words.MaxVisibleGraphemes = if shown >= length then -1 else shown
 				if tapped then
 					tapped = false
@@ -92,7 +100,8 @@ function GuideController:Start()
 				if run ~= mine then return end
 			end
 		end
-		gui.Enabled = false
+		speaking = false
+		refreshVisibility()
 		remote:FireServer("Heard")
 	end
 	player:GetAttributeChangedSignal("GuideTalk"):Connect(talk)

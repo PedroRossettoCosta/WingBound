@@ -123,14 +123,56 @@ local function side(): number
 	return if rng:NextInteger(0,1) == 0 then -1 else 1
 end
 
+type Gust = {distance: number, source: number, duration: number}
+type Forecast = {events: {Gust}, speed: number}
+
+-- Lay out warnings in distance order at the fastest permitted pace. Walking
+-- slower only stretches the calm intervals. Each push uses real seconds.
+local function forecast(distance: number, count: number, afterGap: boolean): Forecast
+	local maxSpeed = C.Speed+C.SpeedRange
+	local events: {Gust} = {}
+	if count == 0 then return {events = events, speed = maxSpeed} end
+
+	-- Leave room for one simulation step at each boundary (discrete crossings).
+	local pad = 2*C.MaxStep + C.ReplicateInterval
+	local reserved = C.RingClearance + (count-1)*C.GustSpacing + count*pad
+	local offsets: {number} = {}
+	for j = 1,count do
+		local duration = rng:NextNumber(C.GustMin,C.GustMax)
+		reserved += C.Warning+duration
+		table.insert(events,{distance = 0, source = side(), duration = duration})
+		table.insert(offsets,rng:NextNumber())
+	end
+	table.sort(offsets)
+	local budget = math.max(distance/maxSpeed,reserved+C.WeatherSlack)
+	local speed = distance/budget
+	local cursor = if afterGap then C.RingClearance else 0
+	for j,event in events do
+		event.distance = speed*(cursor+offsets[j]*(budget-reserved))
+		cursor += C.Warning+event.duration+C.GustSpacing+pad
+	end
+	return {events = events, speed = speed}
+end
+
 local function newRun(root: BasePart, i: number, height: number)
+	local counts = C.GustCounts[i]
+	local count = rng:NextInteger(counts[1],counts[2])
+	local before = if i == 1 then Path.length(i) else Path.gap(i)-C.Approach
+	local landing = if i == 1 then 0 else Path.gap(i)+C.Gap+C.Margin
+	local after = Path.length(i)-landing
+	local rainAt = math.huge
+	if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance) then
+		-- Sample walking distance, excluding the ring and flight.
+		local d = rng:NextNumber(C.RainStart*(C.Speed+C.SpeedRange),before+after-C.RainTail*(C.Speed+C.SpeedRange))
+		rainAt = if d < before then d else landing+d-before
+	end
 	return {
 		root = root, i = i, height = height, d = 0, elapsed = 0,
 		balance = 0, lean = 0, drift = side(), move = Vector3.zero,
-		gust = side(), warning = rng:NextNumber(C.GustStart,C.GustLatest),
-		duration = rng:NextNumber(C.GustMin,C.GustMax),
-		rain = if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance)
-			then rng:NextNumber(C.RainStart,C.RainLatest) else math.huge,
+		weather = forecast(before,math.max(0,count-1),false),
+		second = forecast(after,math.min(1,count),true),
+		legStart = 0, gustIndex = 1, warning = math.huge,
+		rainAt = rainAt, dryAt = 0,
 		phase = "Walk", deadline = 0, pressed = false, unlock = 0,
 		lastInput = -math.huge, lastJump = -math.huge, nextUpdate = 0,
 	}
@@ -202,24 +244,37 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 	local i = r.i
 	local gap = Path.gap(i)
 	r.elapsed += dt
-	local wet = r.elapsed >= r.rain and r.elapsed < r.rain+C.RainDuration
-	local windTime = r.elapsed-r.warning
-	local gust = if i > 1 and windTime >= 0 and windTime < C.Warning+r.duration then r.gust else 0
-	local pushing = gust ~= 0 and windTime >= C.Warning
+	local gust, pushing = 0,false
+	if r.phase == "Walk" and r.d >= r.rainAt then
+		r.rainAt, r.dryAt = math.huge,r.elapsed+C.RainDuration
+	end
+	local wet = r.elapsed < r.dryAt
 	local y = 0
 	if r.phase == "Walk" then
+		local event = r.weather.events[r.gustIndex]
+		if event and r.d-r.legStart >= event.distance then
+			r.warning = math.min(r.warning,r.elapsed)
+			local age = r.elapsed-r.warning
+			if age < C.Warning+event.duration then
+				gust, pushing = event.source,age >= C.Warning
+			else
+				r.gustIndex += 1
+				r.warning = math.huge
+			end
+		end
 		local cf = Path.frame(i,r.d)
 		local move = if now-r.lastInput < C.InputTimeout then r.move else Vector3.zero
-		local response = if wet then C.WetResponse else C.Response
-		r.lean += (move:Dot(cf.RightVector)-r.lean)*(1-math.exp(-response*dt))
-		local tip = C.Tip[i]*(if wet then C.WetTip else 1)
-		local push = if pushing then -gust*C.GustForce[i] else 0
-		r.balance += dt*(tip*r.balance+r.drift*C.Drift+r.lean*C.Correction+push)
+		r.balance, r.lean = Path.integrate(i,r.balance,r.lean,r.drift,move:Dot(cf.RightVector),
+			wet,if pushing then gust else 0,dt)
 		if math.abs(r.balance) >= 1 then
 			fall(p,r,math.sign(r.balance))
 			return
 		end
-		r.d += dt*(C.Speed+C.SpeedRange*move:Dot(cf.LookVector))
+		local throttle = math.clamp(move:Dot(cf.LookVector),-1,1)
+		local speed = r.weather.speed
+		-- Preserve a speed change on both sides of neutral even on short legs.
+		local range = speed*C.SpeedRange/(C.Speed+C.SpeedRange)
+		r.d += dt*(speed-range*(1-throttle))
 		if r.d >= Path.length(i)+C.ExitInset then
 			completed[p] = i
 			release(p)
@@ -246,6 +301,8 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 		if t >= 1 then
 			if i ~= 4 or r.pressed then
 				r.phase = "Walk"
+				r.weather, r.legStart = r.second,r.d
+				r.gustIndex, r.warning = 1,math.huge
 			elseif now > r.deadline+C.Grace then
 				fall(p,r,0)
 				return
@@ -255,7 +312,8 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 	r.root.CFrame = Path.frame(i,r.d)+Vector3.yAxis*(r.height+y)
 	if now >= r.nextUpdate then
 		r.nextUpdate = now+C.ReplicateInterval
-		input:FireClient(p,"State",r.balance,gust,pushing,wet,r.root.CFrame)
+		input:FireClient(p,"State",r.balance,gust,pushing,wet,r.root.CFrame,
+			i,r.lean,r.drift,r.phase == "Walk",now)
 	end
 end
 

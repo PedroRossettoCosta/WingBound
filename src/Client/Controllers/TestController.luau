@@ -24,7 +24,14 @@ function TestController:Start()
 	gui.Name = "WB_Test"
 	gui.ResetOnSpawn = false
 	gui.DisplayOrder = 50
-	gui.Parent = (Players.LocalPlayer :: Player):WaitForChild("PlayerGui")
+	local player = Players.LocalPlayer
+	local function refreshVisibility()
+		gui.Enabled = not player:GetAttribute("QuestModal") and not player:GetAttribute("Balancing")
+	end
+	player:GetAttributeChangedSignal("QuestModal"):Connect(refreshVisibility)
+	player:GetAttributeChangedSignal("Balancing"):Connect(refreshVisibility)
+	refreshVisibility()
+	gui.Parent = player:WaitForChild("PlayerGui")
 	local b = Instance.new("TextButton")
 	b.AnchorPoint = Vector2.new(0, 0.5)
 	b.Position = UDim2.new(0, 12, 0.5, 0)
@@ -80,10 +87,6 @@ function TestController:Start()
 	end
 	outpost.Activated:Connect(goOutpost)
 
-	local player = Players.LocalPlayer
-	player:GetAttributeChangedSignal("QuestModal"):Connect(function()
-		gui.Enabled = player:GetAttribute("QuestModal") ~= true
-	end)
 	local remote = require(Shared:WaitForChild("Modules"):WaitForChild("Net")).get("SwordStyle")
 	local function show()
 		b.Text = `Sword: {SwordSets.current(player.Character).label} (P)`

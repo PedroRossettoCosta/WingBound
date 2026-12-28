@@ -8,6 +8,7 @@ local Tween = game:GetService("TweenService")
 local Shared = RS:WaitForChild("Shared")
 local Modules = Shared:WaitForChild("Modules")
 local C = require(Shared:WaitForChild("ConfigParapet"))
+local Path = require(Modules:WaitForChild("ParapetPath"))
 local Gauge = require(Modules:WaitForChild("BalanceGauge"))
 local Ring = require(Modules:WaitForChild("TimingRing"))
 local Sound = require(script.Parent:WaitForChild("SoundController"))
@@ -109,10 +110,37 @@ function Controller:Start()
 
 	local active, danger, pushing = false,false,false
 	local gust, balance, target, sent = 0,0,0,0
+	local span, drift, walking = 1,0,false
+	local predicted, lean, correction = 0,0,0
+	local history: {{at: number, axis: number, dt: number}} = {}
+
+	-- A snapshot reflects inputs from roughly one round trip ago. Reapply
+	-- recent steering, then fade the position error without filtering new input.
+	local function reconcile(value: number, serverLean: number, at: number, moving: boolean)
+		predicted, lean = value,serverLean
+		if moving and walking then
+			local now = workspace:GetServerTimeNow()
+			local start = now-math.clamp(2*(now-at),0,C.PredictionLimit)
+			for _,sample in history do
+				if sample.at > start then
+					local step = math.min(sample.dt,sample.at-start)
+					predicted, lean = Path.integrate(span,predicted,lean,drift,sample.axis,
+						rain.Enabled,if pushing then gust else 0,step)
+				end
+			end
+			correction = balance-predicted
+		else
+			table.clear(history)
+			correction = 0
+		end
+		walking = moving
+	end
 	local pose, goal = CFrame.identity,CFrame.identity
 	local cue, wobbleAt, slipAt = 0,0,0
 	local function stop()
 		active, danger, pushing = false,false,false
+		walking = false
+		table.clear(history)
 		gust, balance, target, cue = 0,0,0,0
 		local char = player.Character
 		if char then char:SetAttribute("Balance",nil) end
@@ -126,7 +154,8 @@ function Controller:Start()
 	local function show(at: number, lead: number)
 		ring:show({at=at,lead=lead,window=C.Window,kind="Jump"})
 	end
-	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, push: boolean, wet: boolean, cf: CFrame)
+	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, push: boolean, wet: boolean, cf: CFrame,
+		i: number, serverLean: number, direction: number, moving: boolean, at: number)
 		if event == "State" then
 			if not active then
 				active, pose = true,cf
@@ -151,6 +180,8 @@ function Controller:Start()
 				danger = false
 			end
 			shower(wet)
+			span, drift = i,direction
+			reconcile(a,serverLean,at,moving)
 		elseif event == "Stop" and active then
 			stop()
 		elseif event == "Ring" then
@@ -206,7 +237,19 @@ function Controller:Start()
 		hum.Jump = false
 		local alpha = 1-math.exp(-dt/C.ReplicateInterval)
 		pose = pose:Lerp(goal,alpha)
-		balance += (target-balance)*alpha
+		if walking then
+			local now = workspace:GetServerTimeNow()
+			local step = math.min(dt,C.MaxStep)
+			local axis = hum.MoveDirection:Dot(pose.RightVector)
+			while history[1] and now-history[1].at > C.PredictionLimit do
+				table.remove(history,1)
+			end
+			table.insert(history,{at=now,axis=axis,dt=step})
+			predicted, lean = Path.integrate(span,predicted,lean,drift,axis,
+				rain.Enabled,if pushing then gust else 0,step)
+			correction *= math.exp(-step/C.ReconcileTime)
+		end
+		balance = math.clamp(predicted+correction,-1,1)
 		if root.Anchored then root.CFrame = pose end
 		char:SetAttribute("Balance",balance)
 		gauge:set(balance,gust,rain.Enabled)
