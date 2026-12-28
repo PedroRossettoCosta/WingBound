@@ -206,7 +206,6 @@ function Controller:Start()
 	local hip, sent, jumpWindow = 0,-math.huge,C.Window
 	local cue, wobbleAt, slipAt = 0,0,0
 	local pose = CFrame.identity
-	local lens: Camera? = nil
 	local director: ParapetCamera.ParapetCamera? = nil
 	local history: {{at: number, axis: number}} = {}
 	local correction = 0
@@ -216,7 +215,6 @@ function Controller:Start()
 		sent, correction = -math.huge,0
 		table.clear(history)
 		if director then director:stop() end
-		director, lens = nil,nil
 		local char = removing or player.Character
 		if char then publish(char,nil) end
 		shower(false)
@@ -352,11 +350,9 @@ function Controller:Start()
 		publish(char,visible)
 		gauge:set(visible.balance,state.gust,state.wet)
 		if state.gust ~= 0 then drawWind(state.gust) end
-		if camera ~= lens then
-			if director then director:stop() end
-			lens, director = camera,ParapetCamera.new(camera)
-		end
-		if director then director:update(dt,pose,visible) end
+		-- Keep the camera's shot history across piers and failed attempts.
+		if not director then director = ParapetCamera.new(camera) end
+		director:update(dt,pose,visible)
 	end)
 end
 
