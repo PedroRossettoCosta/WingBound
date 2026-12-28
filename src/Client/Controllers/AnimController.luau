@@ -2278,6 +2278,8 @@ function AnimController:Init() end
 function AnimController:Start()
 	Net.get("CombatFX").OnClientEvent:Connect(onFx)
 	RunService.PreSimulation:Connect(onStep)
+	-- the sword clips are ready before the first draw; other styles load the same way when they are picked
+	task.spawn(MocapPlayer.prepare, { MOCAP_SET.idle, MOCAP_SET.run, SwordSets.current(nil).clip, MOCAP_SET.combo, MOCAP_SET.walkFwd, MOCAP_SET.walkLeft })
 end
 
 return AnimController
