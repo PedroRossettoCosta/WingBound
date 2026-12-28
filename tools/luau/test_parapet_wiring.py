@@ -1,14 +1,17 @@
-"""The way in and out of the parapet on the real AnimController (see test_guard.py), with a made-up ParapetPoses and server:
+"""The way in and out of the parapet on the real AnimController (see test_guard.py), with the real ParapetPoses and a made-up server:
 is its pose shown exactly as it comes, does nothing of the Animator get through, does no joint jump, does nothing error.
 How the walk itself looks is not tested here (test_parapet.py).
 
-    python tools/luau/test_parapet_wiring.py [body size ...] [60|30]
+    python tools/luau/test_parapet_wiring.py [body size ...] [60|30] [stand-in]     (stand-in: a made-up module)
+
+The real modules are loaded as in test_parapet.py, on the same planned stretches; the root follows the real ParapetPath.
 """
 import sys
 
 import numpy as np
 
 import test_guard as T
+import test_parapet as R
 from test_guard import CF, G, P, Table, V3, rt
 
 POSES = [("Set", 0.2), ("Reach", 0.4), ("Hover", 0.3), ("Plant", 0.4)]
@@ -48,17 +51,50 @@ class StandIn:
         return Table(pose=pose)
 
 
+class Real(StandIn):
+    """the real ParapetPoses, with every call written down"""
+    def __init__(self, module):
+        super().__init__()
+        self.module = module
+
+    def new(self, model):
+        walker = self.module["new"](model)
+        if walker is None:
+            return None
+        self.made += 1
+
+        def pose(_, a, root, dt):
+            sent, out = dict(a), Table(walker["pose"](walker, a, root, dt))
+            assert set(out) == set(rt.JOINT_ORDER), "not the 15 joints: %s" % sorted(out)
+            self.calls.append((sent, out))
+            return out
+        return Table(pose=pose)
+
+
 class Game(T.Game):
     def __init__(self, size):
         super().__init__(size)
-        self.stand_in = StandIn()
+        self.world = R.Walk.__new__(R.Walk)  # only its loader and its path
+        self.world.clock = self.t
+        self.world.path, poses = self.world.modules(R.os.path.join(R.MODULES, "ParapetPoses.luau"))
+        w, h, d, head = size  # the parts at the size of the game's R15, feet too: ParapetPoses puts the sole on the stone
+        for n, s in R.SIZES.items():
+            self.parts[n].p["Size"] = V3(np.array(s) * (head if n == "Head" else np.array([w, h, d])))
+        self.stand_in = StandIn() if "stand-in" in sys.argv else Real(poses)
+        self.along(R.START)
         self.cache["ParapetPoses"] = Table(new=self.stand_in.new)
         self.quiet = False
         self.model.attr["HasSword"] = False
         self.model.m_FindFirstChildOfClass("Humanoid").m_GetState = lambda: self.any
         self.rows = []
 
+    def along(self, d, lift=0.0):
+        """the root d studs along the stretch"""
+        f = self.world.frame_at(d)
+        self.d, self.rot, self.pos = d, f.r, f.p + np.array([0, lift - self.floor(), 0])
+
     def frame(self, animator=True):
+        self.world.clock = self.t + T.DT
         # the Animator plays a wild run on all 15 joints: anything of it that gets through shows
         for i, (n, j) in enumerate(self.joints.items()):
             if not self.quiet:
@@ -78,16 +114,28 @@ class Game(T.Game):
     def walk(self, steps, stop=None):
         """the made-up server; stop = (step, pose): leave the attributes there and return"""
         self.vel = np.zeros(3)
+        self.along(R.START)  # the server puts the root back on the line
         for n in range(1, steps + 1):
             for pose, long in POSES:
                 for i in range(round(long / T.DT)):
                     phase = i * T.DT / long
                     self.put(n, pose, phase, float(0.8 * np.sin(1.7 * self.t)))
                     if pose in ("Reach", "Plant"):
-                        self.pos = self.pos + np.array([0, 0, -1.6 * (0.15 if pose == "Reach" else 0.85) * T.DT / long])
+                        self.d += 1.6 * (0.15 if pose == "Reach" else 0.85) * T.DT / long
+                    self.along(self.d)
                     self.frame()
                     if stop == (n, pose) and phase > 0.5:
                         return
+
+
+    def leap(self):
+        self.vel, d = np.zeros(3), self.d
+        for pose, long in (("Edge", R.EDGE), ("Leap", R.LEAP), ("Land", R.LAND)):
+            for i in range(round(long / T.DT)):
+                k = i * T.DT / long
+                self.put(3, pose, k, 0.0)
+                self.along(d + (R.GAP + 2 * R.MARGIN) * dict(Edge=0, Leap=k, Land=1)[pose], 4 * R.HEIGHT * k * (1 - k) if pose == "Leap" else 0)
+                self.frame()
 
 
 def off_by(row, pose):
@@ -102,9 +150,20 @@ def judge(label, g, own):
     assert np.isfinite(rows).all(), label
     a = G.turns(rows)
     # only frames the wiring is responsible for: the made-up Animator and the normal layers have their own speed
-    mine = [i for i in range(len(rows) - 1) if g.rows[i + 1][1] or any(g.rows[k][1] for k in range(max(0, i - round(0.25 / T.DT)), i + 1))]
-    k, j = max(((i, int(a[i].argmax())) for i in mine), key=lambda x: a[x[0]].max()) if mine else (0, 0)
-    fast = a[k, j] if mine else 0
+    made, mine, module = [bool(c) for _, c in g.rows], [], []
+    long = round(0.25 / T.DT)
+    for i in range(len(rows) - 1):
+        if made[i + 1] and i + 1 >= long and all(made[i + 1 - long:i + 2]):
+            module.append(i)
+        elif made[i + 1] or any(made[max(0, i - long):i + 1]):
+            mine.append(i)
+
+    def quickest(frames):
+        k, j = max(((i, int(a[i].argmax())) for i in frames), key=lambda x: a[x[0]].max()) if frames else (0, 0)
+        return (a[k, j], rt.JOINT_ORDER[j], k) if frames else (0, "-", 0)
+    fast, name, _ = quickest(mine)
+    own_fast, own_name, k = quickest(module)
+    during = "%s %.2f, balance %.2f" % tuple(g.rows[k + 1][1][0][x] for x in ("ParapetPose", "ParapetPhase", "Balance")) if module else ""
     n, worst, run, partial = 0, (0, 0), 0, 0
     for r, call in g.rows:
         run = run + 1 if call else 0
@@ -112,14 +171,14 @@ def judge(label, g, own):
         if run * T.DT >= 0.2 - 1e-6:
             worst = tuple(np.maximum(worst, off_by(r, call[1])))
     ok = fast <= MAX and worst[0] < 1e-3 and worst[1] < 1e-6 and (own is None or (n >= own if own else n == 0))
-    print("  %-44s %s | fastest joint %3.0f deg/frame (%s) | module made %d of %d frames | once in, off by %.4f deg, %.6f studs" % (
-        label, "ok  " if ok else "FAIL", fast, rt.JOINT_ORDER[j], n, len(rows), *worst), flush=True)
+    print("  %-36s %s | easing: fastest joint %3.0f deg/frame (%s) | the module itself %3.0f (%s%s) | module made %d of %d frames | once in, off by %.4f deg, %.6f studs" % (
+        label, "ok  " if ok else "FAIL", fast, name, own_fast, own_name, during and ", " + during, n, len(rows), *worst), flush=True)
     g.rows = g.rows[-1:]  # the next case starts from what is on screen
     return ok
 
 
 def main():
-    T.patch()
+    R.patch()
     bad = 0
     for size in [a for a in sys.argv[1:] if a in G.BODIES] or G.BODIES:
         for fps in [int(a) for a in sys.argv[1:] if a in ("60", "30")] or (60, 30):
@@ -132,7 +191,7 @@ def main():
 
             def begin(speed=0.0):
                 g = Game(G.BODIES[size])
-                g.vel = np.array([0, 0, -speed])
+                g.pos, g.vel = g.pos + np.array([0, 0, speed * 0.8]), np.array([0, 0, -speed])  # gets to the start as the walk begins
                 g.play({}, 0.8)
                 g.rows = g.rows[-2:]
                 return g
@@ -145,8 +204,13 @@ def main():
             g.play({}, 0.8)
             case("out onto a stand", g, None)
             g.walk(1)
-            case("a second crossing", g)
+            g.leap()
+            case("a second crossing, with a leap", g)
             checks.append(g.stand_in.made == 2)
+            g.off()
+            g.vel = np.array([0, 0, -14.0])
+            g.play({}, 0.6)
+            g.rows = g.rows[-1:]
             g.walk(2, (2, "Reach"))
             g.off()
             g.vel = np.array([0, -40.0, 0])
@@ -170,10 +234,19 @@ def main():
                 checks.append(held)
             checks.append(sent["ParapetStep"] == 3)
             case("odd attributes", g)
+            g.off()
+            g.play({}, 0.5)
+            g.rows = g.rows[-1:]
             g.put()
             g.model.attr.update(ParapetStep=None, ParapetPose=None, ParapetPhase=None)
             g.play({}, 0.3)
             case("only Balance set", g)
+            g.off()
+            g.play({}, 0.5)
+            g.rows = g.rows[-1:]
+            g.put()
+            g.play({}, 1.0)
+            case("Set held, as in the game today", g)
 
             g = begin(14)
             g.walk(1)
@@ -231,7 +304,7 @@ def main():
             case("a body without all attachments", g, 0)
 
             g = begin()
-            del g.cache["ParapetPoses"]
+            g.cache["ParapetPoses"] = None
             g.walk(1)
             g.off()
             g.play({}, 0.4)

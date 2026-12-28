@@ -90,6 +90,7 @@ class Game:
     def __init__(self, size):
         self.boxes, self.grip = G.body(size)
         self.t, self.step, self.fx, self.pos, self.vel = 100.0, None, None, np.zeros(3), np.zeros(3)
+        self.rot = np.eye(3)  # how the root is turned
         mini.CLASSES.update(Motor6D=(), Model=(), Humanoid=(), Weld=(), Trail=())
         any_ = Any()
         self.input = Table(isDefending=False)
@@ -112,7 +113,7 @@ class Game:
                     return Node(os.path.dirname(s.path))
                 if k == "IsA":
                     return lambda c: c == "ModuleScript"
-                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if n in cache or os.path.exists(clip_file(s.path + "/" + n + e))), None)
+                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if cache.get(n, n in cache) or n not in cache and os.path.exists(clip_file(s.path + "/" + n + e))), None)
 
         class Script(Node):
             pass
@@ -210,20 +211,20 @@ class Game:
         if animator:  # the Animator writes every joint first; here it plays a straight body
             for j in self.joints.values():
                 j.p["Transform"] = CF()
-        self.parts["HumanoidRootPart"].p.update(CFrame=CF(None, self.pos), Position=V3(self.pos), AssemblyLinearVelocity=V3(self.vel))
+        self.parts["HumanoidRootPart"].p.update(CFrame=CF(self.rot, self.pos), Position=V3(self.pos), AssemblyLinearVelocity=V3(self.vel))
         self.step(DT)
         row = self.row()
         w = P.fk(row)
         for n, p in self.parts.items():
-            p.p["CFrame"] = CF(w[n].r, w[n].p + self.pos)
+            p.p["CFrame"] = CF(self.rot @ w[n].r, self.rot @ w[n].p + self.pos)
             p.p["Position"] = V3(p.p["CFrame"].p)
             for a in p.kids:
                 if a.p["ClassName"] == "Attachment":
-                    a.p["WorldPosition"] = V3(w[n].point(a.p["Position"].v) + self.pos)
+                    a.p["WorldPosition"] = V3(self.rot @ w[n].point(a.p["Position"].v) + self.pos)
         c0 = self.weld.p["C0"]
         hand = w["RightHand"] * rt.CF(c0.r, c0.p)
-        self.handle.p.update(CFrame=CF(hand.r, hand.p + self.pos), Position=V3(hand.p + self.pos))
-        self.tip.p["WorldPosition"] = V3(hand.p - hand.r[:, 1] * 4.4 + self.pos)
+        self.handle.p.update(CFrame=CF(self.rot @ hand.r, self.rot @ hand.p + self.pos), Position=V3(self.rot @ hand.p + self.pos))
+        self.tip.p["WorldPosition"] = V3(self.rot @ (hand.p - hand.r[:, 1] * 4.4) + self.pos)
         return row
 
     def play(self, script, seconds):
