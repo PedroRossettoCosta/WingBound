@@ -114,6 +114,7 @@ Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says
   2. End `swingUntil` at the windup, not windup + recovery: the server already accepts a block in recovery.
   3. Block held while mounting or stepping onto the parapet keeps `Defending` true until release (`CombatService` tryHeldGuard): end it on the server when Mounted or Balancing starts, because the phone button is hidden under the finger there.
 - **T-073 done** (Developer, bc96f60): the three points above, offline only; not yet in the DEMO3 file QA is testing.
+- T-073 reviewed by the Engineer: PASS. T-074 (Developer, 1569988): attack, attack, block no longer shows a guard while the server is still in the second swing (the player is NOT protected then); 0 flickers in the offline timing sweeps at 100 and 250 ms.
 - T-067 heavier carry, different per style (Kestrel, 2ee437e). T-072 blade goes around the head and chest in Classic and Tempest; new module `SwordPaths` needs a stub in the place, BASE has it, backup `WingBound_BASE_before_swordpaths.rbxl` (Rook, 3aeebaa). Both passed offline by the Lead Animator.
 - T-071 clearly visible rain, splashes, wet stone; at most 36 particles (Developer, 5b30f59).
 - Sword tests need the licensed clips: set `WB_MOCAP` to `C:/Users/USER/Documents/GitHub/WingBound/src/Shared/Mocap`, or they test the old fallback block.
