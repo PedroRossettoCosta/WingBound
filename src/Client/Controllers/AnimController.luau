@@ -260,7 +260,7 @@ local CARRY: { [string]: Carry } = {
 	-- Duelist: low, trailing behind on the right, side-on
 	Trail = {
 		hips = math.rad(58), chest = math.rad(34), lean = math.rad(9), head = math.rad(2), drop = 0.17,
-		right = { x = 0.32, z = -0.38, toes = math.rad(-4) }, left = { x = -0.36, z = 0.36, toes = math.rad(70) },
+		right = { x = 0.40, z = -0.28, toes = math.rad(-4) }, left = { x = -0.44, z = 0.26, toes = math.rad(70) },
 		fist = Vector3.new(0.52, -0.80, 0.10), blade = Vector3.new(0.38, -0.34, 0.86).Unit, pole = Vector3.new(0.7, -0.2, 0.7).Unit,
 		freeArm = CFrame.Angles(math.rad(28), 0, math.rad(-14)), freeElbow = CFrame.Angles(math.rad(40), 0, 0),
 	},
