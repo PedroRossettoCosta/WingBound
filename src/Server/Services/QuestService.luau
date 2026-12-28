@@ -7,6 +7,8 @@ local World = require(script.Parent.WorldService)
 local Dragon = require(script.Parent.DragonService)
 local Trial = require(script.Parent.TrialService)
 local Weapons = require(script.Parent.WeaponService)
+local Guide = require(script.Parent.GuideService)
+local Outfit = require(script.Parent.Parent.World.OutfitBuilder)
 
 local Quest = {}
 type Session = {
@@ -47,6 +49,7 @@ local function enter(p: Player, s: Session, step: string)
 	p:SetAttribute("QuestStep", step)
 	p:SetAttribute("YardRackUnavailable", nil)
 	p:SetAttribute("YardReleaseHint", nil)
+	p:SetAttribute("YardCooldownHintUntil", nil)
 	if step == "Done" then
 		Dragon.dismount(p)
 		objective(p, "The outpost is safe. To be continued", nil)
@@ -200,6 +203,13 @@ local function update(p: Player, s: Session)
 	end
 	if s.resetting or s.blocked then return end
 	local pos = root.Position
+	if step ~= "Trial" or not Trial.started(p) then
+		local line, place = Guide.step(p, step, pos)
+		if line then
+			objective(p, line, place)
+			return
+		end
+	end
 	if step == "Bridge" then
 		local goal = marker(if cp < 3 then "BridgeCheckpoint" .. (cp + 1) else "BridgeEnd")
 		objective(p, "Cross the bridge  " .. cp .. "/3", goal.Position)
@@ -219,6 +229,7 @@ local function update(p: Player, s: Session)
 			return
 		end
 		local text = if p:GetAttribute("YardReleaseHint") then "Let go, then press again!"
+			elseif os.clock() < (p:GetAttribute("YardCooldownHintUntil") or 0) then "Wait a moment, then press once!"
 			else string.format("Press Block when your partner swings  %d/%d", count, C.YardDefenses)
 		objective(p, text, nearestSparring(pos))
 	elseif step == "Trial" then
@@ -252,6 +263,36 @@ local function input(p: Player, action: unknown, value: unknown)
 		return
 	end
 	if s.resetting then return end
+	if action == "Heard" then
+		Guide.heard(p)
+		return
+	end
+	-- Testing only: jump straight to the bonding trial.
+	if action == "TestTrial" and game:GetService("RunService"):IsStudio() then
+		local character = p.Character
+		if character and p:GetAttribute("Mounted") ~= true then
+			p:SetAttribute("DragonId", nil)
+			p:SetAttribute("DragonName", nil)
+			enter(p, s, "Trial")
+			Guide.skip(p, "Trial")
+			character:PivotTo(marker("WoodsEntrance") + Vector3.yAxis * C.SpawnLift)
+		end
+		return
+	end
+	-- Testing only: jump straight to the outpost fights.
+	if action == "TestOutpost" and game:GetService("RunService"):IsStudio() then
+		local character = p.Character
+		if character and p:GetAttribute("Mounted") ~= true then
+			local landing = marker("OutpostLanding")
+			enter(p, s, "Raiders")
+			p:SetAttribute("YearSword", true)
+			p:RequestStreamAroundAsync(landing.Position, 5)
+			if sessions[p] == s and p.Character == character then
+				character:PivotTo(landing + Vector3.yAxis * C.SpawnLift)
+			end
+		end
+		return
+	end
 	local now = os.clock()
 	if action == "CancelBond" then
 		if s.step == "Trial" and now - s.lastCancel >= C.InputGap then
@@ -297,6 +338,7 @@ function Quest:Init()
 	-- Cache pristine rigs before NPCService starts AI or equips weapons.
 	for _, m in Tags:GetTagged("CombatNPC") do
 		local kind = m:GetAttribute("Behavior")
+		if m:IsA("Model") and typeof(kind) == "string" then Outfit.dress(m, kind) end
 		if m:IsA("Model") and m:IsDescendantOf(workspace) and (kind == "Raider" or kind == "Captain") and not templates[kind] then
 			local copy = m:Clone()
 			Tags:RemoveTag(copy, "CombatNPC")

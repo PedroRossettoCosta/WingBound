@@ -39,7 +39,7 @@ For the world (code) and the dragons (Blender). Updated 2026-12-26 (T-027): Pedr
 
 ## World rules
 - Under **3,000 parts** (903 at the last QA count; the brief adds about 900, estimated). All anchored.
-- Built-in materials, built-in particle textures and Terrain only. No uploads.
+- Since 2026-12-27 (Pedro asked for realistic textures and detailed models): own materials `WB_*` (MaterialVariants) and ForgeGUI models in `ServerStorage.WorldModels` are used, saved in `WingBound_BASE.rbxl`. Keep models light (pine 1,500 triangles, boulder 900).
 - Decor: `CanCollide`, `CanQuery`, `CanTouch`, `CastShadow` off.
 - Do not change markers, walkable tops, jump gaps, the TrainingYard or combat floors.
 

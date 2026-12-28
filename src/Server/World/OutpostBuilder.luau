@@ -516,6 +516,7 @@ function OutpostBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder
 
 	buildFlightWaypoints(ctx, waypointsFolder)
 	buildMesaCliffs()
+	WorldTerrain.snow(Vector3.new(-150, 40, -1460), Vector3.new(150, 130, -320), ConfigWorld.Snow.OUTPOST_LINE)
 	buildLandingPad(ctx, outpostFolder)
 	buildGarrisonCourtyard(ctx, outpostFolder)
 	buildCaptainKeep(ctx, outpostFolder)

@@ -10,13 +10,125 @@ local Config = {}
 local FIST_SET = "Template"
 local FIST_CHAINS = { Template = 3, Motifect = 4 }
 
+Config.Impact = table.freeze({
+	ReducedMotion = false,
+	TrailLifetime = 0.08,
+	TrailWidth = 0.10,
+	TrailOpacity = 0.60,
+	HeavyTrailLifetime = 0.11,
+	HeavyTrailWidth = 0.18,
+	HeavyTrailOpacity = 0.75,
+	TrailMid = 0.45,
+	TrailEmission = 0.6,
+	TrailColor = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(190, 215, 255)),
+	HeavyTrailColor = ColorSequence.new(Color3.fromRGB(255, 240, 200), Color3.fromRGB(255, 170, 60)),
+	WindupColor = Color3.new(1, 1, 1),
+	WindupFill = 0.65,
+	UnparryableColor = Color3.fromRGB(255, 150, 0),
+	UnparryableFill = 0.75,
+	HitColor = Color3.fromRGB(230, 25, 40),
+	FlashFill = 0.25,
+	HeavyFlashFill = 0.10,
+	HeavyFlash = 0.12,
+	LightStop = 0.05,
+	HeavyStop = 0.09,
+	LightVictimExtra = 0.02,
+	HeavyVictimExtra = 0.03,
+	BlockStop = 0.022,
+	BlockSparks = 6,
+	BlockBrightness = 1.5,
+	BlockSpeed = NumberRange.new(3, 5),
+	BlockColor = Color3.fromRGB(120, 170, 255),
+	ParryGold = Color3.fromRGB(255, 225, 70),
+	ParryDefenderStop = 0.13,
+	ParryAttackerStop = 0.16,
+	ParrySnap = 0.065,
+	ParryFade = 0.18,
+	ParryHold = 0.10,
+	ParryShoulder = Vector3.new(24, -14, 103),
+	ParryElbow = Vector3.new(14, 0, 0),
+	ParryFlash = 0.08,
+	ParryBurstColor = Color3.fromRGB(255, 200, 40),
+	ParryBrightness = 0.45,
+	ParryBurstScale = 0.48,
+	ParryEmission = 0.3,
+	GlintPeak = 1.1,
+	ParryFill = 0.52,
+	ParryReducedFill = 0.85,
+	ParryFov = 3,
+	ParryFovTime = 0.25,
+	RingCount = 14,
+	RingRadius = 0.42,
+	RingHeight = 0.75,
+	RingSpeed = 12,
+	RingLifetime = 0.16,
+	RingSize = 0.32,
+	PhoneParticlesPerSecond = 100,
+	GlintCount = 2,
+	BreathCount = 60,
+	Flash = 0.10,
+	FlashPool = 10,
+	BurstPool = 5,
+	SpeedLines = 3,
+	LineSpeed = 24,
+	LineThickness = 0.05,
+	LineLengths = {2.4, 1.6, 1.0},
+	MinCutSpeed = 8,
+	LineTime = 0.10,
+	LightRange = 7,
+	LightTime = 0.08,
+	Brightness = 2,
+	HeavyBrightness = 3.5,
+	HeavyLightRange = 10,
+	HeavySparkSpeed = NumberRange.new(16, 28),
+	SparkSpeed = NumberRange.new(10, 18),
+	Sparks = 8,
+	SparkSize = 0.35,
+	HeavySparkSize = 0.55,
+	SparkSpread = 22,
+	SparkLife = NumberRange.new(0.08, 0.20),
+	HeavySparks = 18,
+	DustCount = 10,
+	DustSize = NumberSequence.new(0.6, 2.2),
+	DustLife = NumberRange.new(0.30, 0.50),
+	KickTime = 0.14,
+	LightKick = 0.15,
+	HeavyKick = 0.40,
+	BodyTime = 0.24,
+	StaggerTime = 0.46,
+	FallTime = 0.36,
+	FloorBlend = 0.12,
+	RiseTime = 0.66,
+	KnockdownImmunity = 1.5, -- after standing up
+	BlendIn = 0.055,
+	BlendOut = 0.12,
+	FlinchRoll = 16,
+	-- Light-hit waist pitch, twist and roll in degrees. Twist and roll follow the cut.
+	LightFlinches = {
+		Vector3.new(-5, 6, 13),
+		Vector3.new(3, 12, 9),
+		Vector3.new(-8, 3, 16),
+	},
+	PushDistance = 3.6,
+	PushTime = 0.20,
+	PathStep = 0.6,
+	PathBox = Vector3.new(2.6, 4, 2.6),
+	EdgeMargin = 1.6,
+	GroundSlack = 0.65,
+	MinFloorNormal = 0.8,
+})
+
 Config.Combat = table.freeze({
 	MIN_HORIZONTAL_LOOK = 0.01,
 	MELEE_UPPER_RAY = 2,
 	HITBOX_HEIGHT = 6,
 	-- One button: press opens the parry window, holding past it = block.
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
-	PARRY_COOLDOWN = 0.5, -- seconds after a press that didn't parry
+	PARRY_COOLDOWN = 0.7, -- from a missed press
+	PARRY_SUCCESS_COOLDOWN = 0.25, -- from contact
+	PARRY_MISS_HISTORY = 1.5,
+	PARRY_RESET = 1.0,
+	PARRY_REDUCED_WINDOW = 0.15,
 	PING_ALLOWANCE_MAX = 0.1, -- extra seconds of forgiveness for high ping
 
 	BLOCK_DAMAGE_MULTIPLIER = 0.3, -- block takes 30% of the hit
@@ -54,7 +166,6 @@ Config.Combat = table.freeze({
 	ATTACK_INPUT_BUFFER = 0.4, -- an attack pressed this long before you're free still goes off (no dropped clicks)
 	COMBO_CANCEL = 0.5, -- a buffered light attack may cut in after this fraction of the previous one's recovery
 	FINISHER_POSTURE_MULTIPLIER = 1.5, -- last hit of the light combo
-	FINISHER_KNOCKBACK = 30, -- studs/s push on the last hit
 
 })
 
@@ -122,16 +233,41 @@ Config.Stamina = table.freeze({
 	MIN_TO_SPRINT = 10,
 })
 
+-- Sword styles with clipFeet (SwordSets) show the clip's own steps, turns and leaps. A foot on the ground never slides:
+-- it is held where it landed. When the body travels differently than the clip expects (walking, lunge shortened or
+-- skipped) and the held foot is too far off, it takes a quick step. Used by FootLock and AnimController.
+Config.ClipFeet = table.freeze({
+	WALK_SPEED = 3, -- studs/s outside the lunge: faster than this counts as walking
+	MAX_ERROR = 0.8, -- studs a held foot may be off from where the clip wants it
+	LAG = 0.035, -- seconds the body may run behind the clip during the lunge (adds LAG x lunge speed to MAX_ERROR)
+	DOWN_HEIGHT = 0.08, -- studs above standing height at which a foot still counts as on the ground
+	BLEND = 0.07, -- seconds a lifted foot takes from the held spot back to the clip
+	STEP_TIME = 0.13, -- seconds of one quick step
+	LEAD_TIME = 0.05, -- a step while walking lands this many seconds of walking ahead, so it can stay longer
+	BOTH_STEP = 1.4, -- one foot at a time, unless a foot is this many times MAX_ERROR off
+	SPIN_SPEED = 450, -- degrees/s: hips turning faster than this count as spinning (which way a crossfade turns)
+})
+
 Config.Camera = table.freeze({
 	SHIFT_LOCK_OFFSET = Vector3.new(1.75, 0.5, 0),
 })
 
 Config.NPC = table.freeze({
+	PATH_HEIGHT = 0.8, -- a target this much higher or lower needs a path, so nobody steps off the side of stairs
+	PATH_REFRESH = 0.7, -- seconds between path searches
+	PATH_REACH = 2.5, -- studs from a waypoint before taking the next one
 	-- How close a player must be before each NPC type engages. Training NPCs only fight up close.
 	AGGRO_RANGE = table.freeze({ Dummy = 0, Sparring = 8, Raider = 35, Captain = 35 }),
 	LEASH_RANGE = 50, -- NPC gives up and walks home if dragged this far from its spot
 	ATTACK_RANGE = 6,
 	THINK_INTERVAL = 0.1,
+	TURN_GAP = 0.7, -- resolution to next windup
+	TURN_TIMEOUT = 2.5,
+	ORBIT_MIN = 9,
+	ORBIT_MAX = 12,
+	ORBIT_SPEED = 3,
+	ORBIT_APPROACH_SPEED = 12,
+	ORBIT_LEAD = 0.3, -- radians ahead of the ring
 	RESPAWN_TIME = 5,
 	SPARRING_PAUSE = 2,
 	SPARRING_TURN_TIMEOUT = 4,
@@ -162,6 +298,9 @@ end
 Config.Sword = table.freeze({
 	PROMPT_MARGIN = 4, -- studs of movement and replication tolerance
 	PROMPT_DEBOUNCE = 0.5,
+	STYLE_DEBOUNCE = 0.25,
+	STYLE_HOLD = 0.4,
+	GUARD_GAP = 0.05, -- studs between the front of the fist and the middle of the guard
 	BACK_SHEATH_C0 = backFrame(BACK_GUARD - BACK_BLADE * 1.01), -- Handle, relative to UpperTorso
 	BACK_SCABBARD_C0 = backFrame(BACK_GUARD + BACK_BLADE * 2.16), -- scabbard centre, mouth at the guard
 	BACK_BLADE_DIR = BACK_BLADE,

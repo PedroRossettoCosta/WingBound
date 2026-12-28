@@ -4,6 +4,8 @@ Source of truth for scope: GDD v0.2 MVP doc, https://claude.ai/artifact/9GkbokoV
 Full vision: `Wingbound_GDD_v0.1.pdf` in this folder. This file overrides GDD v0.1 where they differ.
 
 ## MVP slice (15-20 min)
+
+> **Demo, not the final layout (Pedro, 2026-12-26):** the slice packs everything close together. In the full game these sections are more separated, with NPCs that give quests and guide the player from one to the next.
 1. Bridge obby tutorial (respawn on fall)
 2. Training yard: dummies + sparring partner teach parry/block
 3. Bonding Trial (placeholder name): a dragon chooses you, color roll is cosmetic, earn-only

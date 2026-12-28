@@ -6,7 +6,13 @@
 --
 -- Works on a pose (joint name -> Transform) before it is written; returns a new pose.
 
+local Config = require(script.Parent.Parent:WaitForChild("Config"))
+local CLIP = Config.ClipFeet
+
 export type Pose = { [string]: CFrame }
+-- A swing that shows its clip's own steps. limit = studs a held foot may be off from the clip before it takes a
+-- quick step; lunge = the body is in its lunge (so its speed is not walking).
+export type ClipSwing = { limit: number, lunge: boolean }
 
 type Leg = {
 	hip0: CFrame, -- LowerTorso hip attachment
@@ -27,8 +33,21 @@ type Leg = {
 	stepFrom: Vector3?,
 	stepTo: Vector3?,
 	stepT: number,
+	lead: boolean?, -- this step goes in front of the other foot (along the travel direction)
+	-- the clip's own steps
+	shown: Vector3?, -- where the ankle was put last frame (world)
+	pin: Vector3?, -- the spot this foot is held on while the clip has it on the ground
+	off: Vector3?, -- shown minus clip, eased out while the foot is in the air
+	offT: number,
+	shownRot: CFrame?, -- how the foot was turned last frame (world)
+	rotFrom: CFrame?, -- foot turn when the clip's steps took over, eased out
+	rotT: number,
+	hop: Vector3?, -- where a quick step to the clip's spot started (nil = not in one)
+	hopT: number,
+	hopAim: Vector3?, -- where it will land
+	lift: number, -- height left over from the way of standing before, eased out
 }
-type Rig = { root0: CFrame, root1: CFrame, legs: { [string]: Leg } }
+type Rig = { root0: CFrame, root1: CFrame, legs: { [string]: Leg }, restY: number }
 
 local FootLock = {}
 
@@ -79,12 +98,28 @@ local function getRig(model: Model): Rig?
 				stepFrom = nil,
 				stepTo = nil,
 				stepT = 0,
+				shown = nil,
+				pin = nil,
+				off = nil,
+				offT = 0,
+				shownRot = nil,
+				rotFrom = nil,
+				rotT = 0,
+				hop = nil,
+				hopT = 0,
+				lift = 0,
 			}
 		else
 			ok = false
 		end
 	end
-	local rig: Rig? = if ok then { root0 = root0 :: CFrame, root1 = root1 :: CFrame, legs = legs } else nil
+	local rig: Rig? = nil
+	if ok then
+		-- ankle height under the root while standing straight = a foot on the ground
+		local l = legs.Left
+		local rest = (root0 :: CFrame) * (root1 :: CFrame):Inverse() * l.hip0 * l.hip1:Inverse() * l.knee0 * l.knee1:Inverse() * l.ankle0
+		rig = { root0 = root0 :: CFrame, root1 = root1 :: CFrame, legs = legs, restY = rest.Y }
+	end
 	_rigs[model] = rig or false
 	return rig
 end
@@ -107,7 +142,9 @@ function FootLock.reset(model: Model)
 			leg.lock, leg.releaseFrom = nil, nil
 			leg.planted, leg.stepFrom, leg.stepTo = nil, nil, nil
 			leg.plantedRot, leg.stepFromRot = nil, nil
+			leg.shown, leg.shownRot, leg.pin, leg.off, leg.lift = nil, nil, nil, nil, 0
 		end
+		(rig :: any).mode = "step"
 	end
 end
 
@@ -206,6 +243,8 @@ end
 local STEP_TRIGGER = 0.55 -- a foot this far (horizontally) from where the stance wants it starts a step
 local STEP_TIME_SLOW, STEP_TIME_FAST = 0.3, 0.21 -- seconds per step, standing still vs moving at ~10 studs/s
 local STEP_HEIGHT = 0.22 -- lift at the middle of a step
+local KNEE_TURN = 0.4 -- a foot held this far from the clip's spot bends its knee toward its toes
+local STEP_EDGE = 0.12 -- a quick step only lifts / only lowers the foot in this first / last part of it
 local TURN_TRIGGER = math.rad(30) -- body turned this far from a planted foot -> that foot steps around
 local MIN_GAP = 0.35 -- along the travel direction, the back foot stays at least this far behind the front one
 local STEP_LEAD = 0.6 -- land ahead of the moving body by this fraction of a step's travel
@@ -213,7 +252,7 @@ local MOVE_LEAN = math.rad(6) -- body lean into the motion at ~7 studs/s
 local STEP_SINK = 0.22 -- hips drop this much while moving, so the knees bend and the planted foot stays reachable
 local LEAD_TRIGGER = 0.6 -- the foot on the side you're moving toward steps at this fraction of STEP_TRIGGER
 
-local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, kneeAnim: Vector3, target: Vector3, out: Pose, side: string)
+local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame, hip: Vector3, kneeAnim: Vector3, target: Vector3, out: Pose, side: string): Vector3
 	local d = target - hip
 	local dist = math.clamp(d.Magnitude, math.abs(leg.L1 - leg.L2) + 0.01, leg.L1 + leg.L2 - 0.001)
 	local dir = d.Unit
@@ -231,9 +270,103 @@ local function solveLeg(leg: Leg, lt: CFrame, ul: CFrame, ll: CFrame, ft: CFrame
 	out[side .. "Hip"] = (lt * leg.hip0).Rotation:Inverse() * ulRot * leg.hip1.Rotation
 	out[side .. "Knee"] = (ulRot * leg.knee0.Rotation):Inverse() * llRot * leg.knee1.Rotation
 	out[side .. "Ankle"] = (llRot * leg.ankle0.Rotation):Inverse() * ft.Rotation * leg.ankle1.Rotation
+	return ankle
 end
 
-function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?, rootDrop: number?): Pose
+local function flat(p: Vector3): Vector3
+	return Vector3.new(p.X, 0, p.Z)
+end
+
+local function smooth(k: number): number
+	k = math.clamp(k, 0, 1)
+	return k * k * (3 - 2 * k)
+end
+
+-- The clip's own steps without sliding: a foot the clip has on the ground is held where it landed, a foot in the
+-- air follows the clip. When the body does not travel the way the clip expects (short or no lunge, walking), the
+-- held foot ends up too far from the clip's spot and takes a quick step to it, one foot at a time.
+-- Works from the body's real movement, so it is the same for your own character, other players and NPCs.
+-- Returns ankle targets and foot rotations.
+local function clipSteps(rig: Rig, hrp: BasePart, pose: Pose, swing: ClipSwing, vel: Vector3, dt: number): { [string]: { target: Vector3, ft: CFrame } }?
+	local speed = vel.Magnitude
+	local walk = if not swing.lunge and speed > CLIP.WALK_SPEED then vel else Vector3.zero
+	-- while walking a step lands a little ahead of the clip's spot, so the foot can stay down longer
+	local lead = if walk == Vector3.zero then walk else walk.Unit * math.min(speed * CLIP.LEAD_TIME, swing.limit * 0.8)
+	-- the clip's feet, before the sink and lean that step() adds to the body
+	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
+	local ground = hrp.Position.Y + rig.restY
+	local result: { [string]: { target: Vector3, ft: CFrame } } = {}
+	for _, side in { "Left", "Right" } do
+		local leg = rig.legs[side]
+		local other = rig.legs[if side == "Left" then "Right" else "Left"]
+		local hipT, kneeT, ankleT = pose[side .. "Hip"], pose[side .. "Knee"], pose[side .. "Ankle"]
+		if not (hipT and kneeT and ankleT) then
+			return nil
+		end
+		local ll = lt * leg.hip0 * hipT * leg.hip1:Inverse() * leg.knee0 * kneeT * leg.knee1:Inverse()
+		local ft = ll * leg.ankle0 * ankleT * leg.ankle1:Inverse()
+		local c = (ll * leg.ankle0).Position
+		if not leg.off then
+			leg.off = if leg.shown then leg.shown - c else Vector3.zero
+			leg.offT, leg.pin, leg.hop = 0, nil, nil
+			leg.rotFrom, leg.rotT = leg.shownRot, 0
+		end
+		if leg.rotFrom then
+			leg.rotT += dt
+			local k = smooth(leg.rotT / CLIP.BLEND)
+			ft = CFrame.new(ft.Position) * leg.rotFrom:Lerp(ft.Rotation, k)
+			if k >= 1 then
+				leg.rotFrom = nil
+			end
+		end
+		leg.offT += dt
+		local left = (leg.off :: Vector3) * (1 - smooth(leg.offT / CLIP.BLEND)) -- what is left of the offset
+		local down = c.Y - ground < CLIP.DOWN_HEIGHT
+		if down and not leg.hop then
+			if not leg.pin then
+				leg.pin = flat(c + left)
+				left = Vector3.new(0, left.Y, 0)
+				leg.off, leg.offT = left, 0
+			end
+			local miss = ((leg.pin :: Vector3) - flat(c)).Magnitude
+			if miss > swing.limit and (not other.hop or miss > swing.limit * CLIP.BOTH_STEP) then
+				leg.hop, leg.hopT, leg.hopAim, leg.pin = leg.pin, 0, nil, nil
+			end
+		end
+		local target: Vector3
+		if leg.hop then
+			leg.hopT += dt
+			local k = math.min(leg.hopT / CLIP.STEP_TIME, 1)
+			-- the body keeps walking during the step: aim where the clip's spot will be when the foot lands
+			local spot = flat(c) + lead + walk * CLIP.STEP_TIME * (1 - k)
+			-- the landing spot settles while the foot comes down; the foot travels only while it is off the ground
+			if leg.hopAim then
+				spot = (leg.hopAim :: Vector3):Lerp(spot, 1 - k)
+			end
+			leg.hopAim = spot
+			target = (leg.hop :: Vector3):Lerp(spot, smooth((k - STEP_EDGE) / (1 - 2 * STEP_EDGE)))
+				+ Vector3.yAxis * (c.Y + left.Y + STEP_HEIGHT * math.sin(math.pi * k))
+			if k >= 1 then
+				leg.hop, leg.pin = nil, spot
+			end
+		elseif down then
+			target = (leg.pin :: Vector3) + Vector3.yAxis * (c.Y + left.Y)
+		else
+			if leg.pin then
+				left = leg.pin - flat(c) + Vector3.new(0, left.Y, 0)
+				leg.off, leg.offT, leg.pin = left, 0, nil
+			end
+			target = c + left
+		end
+		-- when the swing ends, the planted feet carry on from exactly here
+		leg.planted, leg.plantedRot = target, ft.Rotation
+		leg.stepFrom, leg.stepTo, leg.stepFromRot = nil, nil, nil
+		result[side] = { target = target, ft = ft }
+	end
+	return result
+end
+
+function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: boolean }?, walking: boolean?, rootDrop: number?, swing: ClipSwing?): Pose
 	local rig = getRig(model)
 	local hrp = model:FindFirstChild("HumanoidRootPart")
 	if not rig or not hrp or not hrp:IsA("BasePart") or not pose.Root then
@@ -246,7 +379,15 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 	-- Knees: a straight-legged stance has no reach to spare, so a planted foot gets dragged. Sink the hips
 	-- a little while moving (smoothed) so the legs can bend and actually hold the feet in place.
 	local rigState = rig :: any
-	rigState.sink = (rigState.sink or 0) + (math.clamp(speed / 6, 0, 1) * STEP_SINK - (rigState.sink or 0)) * math.min(1, dt * 8)
+	local clipFeet = if swing then clipSteps(rig, hrp, pose, swing, vel, dt) else nil
+	if not clipFeet then
+		for _, leg in rig.legs do
+			leg.pin, leg.off, leg.rotFrom, leg.hop = nil, nil, nil, nil
+		end
+	end
+	-- with the clip's own steps the clip bends the knees itself, so the sink eases out
+	local sinkGoal = if clipFeet then 0 else math.clamp(speed / 6, 0, 1) * STEP_SINK
+	rigState.sink = (rigState.sink or 0) + (sinkGoal - (rigState.sink or 0)) * math.min(1, dt * 8)
 	-- lean a few degrees into the direction of travel (in the root's frame), so moving looks intended
 	-- rather than the legs running away from a stiff upper body
 	local localVel = hrp.CFrame:VectorToObjectSpace(vel)
@@ -264,6 +405,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		end
 		sink += dip
 	end
+	local upright = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse() -- the body before the sink and the lean
 	pose.Root = CFrame.new(0, -sink, 0) * CFrame.Angles(lean.X, 0, lean.Z) * pose.Root
 	local lt = hrp.CFrame * rig.root0 * pose.Root * rig.root1:Inverse()
 
@@ -289,13 +431,37 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		if free and free[side] then
 			leg.planted = (ll * leg.ankle0).Position
 			leg.plantedRot = ft.Rotation
+			leg.shown, leg.shownRot = leg.planted, leg.plantedRot
 		end
 		fk[side] = { ul = ul, ll = ll, ft = ft, hip = (lt * leg.hip0).Position, knee = (ul * leg.knee0).Position, ankle = (ll * leg.ankle0).Position }
 	end
 
-	local function flat(p: Vector3): Vector3
-		return Vector3.new(p.X, 0, p.Z)
+	-- Changing between the clip's steps and the procedural ones eases the height, so the foot does not pop.
+	local mode = if clipFeet then "clip" else "step"
+	local changed = mode ~= (rigState.mode or "step")
+	if changed then
+		rigState.mode, rigState.modeT = mode, 0
 	end
+	rigState.modeT = (rigState.modeT or 0) + dt
+	local liftLeft = 1 - smooth(rigState.modeT / CLIP.BLEND)
+	if clipFeet then
+		local out = table.clone(pose)
+		for side, leg in rig.legs do
+			local f, want = fk[side], clipFeet[side]
+			leg.lift = 0
+			leg.shownRot = want.ft.Rotation
+			-- the further the foot is held from the clip's spot, the more the knee follows the toes (no flipping knee)
+			local toes = flat(want.ft.LookVector)
+			local kneeHint = f.knee
+			if toes.Magnitude > 1e-3 then
+				local away = math.min(flat(want.target - f.ankle).Magnitude / KNEE_TURN, 1)
+				kneeHint = f.knee:Lerp(f.hip + (f.knee - f.hip) * 0.5 + toes.Unit * 0.6, away)
+			end
+			leg.shown = solveLeg(leg, lt, f.ul, f.ll, want.ft, f.hip, kneeHint, want.target, out, side)
+		end
+		return out
+	end
+
 	-- start at most one new step at a time (the foot that is furthest behind); the other must be planted
 	local anyStepping = false
 	for _, leg in rig.legs do
@@ -347,6 +513,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			leg.stepFromRot = leg.plantedRot
 			leg.stepTo = fk[bestSide].ankle + vel * stepTime * STEP_LEAD
 			leg.stepT = 0
+			leg.lead = nil
 		end
 	end
 
@@ -363,7 +530,17 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		if not otherPos then
 			return target
 		end
-		local isLead = (flat(fk[side].ankle) - flat(fk[otherSide].ankle)):Dot(dirn2) > 0
+		-- with the feet nearly side by side, keep the choice made earlier in this step (switching makes the foot jump)
+		local ahead = (flat(fk[side].ankle) - flat(fk[otherSide].ankle)):Dot(dirn2)
+		local leg = rig.legs[side]
+		if leg.lead == nil or math.abs(ahead) > MIN_GAP then
+			leg.lead = ahead > 0
+		end
+		-- both feet in the air: only one can go in front, or each pushes the other's landing spot further away
+		if other.stepTo and other.lead == leg.lead then
+			leg.lead = not leg.lead
+		end
+		local isLead = leg.lead
 		local gap = (flat(target) - flat(otherPos :: Vector3)):Dot(dirn2)
 		if isLead and gap < MIN_GAP then
 			return target + dirn2 * (MIN_GAP - gap)
@@ -373,8 +550,6 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 		return target
 	end
 
-	-- The thrust already lowered Root. Restore only the ankle targets.
-	local footLift = sink + (rootDrop or 0)
 	local out = table.clone(pose)
 	for side, leg in rig.legs do
 		if free and free[side] then continue end
@@ -386,6 +561,9 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			leg.plantedRot = f.ft.Rotation
 		end
 		local footRot: CFrame = leg.plantedRot :: CFrame
+		-- stance height: the hips sank and the body leaned, the feet did neither (the lean would push the front foot
+		-- into the floor); the thrust already lowered Root, so give that back too
+		local standY = (upright * lt:PointToObjectSpace(f.ankle)).Y + (rootDrop or 0)
 		local target: Vector3
 		if leg.stepTo and leg.stepFrom then
 			leg.stepT += dt / stepTime
@@ -394,7 +572,7 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			local k = math.clamp(leg.stepT, 0, 1)
 			local e = k * k * (3 - 2 * k)
 			local p = flat(leg.stepFrom):Lerp(flat(leg.stepTo :: Vector3), e)
-			target = Vector3.new(p.X, f.ankle.Y + footLift + (if walking then 0.28 else STEP_HEIGHT) * math.sin(math.pi * k), p.Z)
+			target = Vector3.new(p.X, standY + (if walking then 0.28 else STEP_HEIGHT) * math.sin(math.pi * k), p.Z)
 			footRot = (leg.stepFromRot or f.ft.Rotation):Lerp(f.ft.Rotation, e) -- the foot turns while in the air
 			if leg.stepT >= 1 then
 				leg.planted = leg.stepTo
@@ -403,8 +581,12 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			end
 		else
 			local p = leg.planted :: Vector3
-			target = Vector3.new(p.X, f.ankle.Y + footLift, p.Z) -- stance height (the hips sank, the feet did not)
+			target = Vector3.new(p.X, standY, p.Z)
 		end
+		if changed then
+			leg.lift = if leg.shown then leg.shown.Y - target.Y else 0
+		end
+		target += Vector3.yAxis * leg.lift * liftLeft
 		-- knee points between where the hips want it and where the planted foot points (no twisted legs)
 		local toes = flat(footRot.LookVector)
 		local kneeHint = f.knee
@@ -412,7 +594,8 @@ function FootLock.step(model: Model, pose: Pose, dt: number, free: { [string]: b
 			kneeHint = f.hip + (f.knee - f.hip) * 0.5 + toes.Unit * 0.6
 		end
 		local ftPlanted = CFrame.new(f.ft.Position) * footRot
-		solveLeg(leg, lt, f.ul, f.ll, ftPlanted, f.hip, kneeHint, target, out, side)
+		leg.shownRot = footRot
+		leg.shown = solveLeg(leg, lt, f.ul, f.ll, ftPlanted, f.hip, kneeHint, target, out, side)
 	end
 	return out
 end
