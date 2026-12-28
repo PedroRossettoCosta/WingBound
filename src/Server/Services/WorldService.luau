@@ -113,6 +113,7 @@ end
 local RunService = game:GetService("RunService")
 local C = require(ReplicatedStorage.Shared.ConfigParapet)
 local Path = require(ReplicatedStorage.Shared.Modules.ParapetPath)
+local Step = require(ReplicatedStorage.Shared.Modules.ParapetStep)
 local input = Instance.new("RemoteEvent")
 input.Name = "ParapetInput"
 local rng = Random.new()
@@ -124,67 +125,65 @@ local function side(): number
 	return if rng:NextInteger(0,1) == 0 then -1 else 1
 end
 
-type Gust = {distance: number, source: number, duration: number}
-type Forecast = {events: {Gust}, speed: number}
-
--- Lay out warnings in distance order at the fastest permitted pace. Walking
--- slower only stretches the calm intervals. Each push uses real seconds.
-local function forecast(distance: number, count: number, afterGap: boolean): Forecast
-	local maxSpeed = C.Speed+C.SpeedRange
-	local events: {Gust} = {}
-	if count == 0 then return {events = events, speed = maxSpeed} end
-
-	-- Leave room for one simulation step at each boundary (discrete crossings).
-	local pad = 2*C.MaxStep + C.ReplicateInterval
-	local reserved = C.RingClearance + (count-1)*C.GustSpacing + count*pad
-	local offsets: {number} = {}
+local function schedule(i: number, before: number, after: number): ({[number]: number}, number)
+	local gusts: {[number]: number} = {}
+	local counts = C.GustCounts[i]
+	local count = rng:NextInteger(counts[1],counts[2])
+	-- One late gust on the far side. Each earlier gust gets its own group of
+	-- steps, clear of the first footfall, the lip and the landing.
+	if count > 0 and after >= 3 then
+		gusts[before + rng:NextInteger(2,after-1)] = side()
+		count -= 1
+	end
 	for j = 1,count do
-		local duration = rng:NextNumber(C.GustMin,C.GustMax)
-		reserved += C.Warning+duration
-		table.insert(events,{distance = 0, source = side(), duration = duration})
-		table.insert(offsets,rng:NextNumber())
+		local first = 2 + math.floor((j-1)*(before-3)/count)
+		local last = math.floor(j*(before-3)/count)
+		gusts[rng:NextInteger(first,math.max(first,last))] = side()
 	end
-	table.sort(offsets)
-	local budget = math.max(distance/maxSpeed,reserved+C.WeatherSlack)
-	local speed = distance/budget
-	local cursor = if afterGap then C.RingClearance else 0
-	for j,event in events do
-		event.distance = speed*(cursor+offsets[j]*(budget-reserved))
-		cursor += C.Warning+event.duration+C.GustSpacing+pad
+	local rain = math.huge
+	if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance) then
+		rain = rng:NextInteger(2,math.max(2,before-C.RainSteps))
 	end
-	return {events = events, speed = speed}
+	return gusts, rain
 end
 
 local function newRun(root: BasePart, i: number, height: number, failures: number)
-	-- Two normal attempts by default. Only a fall consumes an attempt.
-	local steps = math.max(0, failures + 1 - C.EaseAfter)
-	local factor = math.max(C.EaseMin, 1 - steps*C.EaseStep)
-	local window = math.min(C.EaseWindowMax, C.Window + steps*C.EaseWindow)
-	local counts = C.GustCounts[i]
-	local count = rng:NextInteger(counts[1],counts[2])
-	local before = if i == 1 then Path.length(i) else Path.gap(i)-C.Approach
-	local landing = if i == 1 then 0 else Path.gap(i)+C.Gap+C.Margin
-	local after = Path.length(i)-landing
-	local rainAt = math.huge
-	if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance) then
-		-- Sample walking distance, excluding the ring and flight.
-		local d = rng:NextNumber(C.RainStart*(C.Speed+C.SpeedRange),before+after-C.RainTail*(C.Speed+C.SpeedRange))
-		rainAt = if d < before then d else landing+d-before
+	local state = Step.new(i)
+	local factor, window = Step.ease(failures)
+	state.factor = factor
+	local _, _, before = Path.leg(i,false)
+	local after = 0
+	if i ~= 1 then
+		local _, _, count = Path.leg(i,true)
+		after = count
 	end
+	local gusts, rain = schedule(i,before,after)
 	return {
-		factor = factor, window = window,
-		root = root, i = i, height = height, d = 0, elapsed = 0,
-		balance = 0, lean = 0, drift = side(), move = Vector3.zero,
-		weather = forecast(before,math.max(0,count-1),false),
-		second = forecast(after,math.min(1,count),true),
-		legStart = 0, gustIndex = 1, warning = math.huge,
-		rainAt = rainAt, dryAt = 0,
-		phase = "Walk", deadline = 0, pressed = false, unlock = 0,
+		root = root, i = i, height = height, state = state, window = window,
+		before = before, after = after, gusts = gusts, rain = rain,
+		lastSide = 0, repeats = 0, move = 0,
+		deadline = 0, pressed = false, unlock = 0,
 		lastInput = -math.huge, lastJump = -math.huge, nextUpdate = 0,
 	}
 end
 type Run = typeof(newRun(nil :: any, 0, 0, 0))
 local runs: {[Player]: Run} = {}
+
+local function stride(r: Run, index: number)
+	local far = index > r.before
+	local first, last, count = Path.leg(r.i,far)
+	local n = if far then index-r.before else index
+	local goal = first + (last-first)*n/count
+	local gust = r.gusts[index] or 0
+	local direction = side()
+	if r.repeats >= C.SameSideLimit then direction = -r.lastSide end
+	r.repeats = if direction == r.lastSide then r.repeats + 1 else 1
+	r.lastSide = direction
+	local bias = direction*rng:NextNumber(C.TipMin,C.TipMax)
+	local wet = index >= r.rain and index < r.rain+C.RainSteps
+	local slide = if wet and rng:NextNumber() < C.SlideChance then direction*C.SlideDistance else 0
+	Step.begin(r.state,index,goal,bias,gust,wet,slide)
+end
 
 local function release(p: Player)
 	local r = runs[p]
@@ -203,11 +202,13 @@ local function fall(p: Player, r: Run, direction: number)
 	falls[p] = (falls[p] or 0) + 1
 	local root = r.root
 	if direction == 0 then
-		local offset = if r.phase == "Leap" then C.Gap-C.MissInset else C.MissInset
+		local offset = if r.state.pose == "Leap" then C.Gap-C.MissInset else C.MissInset
 		root.CFrame = Path.frame(r.i,Path.gap(r.i)+offset) + Vector3.yAxis*r.height
 		input:FireClient(p,"Late")
 	else
-		root.CFrame += root.CFrame.RightVector*direction*C.FallOffset
+		-- A failed first/last Reach must miss the wide stands as well as the beam.
+		local d = math.clamp(r.state.distance,C.FallClearance,Path.length(r.i)-C.FallClearance)
+		root.CFrame = Path.frame(r.i,d)*CFrame.new(direction*C.FallOffset,r.height,0)
 		input:FireClient(p,"Slip")
 	end
 	release(p)
@@ -232,10 +233,10 @@ local function onInput(p: Player, action: unknown, value: unknown)
 	end
 	local r = runs[p]
 	if not r then return end
-	if action == "Move" and typeof(value) == "Vector3" and value.Magnitude <= 1.01
+	if action == "Move" and typeof(value) == "number" and value >= -1 and value <= 1
 		and now-r.lastInput >= C.InputInterval then
 		r.move, r.lastInput = value, now
-	elseif action == "Jump" and (r.phase == "Approach" or (r.phase == "Leap" and r.i == 4))
+	elseif action == "Jump" and value == nil and (r.state.pose == "Edge" or (r.state.pose == "Leap" and r.i == 4))
 		and not r.pressed and now >= r.unlock and now-r.lastJump >= C.InputInterval then
 		r.lastJump = now
 		if now < r.deadline-r.window then
@@ -249,79 +250,53 @@ local function onInput(p: Player, action: unknown, value: unknown)
 end
 
 local function advance(p: Player, r: Run, dt: number, now: number)
-	local i = r.i
-	local gap = Path.gap(i)
-	r.elapsed += dt
-	local gust, pushing = 0,false
-	if r.phase == "Walk" and r.d >= r.rainAt then
-		r.rainAt, r.dryAt = math.huge,r.elapsed+C.RainDuration
+	local s = r.state
+	local prior = s.pose
+	local axis = if now-r.lastInput < C.InputTimeout then r.move else 0
+	if prior == "Edge" or prior == "Leap" then
+		-- Ring, root and pose all use the same deadline, including after a hitch.
+		dt = math.max(0,s.duration - (r.deadline-now) - s.time)
 	end
-	local wet = r.elapsed < r.dryAt
-	local y = 0
-	if r.phase == "Walk" then
-		local event = r.weather.events[r.gustIndex]
-		if event and r.d-r.legStart >= event.distance then
-			r.warning = math.min(r.warning,r.elapsed)
-			local age = r.elapsed-r.warning
-			if age < C.Warning+event.duration then
-				gust, pushing = event.source,age >= C.Warning
+	local result = Step.advance(s,axis,dt,false)
+	if result == "Fall" then
+		fall(p,r,math.sign(s.balance))
+		return
+	end
+
+	if prior == "Edge" or prior == "Leap" then
+		local needsPress = prior == "Edge" or r.i == 4
+		if now >= r.deadline and (r.pressed or not needsPress) then
+			if prior == "Edge" then
+				Step.leap(s,Path.gap(r.i)+C.Gap+C.Margin)
+				r.deadline, r.pressed = now+C.Leap, false
+				input:FireClient(p,"Leap")
+				if r.i == 4 then input:FireClient(p,"Ring",r.deadline,C.Leap) end
 			else
-				r.gustIndex += 1
-				r.warning = math.huge
+				Step.land(s)
 			end
-		end
-		local cf = Path.frame(i,r.d)
-		local move = if now-r.lastInput < C.InputTimeout then r.move else Vector3.zero
-		r.balance, r.lean = Path.integrate(i,r.balance,r.lean,r.drift,move:Dot(cf.RightVector),
-			wet,if pushing then gust else 0,dt,r.factor)
-		if math.abs(r.balance) >= 1 then
-			fall(p,r,math.sign(r.balance))
-			return
-		end
-		local throttle = math.clamp(move:Dot(cf.LookVector),-1,1)
-		local speed = r.weather.speed
-		-- Preserve a speed change on both sides of neutral even on short legs.
-		local range = speed*C.SpeedRange/(C.Speed+C.SpeedRange)
-		r.d += dt*(speed-range*(1-throttle))
-		if r.d >= Path.length(i)+C.ExitInset then
-			completed[p] = i
-			release(p)
-			return
-		elseif r.d >= gap-C.Approach and r.d < gap then
-			r.phase, r.deadline = "Approach", now+C.Lead
-			input:FireClient(p,"Ring",r.deadline,C.Lead)
-		end
-	elseif r.phase == "Approach" then
-		r.d = gap-C.Margin-(C.Approach-C.Margin)*math.max(0,r.deadline-now)/C.Lead
-		if now >= r.deadline and r.pressed then
-			r.phase, r.deadline, r.pressed = "Leap", now+C.Leap, false
-			r.balance, r.lean = 0, 0
-			input:FireClient(p,"Leap")
-			if i == 4 then input:FireClient(p,"Ring",r.deadline,C.Leap) end
 		elseif now > r.deadline+C.Grace then
 			fall(p,r,0)
 			return
 		end
-	else
-		local t = math.clamp(1-(r.deadline-now)/C.Leap,0,1)
-		r.d = gap-C.Margin+t*(C.Gap+2*C.Margin)
-		y = 4*C.Height*t*(1-t)
-		if t >= 1 then
-			if i ~= 4 or r.pressed then
-				r.phase = "Walk"
-				r.weather, r.legStart = r.second,r.d
-				r.gustIndex, r.warning = 1,math.huge
-			elseif now > r.deadline+C.Grace then
-				fall(p,r,0)
-				return
-			end
+	elseif result == "Done" then
+		if prior == "Plant" and s.step == r.before and r.after > 0 then
+			Step.edge(s)
+			r.deadline, r.pressed = now+C.Lead, false
+			input:FireClient(p,"Ring",r.deadline,C.Lead)
+		elseif s.step < r.before + r.after then
+			stride(r,s.step+1)
+		else
+			-- Completion is earned only by the last Plant, inside the next stand.
+			r.root.CFrame = Path.root(s,r.height)
+			completed[p] = r.i
+			release(p)
+			return
 		end
 	end
-	r.root.CFrame = Path.frame(i,r.d)+Vector3.yAxis*(r.height+y)
-	if now >= r.nextUpdate then
+	r.root.CFrame = Path.root(s,r.height)
+	if prior ~= s.pose or now >= r.nextUpdate then
 		r.nextUpdate = now+C.ReplicateInterval
-		input:FireClient(p,"State",r.balance,gust,pushing,wet,r.root.CFrame,
-			i,r.lean,r.drift,r.phase == "Walk",now,r.factor,r.window)
+		input:FireClient(p,"State",s,now,r.height,r.window)
 	end
 end
 
@@ -337,14 +312,17 @@ local function stepRuns(dt: number)
 			or (r and r.root ~= root) then
 			release(p)
 		elseif r then
-			advance(p,r,math.min(dt,C.MaxStep),now)
+			advance(p,r,math.min(dt,C.MaxFrame),now)
 		elseif not root.Anchored then
 			local i = (_bridgeCheckpoint[p] or 0)+1
 			local offset = root.Position-Path.frame(i,0).Position
 			if offset.Z <= 0 and offset.Z >= -C.EntryDepth and math.abs(offset.X) <= C.EntryWidth
 				and offset.Y >= 0 and offset.Y <= C.EntryHeight then
 				completed[p] = i-1
-				runs[p] = newRun(root,i,hum.HipHeight+root.Size.Y/2,falls[p] or 0)
+				local run = newRun(root,i,hum.HipHeight+root.Size.Y/2,falls[p] or 0)
+				stride(run,1)
+				runs[p] = run
+				root.CFrame = Path.root(run.state,run.height)
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.Anchored = true
 				p:SetAttribute("Balancing",true)
@@ -426,7 +404,8 @@ local function stepBridgeCheckpoints()
 			if cpMarker then
 				local flatDist = Vector3.new(pos.X - cpMarker.Position.X, 0, pos.Z - cpMarker.Position.Z).Magnitude
 				local dy = math.abs(pos.Y - cpMarker.Position.Y)
-				if flatDist <= cpRadius and dy <= 8 and enoughTravelTime(player, cpMarker, now) then
+				local onStand = math.min(cpRadius, BRIDGE.PLATFORMS[nextIdx+1].size.Z/2)
+					if flatDist <= onStand and dy <= 8 and enoughTravelTime(player, cpMarker, now) then
 					_checkpointAt[player] = now
 					falls[player] = nil
 					_bridgeCheckpoint[player] = nextIdx

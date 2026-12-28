@@ -9,6 +9,7 @@ local Shared = RS:WaitForChild("Shared")
 local Modules = Shared:WaitForChild("Modules")
 local C = require(Shared:WaitForChild("ConfigParapet"))
 local Path = require(Modules:WaitForChild("ParapetPath"))
+local ParapetCamera = require(Modules:WaitForChild("ParapetCamera"))
 local Step = require(Modules:WaitForChild("ParapetStep"))
 local Gauge = require(Modules:WaitForChild("BalanceGauge"))
 local Ring = require(Modules:WaitForChild("TimingRing"))
@@ -103,7 +104,7 @@ local function rainEffects(pg: Instance)
 			local count = math.round(weight*R.SplashBatch)
 			if count == 0 then return end
 			-- A short probe ahead of the feet skips gaps, lamps and unloaded stones.
-			local probe = pose:PointToWorldSpace(Vector3.new(rng:NextNumber(-0.85,0.85),2,-rng:NextNumber(1,9)))
+			local probe = pose:PointToWorldSpace(Vector3.new(rng:NextNumber(-C.Width*0.4,C.Width*0.4),2,-rng:NextNumber(1,9)))
 			local hit = workspace:Raycast(probe,-Vector3.yAxis*12)
 			if hit and Tags:HasTag(hit.Instance,"ParapetDeck") then
 				impact.Position = hit.Position + hit.Normal*0.05
@@ -201,42 +202,22 @@ function Controller:Start()
 	end
 
 	local state = Step.new(1)
-	local active, danger, pushing = false,false,false
-	local gust, balance, target, sent = 0,0,0,0
-	local factor, jumpWindow = 1,C.Window
-	local span, drift, walking = 1,0,false
-	local predicted, lean, correction = 0,0,0
-	local history: {{at: number, axis: number, dt: number}} = {}
-
-	-- A snapshot reflects inputs from roughly one round trip ago. Reapply
-	-- recent steering, then fade the position error without filtering new input.
-	local function reconcile(value: number, serverLean: number, at: number, moving: boolean)
-		predicted, lean = value,serverLean
-		if moving and walking then
-			local now = workspace:GetServerTimeNow()
-			local start = now-math.clamp(2*(now-at),0,C.PredictionLimit)
-			for _,sample in history do
-				if sample.at > start then
-					local step = math.min(sample.dt,sample.at-start)
-					predicted, lean = Path.integrate(span,predicted,lean,drift,sample.axis,
-						slippery,if pushing then gust else 0,step,factor)
-				end
-			end
-			correction = balance-predicted
-		else
-			table.clear(history)
-			correction = 0
-		end
-		walking = moving
-	end
-	local pose, goal = CFrame.identity,CFrame.identity
+	local active, danger = false,false
+	local hip, sent, jumpWindow = 0,-math.huge,C.Window
 	local cue, wobbleAt, slipAt = 0,0,0
-	local function stop()
-		active, danger, pushing = false,false,false
-		walking = false
+	local pose = CFrame.identity
+	local lens: Camera? = nil
+	local director: ParapetCamera.ParapetCamera? = nil
+	local history: {{at: number, axis: number}} = {}
+	local correction = 0
+
+	local function stop(removing: Model?)
+		active, danger, cue = false,false,0
+		sent, correction = -math.huge,0
 		table.clear(history)
-		gust, balance, target, cue = 0,0,0,0
-		local char = player.Character
+		if director then director:stop() end
+		director, lens = nil,nil
+		local char = removing or player.Character
 		if char then publish(char,nil) end
 		shower(false)
 		changeWind(0,false)
@@ -245,41 +226,57 @@ function Controller:Start()
 	end
 	player.CharacterRemoving:Connect(stop)
 
+	-- Extrapolate only the confirmed pose. A late packet cannot rewind the foot
+	-- within that pose, or pull the root through the air while waiting to plant.
+	local function reconcile(snapshot: Step.State, stamp: number)
+		local same = active and state.step == snapshot.step and state.pose == snapshot.pose
+		local age = math.clamp(workspace:GetServerTimeNow()-stamp,0,C.PredictionLimit)
+		if same then age = math.max(age,state.time-snapshot.time) end
+		local cursor = stamp
+		for _,sample in history do
+			if sample.at > cursor and sample.at < stamp+age then
+				Step.advance(snapshot,sample.axis,sample.at-cursor,true)
+				cursor = sample.at
+			end
+		end
+		local latest = history[#history]
+		Step.advance(snapshot,if latest then latest.axis else 0,stamp+age-cursor,true)
+		correction = if same and (snapshot.pose == "Reach" or snapshot.pose == "Hover")
+			then state.balance+correction-snapshot.balance else 0
+		state = snapshot
+	end
+
 	local function show(at: number, lead: number)
 		ring:show({at=at,lead=lead,window=jumpWindow,kind="Jump"})
 	end
-	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, push: boolean, wet: boolean, cf: CFrame,
-		i: number, serverLean: number, direction: number, moving: boolean, at: number,
-		serverFactor: number, serverWindow: number)
+	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, height: number, window: number)
 		if event == "State" then
-			if not active then
-				active, pose = true,cf
-				gauge:show(true)
-			end
+			local s: Step.State = a
 			local now = os.clock()
-			if wet and math.abs(target) < C.Slip and math.abs(a) >= C.Slip and now >= slipAt then
+			if s.pose == "Plant" and state.pose ~= "Plant" and s.slide ~= 0 and now >= slipAt then
 				slipAt = now+C.AudioCooldown
 				Sound.play("FootSlip",nil)
 			end
-			goal, target = cf,a
-			if gust ~= b or pushing ~= push then
-				gust, pushing = b,push
-				changeWind(gust,push)
-				if gust ~= 0 then Sound.play(if push then "GustStrong" else "GustWarn",nil) end
+			if not active or state.gust ~= s.gust or state.pushing ~= s.pushing then
+				changeWind(s.gust,s.pushing)
+				if s.gust ~= 0 then Sound.play(if s.pushing then "GustStrong" else "GustWarn",nil) end
 			end
-			if math.abs(a) >= C.Danger and not danger and now >= wobbleAt then
+			if math.abs(s.balance) >= C.Danger and not danger and now >= wobbleAt then
 				wobbleAt = now+C.AudioCooldown
 				danger = true
 				Sound.play("Wobble",nil)
-			elseif math.abs(a) < C.Safe then
+			elseif math.abs(s.balance) <= C.Safe then
 				danger = false
 			end
-			shower(wet)
-			factor, jumpWindow = serverFactor,serverWindow
-			span, drift = i,direction
-			reconcile(a,serverLean,at,moving)
+			shower(s.wet)
+			hip, jumpWindow = height,window
+			reconcile(s,b)
+			if not active then
+				active = true
+				gauge:show(true)
+			end
 		elseif event == "Stop" and active then
-			stop()
+			stop(nil)
 		elseif event == "Ring" then
 			cue = a
 			Sound.play("RingTick",nil)
@@ -301,7 +298,7 @@ function Controller:Start()
 		elseif event == "Leap" then
 			Sound.play("LeapWhoosh",player.Character)
 		elseif event == "Late" then
-			stop()
+			stop(nil)
 			ring:result("Late","Too late!")
 			Sound.play("BadPress",nil)
 		elseif event == "Slip" and os.clock() >= slipAt then
@@ -325,7 +322,7 @@ function Controller:Start()
 	end)
 
 	Run:BindToRenderStep("ParapetChase",Enum.RenderPriority.Camera.Value+2,function(dt)
-		drawRain(dt,pose,slippery,gust)
+		drawRain(dt,pose,slippery,if active then state.gust else 0)
 		if not active then return end
 		if message.Visible then placeWarning() end
 		local char, camera = player.Character, workspace.CurrentCamera
@@ -333,32 +330,33 @@ function Controller:Start()
 		local root = char and char:FindFirstChild("HumanoidRootPart")
 		if not char or not hum or not root or not root:IsA("BasePart") or not camera then return end
 		hum.Jump = false
-		local alpha = 1-math.exp(-dt/C.ReplicateInterval)
-		pose = pose:Lerp(goal,alpha)
-		if walking then
-			local now = workspace:GetServerTimeNow()
-			local step = math.min(dt,C.MaxStep)
-			local axis = hum.MoveDirection:Dot(pose.RightVector)
-			while history[1] and now-history[1].at > C.PredictionLimit do
-				table.remove(history,1)
-			end
-			table.insert(history,{at=now,axis=axis,dt=step})
-			predicted, lean = Path.integrate(span,predicted,lean,drift,axis,
-				slippery,if pushing then gust else 0,step,factor)
-			correction *= math.exp(-step/C.ReconcileTime)
+
+		-- Roblox has already transformed the stick into world space. Undo only
+		-- camera yaw, never the beam's yaw. Screen right always increases Balance.
+		local look = camera.CFrame.LookVector
+		local right = Vector3.new(-look.Z,0,look.X)
+		local axis = if right.Magnitude > 0 then math.clamp(hum.MoveDirection:Dot(right.Unit),-1,1) else 0
+		local now = workspace:GetServerTimeNow()
+		while history[1] and now-history[1].at > C.PredictionLimit do table.remove(history,1) end
+		table.insert(history,{at=now,axis=axis})
+		if now-sent >= C.ReplicateInterval then
+			sent = now
+			remote:FireServer("Move",axis)
 		end
-		balance = math.clamp(predicted+correction,-1,1)
+		Step.advance(state,axis,math.min(dt,C.MaxFrame),true)
+		correction *= math.exp(-dt/C.ReconcileTime)
+		pose = Path.root(state,hip)
 		if root.Anchored then root.CFrame = pose end
-		state.balance = balance
-		publish(char,state)
-		gauge:set(balance,gust,slippery)
-		if os.clock()-sent >= C.ReplicateInterval then
-			sent = os.clock()
-			remote:FireServer("Move",hum.MoveDirection)
+		local visible = table.clone(state)
+		visible.balance = math.clamp(state.balance+correction,-1,1)
+		publish(char,visible)
+		gauge:set(visible.balance,state.gust,state.wet)
+		if state.gust ~= 0 then drawWind(state.gust) end
+		if camera ~= lens then
+			if director then director:stop() end
+			lens, director = camera,ParapetCamera.new(camera)
 		end
-		camera.CFrame = CFrame.lookAt(pose:PointToWorldSpace(Vector3.new(0,C.CameraUp,C.CameraBack)),
-			pose.Position+pose.LookVector*C.LookAhead)*CFrame.Angles(0,0,-balance*C.Roll)
-		if gust ~= 0 then drawWind(gust) end
+		if director then director:update(dt,pose,visible) end
 	end)
 end
 
