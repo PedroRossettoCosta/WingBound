@@ -1,6 +1,7 @@
 --!strict
 -- What a dragon does with its body when the server gives it an Act. Numbers only: DragonRig turns them into joints.
 -- Model attributes: Act (name), ActAt (server time of the HIT), ActFor (seconds of windup before it).
+-- Land = the touch-down after a flight; a take-off crouch comes from DragonActs.crouch.
 -- Strikes play around ActAt and end in the idle by themselves; Sleep, Watch and Bow last until Act changes.
 -- Unknown or empty Act = idle.
 
@@ -38,6 +39,14 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 			{ at = 0.14, pose = { pitch = -15, roll = -9, fwd = 0.42, low = 0.7, lowAt = 0.7, head = -10, claw = 1, clawUp = 46, wings = 1, wingUp = -16, wingBack = 26, tail = -8, still = 1 } },
 		},
 	},
+	Land = { -- ActAt = the feet touch: the legs give way under the weight, then it stands up
+		strike = 0.1,
+		keys = {
+			{ at = 0, pose = { drop = 0.15, neck = 6, wings = 0.6, wingUp = 48, still = 0.8 } },
+			{ at = 0.16, pose = { pitch = -7, drop = 0.75, low = 0.35, lowAt = 1.3, wings = 1, wingUp = 56, wingBack = -6, tailLow = 0.5, still = 1 } },
+			{ at = 0.55, pose = { pitch = 2, drop = 0.1, neck = 4, wings = 1, wingUp = 36, wingBack = 34, still = 0.8 } },
+		},
+	},
 	Sweep = { -- shows its side, tail cocked away, then spins the tail through the front from its left to its right (as the trial's tail bar) and on round
 		strike = 0.17,
 		keys = {
@@ -57,17 +66,6 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 			{ at = 0.4, pose = { pitch = -13, fwd = 0.3, drop = 0.1, low = 1, lowAt = 0.62, neckYaw = 11, head = -4, jaw = 38, wings = 1, wingUp = 22, wingBack = 38, still = 1, shake = 1 } },
 			{ at = 0.85, pose = { pitch = -13, fwd = 0.3, drop = 0.1, low = 1, lowAt = 0.62, neckYaw = -11, head = -4, jaw = 38, wings = 1, wingUp = 22, wingBack = 38, still = 1, shake = 1 } },
 			{ at = 1.2, pose = { pitch = -11, fwd = 0.25, drop = 0.1, low = 1, lowAt = 0.66, head = -4, jaw = 32, wings = 1, wingUp = 18, wingBack = 36, still = 1, shake = 0.5 } },
-		},
-	},
-	Land = { -- wings up and legs reaching, then the whole weight sinks into the ground and rises again
-		strike = 0.1,
-		keys = {
-			{ at = "coil", pose = { pitch = 14, neck = 12, head = -14, wings = 1, wingUp = 58, wingBack = -12, tail = 12, still = 1 } },
-			{ at = "go", pose = { pitch = 12, neck = 10, head = -12, wings = 1, wingUp = 62, wingBack = -12, tail = 10, still = 1 } },
-			{ at = 0, pose = { pitch = -5, drop = 0.55, low = 0.6, lowAt = 1, head = -8, wings = 1, wingUp = 46, wingBack = -4, tailLow = 0.6, still = 1 } },
-			{ at = 0.16, pose = { pitch = -9, drop = 0.85, low = 0.9, lowAt = 0.7, head = -8, wings = 1, wingUp = 16, wingBack = 10, tailLow = 0.8, still = 1 } },
-			{ at = 0.45, pose = { pitch = -7, drop = 0.7, low = 0.8, lowAt = 0.8, head = -4, wings = 1, wingUp = 22, wingBack = 20, tailLow = 0.7, still = 1 } },
-			{ at = 0.95, pose = { neck = 14, head = -8, wings = 1, wingUp = 12, wingBack = 36, still = 0.7 } },
 		},
 	},
 	Roar = {
@@ -143,6 +141,16 @@ local function lastingPose(name: string, time: number): Pose
 	elseif name == "Sleep" then
 		pose.chest = 1.04 + math.sin(time * 1.3) * 0.05
 	end
+	return pose
+end
+
+-- Before the leap: it sinks onto its legs with the wings going up, then the hind legs push. k = 0..1
+local CROUCH: Pose = { pitch = 4, drop = 0.95, fwd = -0.12, neck = -22, head = 12, wings = 1, wingUp = 72, wingBack = 4, tailLow = 0.4, still = 1 }
+local PUSH: Pose = { pitch = 24, drop = 0.1, fwd = 0.2, neck = -30, head = 8, wings = 1, wingUp = 80, still = 1 }
+
+function DragonActs.crouch(state: State, time: number, k: number): Pose
+	local pose = if k < 0.72 then mix(NEUTRAL, CROUCH, smooth(k / 0.72)) else mix(CROUCH, PUSH, ((k - 0.72) / 0.28) ^ 2)
+	state.key, state.shown, state.from, state.since = "Crouch", pose, nil, time
 	return pose
 end
 
