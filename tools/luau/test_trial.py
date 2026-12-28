@@ -220,6 +220,8 @@ class Game:
         d, r = Part("Model"), Part("Part")
         d.p["PrimaryPart"] = r
         self.bodies.append(r)
+        r.set("Parent", d)  # without a parent the game thinks the dragon is gone and skips its lunge, slashes and fireballs
+        d.set("Parent", self.workspace)
         d.m_PivotTo(spot)
         return d
 
