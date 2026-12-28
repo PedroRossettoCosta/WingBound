@@ -1,0 +1,461 @@
+"""Plays the bonding trials offline: the real TrialService, ConfigQuest, TrialController and the press rules of CombatService,
+with stand-ins for Roblox and a bot as the player. Finds crashes, unfair rules and wrong messages; shows nothing about looks.
+
+python -I tools/luau/test_trial.py [seeds]
+"""
+import collections
+import math
+import os
+import re
+import sys
+import threading
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
+import mini
+from mini import CF, V3, Any, Inst, Run, Table, cf_new, truth, np
+
+mini.CLASSES.update(WedgePart=("BasePart",), Highlight=(), Model=())
+threading.stack_size(64 * 1024 * 1024)
+sys.setrecursionlimit(20000)
+
+
+# ---- syntax and statements mini.py does not know
+class Parser(mini.Parser):
+    def stat(self):
+        if self.cur() == "repeat":
+            self.i += 1
+            b = self.block("until")
+            self.need("until")
+            return ("while", ("const", True), b + [(0, ("if", [(self.expr(), [(0, ("break",))])], []))])
+        return super().stat()
+
+
+def load(path, glob, src=None):
+    src = src or open(os.path.join(ROOT, path), encoding="utf-8").read()
+    src = re.sub(r"`[^`\n]*`", '"text"', src)
+    src = re.sub(r"\\u\{(\w+)\}", lambda m: chr(int(m[1], 16)), src)
+    p = Parser(src, path)
+    run = Run(path, glob)
+    try:
+        run.block(p.block("<eof>"), mini.Env())
+    except mini.Return as r:
+        return r.args[0][0] if r.args[0] else None
+    except Exception as e:
+        raise RuntimeError("%s:%d: %s" % (path, run.line, e)) from e
+
+
+# ---- coroutines on threads, one running at a time
+class Killed(BaseException):
+    pass
+
+
+class Co:
+    now = None
+
+    def __init__(self, f):
+        self.f, self.go, self.back, self.status, self.kill = f, threading.Semaphore(0), threading.Semaphore(0), "suspended", False
+        self.err = None
+        self.t = threading.Thread(target=self.main, daemon=True)
+        self.started = False
+
+    def main(self):
+        self.go.acquire()
+        try:
+            if not self.kill:
+                self.f()
+        except Killed:
+            pass
+        except BaseException as e:
+            self.err = e
+        self.status = "dead"
+        self.back.release()
+
+    def resume(self):
+        if self.status == "dead":
+            return (False, "dead")
+        if not self.started:
+            self.started = True
+            self.t.start()
+        before, Co.now = Co.now, self
+        self.status = "running"
+        self.go.release()
+        self.back.acquire()
+        Co.now = before
+        return (False, self.err) if self.err else (True,)
+
+    def close(self):
+        if self.started and self.status == "suspended":
+            self.kill = True
+            self.go.release()
+            self.back.acquire()
+        self.status = "dead"
+
+
+def co_yield(*_):
+    me = Co.now
+    me.status = "suspended"
+    me.back.release()
+    me.go.acquire()
+    if me.kill:
+        raise Killed()
+    return ()
+
+
+class Part(Inst):
+    alive = 0
+
+    def __init__(self, cls):
+        super().__init__(cls)
+        self.p.update(Position=V3(0, 0, 0), CFrame=CF(), Transparency=0, Text="")
+        self.gone = False
+
+    def set(self, k, v):
+        if self.gone and k == "Parent":
+            raise RuntimeError("Parent of a destroyed instance is locked")
+        super().set(k, v)
+        if k == "CFrame":
+            self.p["Position"] = V3(v.p)
+
+    def m_Destroy(self):
+        self.set("Parent", None)
+        self.gone = True
+        for k in list(self.kids):
+            k.m_Destroy()
+
+    def m_GetPivot(self): return self.p["CFrame"]
+    def m_PivotTo(self, cf): self.set("CFrame", cf); self.p["PrimaryPart"] and self.p["PrimaryPart"].set("CFrame", cf)
+    def m_WaitForChild(self, n): return self.m_FindFirstChild(n) or Any(n)
+    def m_GetAttributeChangedSignal(self, n): return Signal(self.watch.setdefault(n, [])) if hasattr(self, "watch") else Signal([])
+
+    def m_SetAttribute(self, n, v):
+        old = self.attr.get(n)
+        self.attr[n] = v
+        if old != v and hasattr(self, "watch"):
+            for f in self.watch.get(n, []):
+                f()
+
+
+class Signal:
+    def __init__(self, fs): self.fs = fs
+    def get(self, k): return self.fs.append
+
+
+class CF3(CF):
+    pass
+
+
+def look(a, b, *_):
+    back = (a.v - b.v) / np.linalg.norm(a.v - b.v)
+    x = np.cross([0, 1, 0], back)
+    x = x / np.linalg.norm(x)
+    return CF(np.stack([x, np.cross(back, x), back], 1), a.v)
+
+
+base_get = CF.get
+CF.get = lambda s, k: {"LookVector": lambda: V3(-s.r[:, 2])}[k]() if k == "LookVector" else base_get(s, k)
+CF.__sub__ = lambda s, o: CF(s.r, s.p - o.v)
+v_get = V3.get
+
+
+def vget(s, k):
+    if k == "Dot": return lambda o: float(s.v @ o.v)
+    if k == "Cross": return lambda o: V3(np.cross(s.v, o.v))
+    if k == "Lerp": return lambda o, t: V3(s.v + (o.v - s.v) * t)
+    return v_get(s, k)
+
+
+V3.get = vget
+V3.__eq__ = lambda s, o: isinstance(o, V3) and bool((s.v == o.v).all())
+
+
+def tab(**k): return Table(k)
+def arr(xs): return Table(enumerate(xs, 1))
+
+
+class Game:
+    """One player, one dragon, one attempt."""
+
+    def __init__(self, index, seed, bot):
+        self.t, self.rng, self.later, self.log = 100.0, np.random.default_rng(seed), [], []
+        self.index, self.bot, self.render = index, bot, []
+        self.client_marks = 0
+        g = self.g = self.globals()
+        shared = lambda n, **k: load("src/Shared/%s.luau" % n, g, **k)
+        self.C = shared("ConfigQuest")
+        self.dragons = shared("ConfigDragon")
+        self.modules.update(ConfigQuest=self.C, ConfigDragon=self.dragons, Net=tab(get=lambda n: tab(FireAllClients=lambda *a: None), FX=tab(Hit="Hit", Dodge="Dodge", Parry="Parry")))
+        self.combat()
+        self.player = Part("Player")
+        self.player.watch = {}
+        self.char, self.root = Part("Model"), Part("Part")
+        self.root.p.update(Name="HumanoidRootPart", Parent=self.char)
+        self.char.kids.append(self.root)
+        self.player.p["Character"] = self.char
+        self.world = tab(getMarker=self.marker, whenReady=lambda: None)
+        self.modules.update(WorldService=self.world, DragonService=tab(spawnWild=self.spawn, giveDragon=lambda *a: None))
+        self.Trial = load("src/Server/Services/TrialService.luau", g)
+        self.Trial["Start"](self.Trial)
+        self.pos = np.array([0.0, 0.0, 0.0])
+
+    def marker(self, name):
+        return CF(None, [0, 0, 0]) if name == "WoodsEntrance" else CF(None, [40 * int(name[-1]), 0, 0])
+
+    def spawn(self, id_, spot):
+        d, r = Part("Model"), Part("Part")
+        d.p["PrimaryPart"] = r
+        d.m_PivotTo(spot)
+        return d
+
+    def combat(self):
+        src = open(os.path.join(ROOT, "src/Server/Services/CombatService.luau"), encoding="utf-8").read()
+        def cut(a): i = src.index(a); return src[i:src.index("\nend\n", i) + 5]
+        code = "local CombatService = {}\n" + cut("local function recordTrialDefense") + "".join(
+            cut("function CombatService." + n + "(") for n in ("armTrialSwipe", "trialPress", "avoidTrialSwipe")) + "CombatService.press = recordTrialDefense\nreturn CombatService"
+        self.ent = Table(swipe=None)
+        self.g.update(_entities=self, now=lambda: self.t, current=lambda e: True, QuestConfig=self.C)
+        self.modules["CombatService"] = self.Combat = load("CombatService (press rules)", self.g, src=code)
+
+    def get(self, k): return self.ent  # _entities[model]
+
+    def delay(self, s, f, *a): self.later.append((self.t + s, len(self.later) + self.rng.random(), f, a))
+
+    def spawn_task(self, f, *a):
+        co = Co(lambda: f(*a))
+        def step():
+            r = co.resume()
+            if r[0] is False: raise co.err
+            if co.status == "suspended": self.later.append((self.t + 0.03, self.rng.random(), step, ()))
+        step()
+
+    def globals(self):
+        s = self
+        self.modules = {}
+        self.workspace = Part("Workspace")
+        self.workspace.m_GetServerTimeNow = lambda: s.t + 5000
+        self.workspace.m_Raycast = lambda o, d, p=None: tab(Position=V3(o.v[0], 0, o.v[2]), Normal=V3(0, 1, 0))
+        class Path:
+            def __init__(p, n="", up=None): p.n, p.up = n, up
+            def get(p, k):
+                if k in ("WaitForChild", "FindFirstChild"): return lambda n: Path(n)
+                return Path(k)
+        class Tw:
+            def get(p, k): return lambda o, info, goal: tab(Play=lambda self_: [o.set(a, b) for a, b in goal.items()])
+        class Remote(Part):
+            def m_FireAllClients(r, *a): s.event(*a)
+            def m_FireClient(r, _, *a): s.event(*a)
+        services = {"HttpService": tab(JSONEncode=lambda self_, t: "[]"), "RunService": tab(IsStudio=lambda x: True, RenderStepped=Signal(self.render)),
+                    "TweenService": Tw(), "Debris": tab(AddItem=lambda *a: None), "CollectionService": tab(GetTagged=lambda *a: Table()),
+                    "Players": Pl(self), "ReplicatedStorage": RS(self, Path), "Workspace": self.workspace}
+        vec = tab(new=lambda *a: V3(*(list(a) + [0, 0, 0])[:3]), zero=V3(0, 0, 0), one=V3(1, 1, 1), xAxis=V3(1, 0, 0), yAxis=V3(0, 1, 0), zAxis=V3(0, 0, 1))
+        rot = lambda x, y, z: CF(mini.axis(0, x) @ mini.axis(1, y) @ mini.axis(2, z))
+        rng = lambda *_: tab(NextNumber=lambda q, a=0, b=1: a + (b - a) * float(s.rng.random()), NextInteger=lambda q, a, b: int(s.rng.integers(a, b + 1)))
+        def remove(t, i=None):
+            n = sum(1 for _ in t.seq()); i = i or n
+            v = t.get(i)
+            for k in range(i, n): t[k] = t[k + 1]
+            t.pop(n, None); return v
+        def insert(t, *a):
+            n = sum(1 for _ in t.seq())
+            if len(a) == 1: t[n + 1] = a[0]; return ()
+            for k in range(n, a[0] - 1, -1): t[k + 1] = t[k]
+            t[a[0]] = a[1]; return ()
+        def require(p):
+            n = p.n
+            if n not in s.modules: raise RuntimeError("require " + n)
+            return s.modules[n]
+        m = tab(huge=math.inf, pi=math.pi, abs=abs, sin=math.sin, cos=math.cos, rad=math.radians, floor=math.floor, random=lambda *a: 0.5,
+                max=max, min=min, clamp=lambda x, a, b: max(a, min(b, x)))
+        return {"game": tab(GetService=lambda self_, n: services[n]), "workspace": self.workspace, "Vector3": vec, "math": m,
+                "CFrame": tab(new=lambda *a: CF(None, a if len(a) == 3 else a[0].v if a else None), lookAt=look, Angles=rot, identity=CF(),
+                              fromMatrix=lambda p, x, y, z: CF(np.stack([x.v, y.v, z.v], 1), p.v)),
+                "Color3": tab(fromRGB=lambda *a: a, new=lambda *a: a), "Enum": Any("Enum"), "UDim2": Any("U"), "UDim": Any("U"), "Vector2": Any("U"),
+                "NumberSequence": Any("N"), "TweenInfo": tab(new=lambda *a: a), "RaycastParams": tab(new=lambda: Table()),
+                "Instance": tab(new=lambda c: Remote(c) if c == "RemoteEvent" else Part(c)), "Random": tab(new=rng),
+                "os": tab(clock=lambda: s.t), "typeof": self.typeof, "type": self.typeof, "require": require, "warn": lambda *a: s.log.append(("warn",) + a),
+                "coroutine": tab(create=Co, resume=lambda c: c.resume(), status=lambda c: c.status, close=lambda c: c.close(), **{"yield": co_yield}),
+                "task": tab(delay=lambda t, f, *a: s.delay(t, f, *a), spawn=lambda f, *a: s.spawn_task(f, *a), wait=lambda *a: co_yield()),
+                "table": tab(insert=insert, remove=remove, freeze=lambda t: t, clone=lambda t: Table(t)), "tostring": str, "tonumber": float,
+                "string": tab(format=lambda f, *a: f % a), "script": Path("script")}
+
+    @staticmethod
+    def typeof(v):
+        return "nil" if v is None else "boolean" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "string" if isinstance(v, str) else "table" if isinstance(v, dict) else "Instance"
+
+    # ---- what the client gets
+    def event(self, owner, kind, data=None):
+        self.bot.event(self, kind, data)
+        if hasattr(self, "client"):
+            self.client(owner, kind, data)
+
+    def start_client(self):
+        noop = lambda *a: None
+        self.modules["TimingRing"] = tab(new=lambda g: tab(show=lambda r, c: self.log.append(("ring", self.t, c["kind"])), hide=noop,
+                                                         result=lambda r, o, txt=None: self.log.append(("ringresult", self.t, o, txt))))
+        def words(card, icon, text):
+            assert len(text.split()) <= 6, text
+            self.log.append(("card", self.t, text))
+        self.modules["UISkin"] = tab(trialRow=lambda g: tab(show=noop, set=noop), taskCard=lambda g: tab(show=words, hide=noop))
+        self.modules["ConfigUI"] = tab(Colors=tab(Outline=0))
+        ctl = load("src/Client/Controllers/TrialController.luau", self.g)
+        ctl["Start"](ctl)
+
+    # ---- time
+    def attr(self, n): return self.player.attr.get(n)
+
+    def tick(self, dt=1 / 60):
+        self.t += dt
+        due = [x for x in self.later if x[0] <= self.t]
+        self.later = [x for x in self.later if x[0] > self.t]
+        for x in sorted(due, key=lambda x: x[:2]): x[2](*x[3])
+        self.root.set("CFrame", CF(None, self.pos + [0, 3, 0]))
+        for f in list(self.render): f(dt)
+
+    def play(self, limit=900):
+        T = self.Trial
+        near = V3(0, 0, 0)
+        T["step"](self.player, self.char, near)
+        self.player.attr["TrialChoosing"] = True
+        T["input"](self.player, "Pick", self.index, near)
+        self.center = np.array([40.0 * self.index, 0, 0])
+        self.pos = self.center + [0, 0, -8.0]
+        start, nxt, out = self.t, 0, None
+        while self.t - start < limit:
+            self.tick()
+            self.bot.move(self)
+            if self.t >= nxt:
+                nxt = self.t + 0.08
+                out = T["step"](self.player, self.char, V3(self.pos + [0, 3, 0]))
+                bad = [x for x in self.log if x[0] == "warn"]
+                if bad: raise RuntimeError(bad[0])
+                if self.attr("TrialWarning"): T["input"](self.player, "Ready", None, V3(self.pos)); self.began = self.t
+                if self.attr("BondReady"): out = "Passed"
+                if out: break
+        hearts = self.attr("TrialHearts")
+        T["clear"](self.player)
+        left = [k.p["Name"] for k in self.workspace.kids if k.p["Name"] in ("TrialMark", "Beam")]
+        self.tick(); self.tick()
+        assert not left or hasattr(self, "client"), left
+        assert not [k for k in self.workspace.kids if k.p["Name"] in ("TrialMark", "Beam")], "marks left behind"
+        return out or "TIMEOUT", hearts, self.t - self.began
+
+
+class Pl:
+    def __init__(self, s): self.s = s
+    def get(self, k): return self.s.player if k == "LocalPlayer" else lambda *a: Table({1: self.s.player})
+
+
+class RS:
+    def __init__(self, s, path): self.s, self.path = s, path
+    def get(self, k):
+        s = self.s
+        if k == "WaitForChild":
+            return lambda n: tab(OnClientEvent=Signal2(s)) if n == "TrialShow" else self.path(n)
+        return None
+
+
+class Signal2:
+    def __init__(self, s): self.s = s
+    def get(self, k): return lambda f: setattr(self.s, "client", f)
+
+
+class Bot:
+    """Late by `react` seconds to everything, presses `aim` seconds before the hit, walks 16 studs/s."""
+
+    def __init__(self, react=0.3, aim=0.2, mode="good", skill=1.0, seed=0):
+        self.react, self.aim, self.mode, self.skill = react, aim, mode, skill
+        self.r = np.random.default_rng(seed + 999)
+        self.strike = self.fires = self.goal = None
+        self.fires, self.cue, self.cue_at, self.order, self.lit, self.results = [], None, 0, [], "", []
+        self.practice_loss = False
+        self.nextmash = 0
+
+    def event(self, g, kind, d):
+        if kind == "Strike":
+            self.strike = dict(d, hit=d["at"] - 5000, dash=d["dash"])
+            self.strike["press"] = self.strike["hit"] - self.aim + float(self.r.normal(0, 0.1 / self.skill))
+        elif kind == "Stop": self.strike = None
+        elif kind == "Fire": self.fires.append((g.t + self.react, d["at"] - 5000 + g.C["FireDelay"], [p.v for _, p in d["points"].seq()]))
+        elif kind == "Result": self.results.append((g.t, d["result"], d.get("text"), bool(g.attr("TrialPractice"))))
+
+    def walk(self, g, to):
+        d = (to - g.pos) * [1, 0, 1]
+        n = np.linalg.norm(d)
+        if n > 0.05: g.pos = g.pos + d / n * min(n, 16 / 60)
+
+    def move(self, g):
+        cue = g.attr("TrialCue")
+        if cue != self.cue: self.cue, self.cue_at = cue, g.t
+        if self.mode == "idle": return
+        if self.mode == "mash":
+            if g.t >= self.nextmash:
+                self.nextmash = g.t + 0.35
+                g.Combat["press"](g.ent, g.t, False)
+            return
+        s = self.strike
+        if s and g.t >= s["press"]:
+            dash = s["dash"] if self.mode != "wrong" else not s["dash"]
+            g.Combat["press"](g.ent, g.t + 0.04, dash)
+            self.strike = None
+        beams = [k for k in g.workspace.kids if k.p["Name"] == "Beam"]
+        self.fires = [f for f in self.fires if f[1] > g.t - 0.1]
+        R = g.C["FireRadius"] + 1
+        burning = [p for f in self.fires if f[0] <= g.t for p in f[2]]
+        inside = any(np.linalg.norm((g.pos - p)[[0, 2]]) < R for p in burning)
+        free = lambda q: all(np.linalg.norm((q - p)[[0, 2]]) >= R for p in burning) and np.linalg.norm(q - g.center) < 24
+        target = None
+        if cue in ("Go", "Stir", "Freeze"):
+            moving = cue == "Go" if g.t - self.cue_at > self.react else cue != "Go"
+            scales = [k for k in g.workspace.kids if k.p["ClassName"] == "Part" and k.p["Transparency"] == 0 and k.p.get("Color") == (90, 255, 140) and k.p["Name"] == "Part"]
+            if moving and scales: target = min((k.p["Position"].v for k in scales), key=lambda q: np.linalg.norm(q - g.pos))
+        elif beams:
+            stones = [k for k in g.workspace.kids if any(x.p["ClassName"] == "BillboardGui" for x in k.kids)]
+            text = [k.kids[0].kids[0].p["Text"] for k in stones]
+            if cue == "Watch":
+                now = "".join(text)
+                if now == "1" and self.lit != "1": self.order = []
+                if now and now != self.lit: self.order.append(text.index(now))
+                self.lit = now
+            elif cue == "Walk" and self.order:
+                done = g.attr("TrialDone") if not g.attr("TrialPractice") else sum(1 for _ in [t for t in text if t])
+                n = max([int(t) for t in text if t] + [getattr(self, "n", 0) if not getattr(self, "fresh", True) else 0])
+                self.fresh, self.n = False, n
+                if n < len(self.order): target = stones[self.order[n]].p["Position"].v
+                if self.mode == "wrong": target = stones[(self.order[0] + 1) % 5].p["Position"].v
+            if cue != "Walk": self.fresh = True
+        elif g.t > 0 and not burning and np.linalg.norm(g.pos - g.center) > 12:
+            target = g.center + (g.pos - g.center) * 0.5
+        if inside:
+            best = [q for d in (4, 7, 10, 14, 18) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False) for q in [g.pos + d * np.array([math.cos(a), 0, math.sin(a)])] if free(q)]
+            if best: target = min(best, key=lambda q: np.linalg.norm(q - g.pos))
+        elif target is not None and burning:
+            d = target - g.pos
+            if not free(g.pos + d / max(np.linalg.norm(d), 1e-6)): target = None
+        if target is not None: self.walk(g, target)
+
+
+def one(index, seed, client=False, **bot):
+    b = Bot(seed=seed, **bot)
+    g = Game(index, seed, b)
+    if client: g.start_client()
+    return g, b, g.play()
+
+
+def main():
+    seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 3
+    names = ["Brown", "Green", "Navy", "Red", "White", "Black"]
+    for i, name in enumerate(names, 1):
+        for mode in ("good", "idle", "mash", "wrong"):
+            n = seeds if mode == "good" else 1
+            runs = [one(i, s, client=s == 0 and mode in ("good", "idle"), mode=mode) for s in range(n)]
+            res = collections.Counter(r[2][0] for r in runs)
+            free = all(not (r[2][1] is not None and False) for r in runs)
+            lost = collections.Counter(x[2] for r in runs for x in r[1].results if x[1] != "Good" and not x[3])
+            prac = collections.Counter(x[1] for r in runs for x in r[1].results if x[3])
+            print("%-6s %-5s %s  hearts %s  %3.0f s  practice %s  misses %s" % (name, mode, dict(res), [r[2][1] for r in runs], np.mean([r[2][2] for r in runs]), dict(prac), dict(lost)), flush=True)
+
+
+t = threading.Thread(target=main)
+t.start()
+t.join()

@@ -51,17 +51,17 @@ return table.freeze({
 			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 1.45, quick = {1.05, 1.35}, window = 0.38, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
 		}},
 	}),
-	-- Before a new kind of task: a card (icon from ConfigUI.Images, at most 6 words), then slow practice without hearts.
+	-- Before a new kind of task: a card (icon from ConfigUI.Images or a short symbol, at most 6 words), then slow practice without hearts.
 	-- Practice entries are tasks like the ones above; every entry is one try. No entry = card only.
 	CardTime = 2.6,
 	Cards = table.freeze({
 		Attacks = {icon = "Block", text = "Ring closes? Press Block!"},
 		AttacksDash = {icon = "Dash", text = "White: Block. Orange: Dash."},
-		Feint = {icon = "Heavy", text = "Some fake it. Wait!"},
-		Sneak = {icon = "Run", text = "Green: grab scales. Red: freeze!"},
-		Fire = {icon = "Fire", text = "Leave the circles before they fill!"},
-		Stones = {icon = "Fly", text = "Remember the order. Then walk it."},
-		StonesFire = {icon = "Fire", text = "Stones again. Watch out for fire!"},
+		Feint = {icon = "?", text = "Some are fakes. Wait!"},
+		Sneak = {icon = "Zz", text = "Green: grab. Red: freeze!"},
+		Fire = {icon = "Fire", text = "Leave before the circle fills!"},
+		Stones = {icon = "123", text = "Remember, then walk the order."},
+		StonesFire = {icon = "Fire", text = "Same again, but with fire!"},
 	}) :: {[string]: {icon: string, text: string}},
 	Practice = table.freeze({
 		Attacks = {{kind = "Attacks", count = 1, chain = {1, 1}, windup = 3, window = 0.8}},
