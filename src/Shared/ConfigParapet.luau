@@ -18,6 +18,12 @@ return table.freeze({
 	Lock = 0.32, Leap = 1.25, Height = 4, Margin = 1.5, Grace = 0.12,
 	CameraBack = 11, CameraUp = 5, LookAhead = 7, Roll = 0.085,
 	Width = 2.4, Thickness = 1.6, StoneLength = 10, Overlap = 0.3,
-	ArchSpacing = 40, LightLimit = 8, WetTime = 1.5, DryTime = 6,
+	ArchSpacing = 40, LightLimit = 8, WetTime = 1, DryTime = 1,
+	Rain = {
+		-- At most 10 overlapping batches of drops and 2 bursts of spray.
+		DropHz = 20, DropBatch = 3, DropLife = 0.48, DropSpeed = 55, WindAccel = 65,
+		SplashHz = 8, SplashBatch = 3, SplashLife = 0.18,
+		EdgeStreaks = 24, Slant = 0.36, Darken = 0.46, Shine = 0.24, Brightness = -0.045,
+	},
 	Streaks = 12, WarningLines = 4, Fade = 0.2, MessageTime = 2.5,
 })
