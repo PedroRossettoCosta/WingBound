@@ -2,11 +2,11 @@
 
 ## Phone · iPhone 7 landscape 667×375, actual viewport 666×374
 
-**FAIL · Developer / Input.** Hold real emulated Block at (525,266) before walking north from z960. At z917, 1.9 s into balance, button hidden but character Defending still true. Releasing during balance cleared it. Also reproduced with F held across a slip. No stuck defense after release. Distinguish active while held from a stuck latch.
+**FAIL · Developer / Input.** Hold real emulated Block at (525,266) before walking north from z960. At z917, 1.9 s into balance, button hidden but character Defending still true. Releasing during balance cleared it. In a second touch run holding continuously, replicated Defending remained true from z960 through the entire first span to checkpoint 1 (15.98 s), then false on touch release. No damage mitigation tested. Also reproduced with F held across a slip. No stuck defense after release. Distinguish active while held from a stuck latch.
 
 - **Pass** Jump, Block and Dash ring center offsets (0,0) pixels against real buttons of 70, 66 and 46 px. Words above button, readable with center covered. Jump and Block text gaps 51 and 49 px. Jump outer arc cropped at right edge at widest. Simulated touch, no physical thumb test.
 - **Pass in active trial** Navy test panel hidden on warning, practice, scored attacks through loss. Present for 89 frames during setup/approach before warning. Six combat controls hidden during balance, restored after slip, at piers and after LoadCharacterAsync. Jump stays visible.
-- **T-071 pass** visible streaks and WET immediately, deck darkened with sheen, clear path and meter. Streak opacity 0.01→0.58, deck reflectance 0.01→0.24 in ~1 s then back to zero. Dry 3558 frames / 59.30 s = 60.0 fps, wet 296 / 4.93 s = 60.0 fps. Studio RenderStepped excluding first 0.9 s of state changes. Rain message below quest. No confirmed wet Jump overlap in this phone run.
+- **T-071 pass** visible streaks and WET immediately, deck darkened with sheen, clear path and meter. Streak opacity 0.01→0.58, deck reflectance 0.01→0.24 in ~1 s then back to zero. Dry 3558 frames / 59.30 s = 60.0 fps, wet 296 / 4.93 s = 60.0 fps. Studio RenderStepped excluding first 0.9 s of weather changes. Rain message below quest. Repeat phone run caught active rain streaks with a readable Jump word, ring, center path and meter. Message cleared quest panel by 10 px.
 
 ## Sword · desktop, normal avatar, unmodified game camera at 9 studs
 
@@ -39,4 +39,12 @@ Black east terrain gap 8.80 studs at 14.217 s in the 13–16 s window and 11.63 
 |Black|1969|Pine_17 10.960 L 31.867s (417.8 21.8 88.5) to (408.2 18.2 92.3)|8.799 L 14.217s (510.4 71.3 70.8) to (518.0 66.9 71.8)|
 
 Each route from Pick through ~28 s orbit, south approach and landing. Each entry gives distance in studs, rig tip name L/R, time from SkyAt, world tip and surface coordinates. Both animated extreme wing vertices per frame, closest points on 116 live pine meshes and 82 terrain rays per tip excluding y≤1 floor. Approximate, no swept-volume or other approach guarantee.
+
+## Desktop rain and White stones
+
+**T-071 pass** at 2229×586. Rain label top y43 vs panel bottom y33. The message and WET were immediately noticeable. Pale edge streaks clear against the rocks, path and meter uninterrupted. Deck darkened with wet sheen. Streak opacity 0→0.58 and stone reflectance 0→0.24, both faded back over ~1 s. 400 wet frames with jump ring active. Frame rate dry 3215 / 53.58 s = 60.0 fps and wet 904 / 15.07 s = 60.0 fps. Studio capped near 60, no physical device performance inference.
+
+**White stones pass with repeat exception.** Practice showed both correct steps in green #5aff8c. Scored sequence 1,2,3,4,2 by physical stone. On reaching step 3, numbers 1 and 3 stayed green. The stone for step 2 dimmed after leaving it because it was still needed for step 5. Intentionally held a different stone on step 4, saw red #ff3228 and X while 1 and 3 remained green. Then Watch restarted. Source confirms the still-needed exception. UI Designer to confirm if all visited stones should instead stay green.
+
+Studio only, scripted steering and staged trial. No physical phone, actual thumb occlusion, gamepad, alternate avatar sizes or full trial reruns. No fixes, no pictures saved. Play stopped, simulator restored to default, DEMO3 confirmed Edit.
 
