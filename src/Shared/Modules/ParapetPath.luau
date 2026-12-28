@@ -32,11 +32,11 @@ end
 
 -- Pure step shared by authoritative simulation and local steering prediction.
 function Path.integrate(i: number, balance: number, lean: number, drift: number,
-	axis: number, wet: boolean, wind: number, dt: number): (number, number)
+	axis: number, wet: boolean, wind: number, dt: number, factor: number): (number, number)
 	local response = if wet then C.WetResponse else C.Response
 	lean += (axis-lean)*(1-math.exp(-response*dt))
-	local tip = C.Tip[i]*(if wet then C.WetTip else 1)
-	local push = -wind*C.GustForce[i] -- signed by source side, not push direction
+	local tip = C.Tip[i]*factor*(if wet then C.WetTip else 1)
+	local push = -wind*C.GustForce[i]*factor -- signed by source side, not push direction
 	balance += dt*(tip*balance+drift*C.Drift+lean*C.Correction+push)
 	return balance, lean
 end

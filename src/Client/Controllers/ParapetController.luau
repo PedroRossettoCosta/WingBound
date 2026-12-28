@@ -111,6 +111,7 @@ function Controller:Start()
 
 	local active, danger, pushing = false,false,false
 	local gust, balance, target, sent = 0,0,0,0
+	local factor, jumpWindow = 1,C.Window
 	local span, drift, walking = 1,0,false
 	local predicted, lean, correction = 0,0,0
 	local history: {{at: number, axis: number, dt: number}} = {}
@@ -126,7 +127,7 @@ function Controller:Start()
 				if sample.at > start then
 					local step = math.min(sample.dt,sample.at-start)
 					predicted, lean = Path.integrate(span,predicted,lean,drift,sample.axis,
-						rain.Enabled,if pushing then gust else 0,step)
+						rain.Enabled,if pushing then gust else 0,step,factor)
 				end
 			end
 			correction = balance-predicted
@@ -153,10 +154,11 @@ function Controller:Start()
 	player.CharacterRemoving:Connect(stop)
 
 	local function show(at: number, lead: number)
-		ring:show({at=at,lead=lead,window=C.Window,kind="Jump"})
+		ring:show({at=at,lead=lead,window=jumpWindow,kind="Jump"})
 	end
 	remote.OnClientEvent:Connect(function(event: string, a: any, b: any, push: boolean, wet: boolean, cf: CFrame,
-		i: number, serverLean: number, direction: number, moving: boolean, at: number)
+		i: number, serverLean: number, direction: number, moving: boolean, at: number,
+		serverFactor: number, serverWindow: number)
 		if event == "State" then
 			if not active then
 				active, pose = true,cf
@@ -181,6 +183,7 @@ function Controller:Start()
 				danger = false
 			end
 			shower(wet)
+			factor, jumpWindow = serverFactor,serverWindow
 			span, drift = i,direction
 			reconcile(a,serverLean,at,moving)
 		elseif event == "Stop" and active then
@@ -189,7 +192,7 @@ function Controller:Start()
 			cue = a
 			Sound.play("RingTick",nil)
 			show(a,b)
-			task.delay(math.max(0,a-C.Window-workspace:GetServerTimeNow()),function()
+			task.delay(math.max(0,a-jumpWindow-workspace:GetServerTimeNow()),function()
 				if cue == a then Sound.play("RingTick",nil) end
 			end)
 		elseif event == "Early" then
@@ -247,7 +250,7 @@ function Controller:Start()
 			end
 			table.insert(history,{at=now,axis=axis,dt=step})
 			predicted, lean = Path.integrate(span,predicted,lean,drift,axis,
-				rain.Enabled,if pushing then gust else 0,step)
+				rain.Enabled,if pushing then gust else 0,step,factor)
 			correction *= math.exp(-step/C.ReconcileTime)
 		end
 		balance = math.clamp(predicted+correction,-1,1)
