@@ -1,7 +1,7 @@
 """How each sword style carries its blade, on the real AnimController (see test_guard.py): standing, walking, jogging and
 sprinting in eight directions, then draw, sheathe, first swings, block and style switches.
 
-    python tools/luau/test_carry.py move|change [style ...] [body size ...]     (start one per style and size to go faster)
+    python tools/luau/test_carry.py move|change|after [style ...] [body size ...] [walk|jog|sprint, for after]     (start one per style and size to go faster)
 """
 import sys
 
@@ -36,6 +36,13 @@ def look(rows, g, up=0.0):
     return cut, low, ahead, mean, swing_
 
 
+def fastest(r):
+    """the quickest arm joint in one frame, and how many frames are over 60 degrees"""
+    a = G.turns(r)[:, 3:9]
+    i, j = np.unravel_index(a.argmax(), a.shape)
+    return "arm at most %3.0f deg/frame (%s, frame %d), over 60: %d" % (a.max(), rt.JOINT_ORDER[j + 3], i, (a.max(1) > 60).sum())
+
+
 def names(cut):
     c = {}
     for x in cut:
@@ -58,10 +65,11 @@ def move(g, style):
     print("  stand   sword touches %-40s | tip and pommel %.2f above ground | level and ahead %d | blade points %s, moves %.0f deg | right ankle %.1f right of left | left fist %.2f" % (
         names(cut), low, ahead, np.round(d, 2), sw, L[:, 1].min(), max(G.miss(x, 0.6) for x in r)), flush=True)
     for how in SPEEDS:
-        for deg in (range(0, 360, 45) if how != "sprint" else (0, 45, 315)):
+        for deg in range(0, 360, 45):
             going(g, how, deg)
             g.play({}, 0.7)
-            r = g.play({}, 1.0)
+            r = g.play({}, 2.0)
+            print("  %-6s %3d %s" % (how, deg, fastest(r)), flush=True)
             cut, low, ahead, d, sw = look(r, g)
             print("  %-6s %3d touches %-40s | low %.2f | level and ahead %d | points %s, moves %.0f | left fist %.2f" % (how, deg, names(cut), low, ahead, np.round(d, 2), sw, max(G.miss(x, 0.6) for x in r)), flush=True)
     going(g, "stand", 0)
@@ -114,6 +122,21 @@ def change(g, style):
             g.play({0: lambda g: g.model.attr.__setitem__("SwordStyle", style)}, 0.8)
 
 
+def after(g, style):
+    """a light, then off in every direction at different moments while the arm is still on its way back to the carry"""
+    for how in [a for a in sys.argv if a in SPEEDS] or SPEEDS:
+        for deg in range(0, 360, 45):
+            worst = []
+            for wait in np.arange(0, 0.8, 0.1):
+                going(g, "stand", 0)
+                g.play({}, 0.4)
+                g.play({0: swing("PlayerLight", 1)}, 0.55 + wait)
+                going(g, how, deg)
+                r = g.play({}, 0.6)
+                worst.append((G.turns(r)[:, 3:9].max(), "%s, off %.1f s after the light" % (fastest(r), wait)))
+            print("  %-6s %3d %s" % (how, deg, max(worst)[1]), flush=True)
+
+
 def main():
     T.patch()
     what = sys.argv[1]
@@ -122,7 +145,7 @@ def main():
             g = T.Game(G.BODIES[size])
             g.style(style)
             print("== %s, %s, %s" % (LABEL[style], size, what), flush=True)
-            dict(move=move, change=change)[what](g, style)
+            dict(move=move, change=change, after=after)[what](g, style)
 
 
 if __name__ == "__main__":
