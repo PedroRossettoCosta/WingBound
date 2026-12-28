@@ -25,19 +25,18 @@ local HAND_FORWARD = Vector3.new(0, 0, -1)
 
 -- Turning the hand around the handle does not move the blade, so that roll is free. closeFist picks it for the whole
 -- clip at once: the wrist bends as little as possible without the hand flicking round (shortest path over ROLL_STEPS
--- rolls per frame). Returns the hand's turn for each frame. tools/mocap/play_sword_set.py has the same sum.
+-- rolls per frame). base = the hand's turn per frame, already straight on the handle; returns it with the roll.
+-- tools/mocap/play_sword_set.py has the same sum. Heavy for a phone, so it runs beside the game: see rollHand.
 local ROLL_STEPS = 48
 local ROLL_REACH = 8 -- steps the roll may change in one frame
 local ROLL_CALM = 5 -- how much a turning hand costs against a bent wrist
-local function closeFist(wrists: { CFrame }, blade: Vector3): { CFrame }
-	local turn = CFrame.fromRotationBetweenVectors(HAND_FORWARD, blade)
+local function closeFist(base: { CFrame }, breathe: () -> ()): { CFrame }
 	local step = 2 * math.pi / ROLL_STEPS
-	local count = #wrists
-	local base: { CFrame }, twist: { number }, from: { { number } } = table.create(count), table.create(count), table.create(count)
+	local count = #base
+	local twist: { number }, from: { { number } } = table.create(count), table.create(count)
 	local cost: { number } = table.create(ROLL_STEPS, 0)
-	for f, wrist in wrists do
-		local hand = wrist.Rotation * turn
-		base[f] = hand
+	for f, hand in base do
+		breathe()
 		-- how far the hand turns around the handle by itself since the last frame
 		local spin = 0
 		if f > 1 then
@@ -94,20 +93,45 @@ local function closeFist(wrists: { CFrame }, blade: Vector3): { CFrame }
 	return out
 end
 
-function MocapPlayer.get(name: string): Clip?
-	local cached = _cache[name]
-	if cached then
-		return cached
+-- Work beside the game: after LOAD_BUDGET seconds in one frame, wait for the next.
+local LOAD_BUDGET = 0.002
+local function breather(): () -> ()
+	local from = os.clock()
+	return function()
+		if os.clock() - from > LOAD_BUDGET then
+			task.wait()
+			from = os.clock()
+		end
 	end
+end
+
+-- Second half of loading a sword clip. Until it is done the clip plays with the hand straight on the handle, only with
+-- a more bent wrist; then the better turns take their place in the same clip.
+local function rollHand(clip: Clip, wristIndex: number, breathe: () -> ())
+	local base: { CFrame } = table.create(#clip.frames)
+	for f, cfs in clip.frames do
+		base[f] = cfs[wristIndex]
+	end
+	for f, cf in closeFist(base, breathe) do
+		clip.frames[f][wristIndex] = cf
+	end
+	_cache[clip.name .. "_MirrorBody"], _cache[clip.name .. "_Mirror"] = nil, nil -- copies of the old turns
+end
+
+-- Reads a clip. Second result: the wrist's index when rollHand still has to run.
+local function build(name: string, breathe: (() -> ())?): (Clip?, number?)
 	local module = folder:FindFirstChild(name)
 	if not module or not module:IsA("ModuleScript") then
-		return nil
+		return nil, nil
 	end
 	local raw = require(module) :: any
 	local frames: { { CFrame } } = table.create(#raw.frames)
 	local rootIndex = table.find(raw.joints, "Root")
 	local wristIndex = table.find(raw.joints, "RightWrist")
 	for f, row in raw.frames do
+		if breathe then
+			breathe()
+		end
 		local cfs: { CFrame } = table.create(#raw.joints)
 		for j = 1, #raw.joints do
 			local q = (j - 1) * 4
@@ -122,13 +146,11 @@ function MocapPlayer.get(name: string): Clip?
 	end
 	local grip: CFrame = raw.grip
 	local blade = grip.Rotation * Vector3.new(0, -1, 0)
-	if wristIndex and blade:Dot(HAND_FORWARD) > 0.5 then -- a sword clip (the others carry no grip)
-		local wrists: { CFrame } = table.create(#frames)
-		for f, cfs in frames do
-			wrists[f] = cfs[wristIndex]
-		end
-		for f, cf in closeFist(wrists, blade) do
-			frames[f][wristIndex] = cf
+	local isSword = wristIndex ~= nil and blade:Dot(HAND_FORWARD) > 0.5 -- the others carry no grip
+	if wristIndex and isSword then
+		local turn = CFrame.fromRotationBetweenVectors(HAND_FORWARD, blade)
+		for _, cfs in frames do
+			cfs[wristIndex] = cfs[wristIndex] * turn
 		end
 		grip = FIST_GRIP
 	end
@@ -141,8 +163,38 @@ function MocapPlayer.get(name: string): Clip?
 		strikes = raw.strikes,
 		frames = frames,
 	}
-	_cache[name] = clip
+	return clip, if isSword then wristIndex else nil
+end
+
+function MocapPlayer.get(name: string): Clip?
+	local cached = _cache[name]
+	if cached then
+		return cached
+	end
+	local clip, wristIndex = build(name)
+	if clip then
+		_cache[name] = clip
+		if wristIndex then
+			task.spawn(rollHand, clip, wristIndex, breather())
+		end
+	end
 	return clip
+end
+
+-- Load clips ahead of time, a little per frame, one after the other. Yields.
+function MocapPlayer.prepare(names: { string })
+	local breathe = breather()
+	for _, name in names do
+		if not _cache[name] then
+			local clip, wristIndex = build(name, breathe)
+			if clip and not _cache[name] then -- someone may have needed it meanwhile (get)
+				_cache[name] = clip
+				if wristIndex then
+					rollHand(clip, wristIndex, breathe)
+				end
+			end
+		end
+	end
 end
 
 -- Mirror a CFrame across the character's YZ plane (left <-> right).
