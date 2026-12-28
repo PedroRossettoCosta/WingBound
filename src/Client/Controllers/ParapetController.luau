@@ -215,7 +215,8 @@ function Controller:Start()
 
 	local function stop(removing: Model?)
 		active, danger, cue = false,false,0
-		sent, correction, sequence, ack = -math.huge,0,0,0
+		-- Keep sequence monotonic across runs so a late Move cannot mask new input.
+		sent, correction, ack = -math.huge,0,0
 		rendered = nil
 		table.clear(history)
 		if director then director:stop() end
