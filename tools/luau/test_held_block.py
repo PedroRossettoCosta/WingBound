@@ -39,7 +39,7 @@ local MOVE, STAMINA = Config.Movement, Config.Stamina
 """
 code += part(server, "local function isAlive", "local function pingAllowance")
 code += part(server, "local function recordTrialDefense", "local function pushBack")
-code += part(server, "local function beginGuard", "local function findTargets")
+code += part(server, "local function publishGuardReady", "local function findTargets")
 code += part(server, "function CombatService.isBusy", "function CombatService.register")
 code += "local function spawn(model, player, humanoid, root)\n"
 code += part(server, "local maximum = if model", "-- NPCs (except")
@@ -78,7 +78,7 @@ def setup():
         math=Table(huge=float("inf"), max=max, min=min, floor=int),
         table=Table(freeze=lambda t: t, insert=lambda t, v: t.update({len(t)+1: v}),
                     clear=Table.clear, remove=remove),
-        typeof=lambda v: "string" if isinstance(v, str) else "other",
+        typeof=lambda v: "string" if isinstance(v, str) else "number" if isinstance(v, (float, int)) else "other",
         Vector3=Table(new=lambda *_: Table(Magnitude=0)),
         QuestConfig=Table(LessonPressIgnoresCooldown=True),
     ))
@@ -195,6 +195,8 @@ for delay, window in ((0, .30), (.71, .15), (.71, 0), (1.01, .30)):
     advance(delay)
     press("DefendDown")
     assert hero["parryWindow"] == window
+    if window == .15:
+        assert abs(hero["model"]["GuardReadyAt"] - 11.5) < 1e-6
     assert (hero.get("defendPressAt") is not None) == (window > 0)
     press("DefendUp")
 press("DefendDown")
@@ -205,6 +207,7 @@ press("DefendDown")
 advance(.299)
 hit()
 assert events[-1][1] == "Parry"
+assert hero["model"]["GuardReadyAt"] == time + .25
 hit()
 assert events[-1][1] == "Block"
 
@@ -280,45 +283,164 @@ class Signal:
             listener(*args)
 
 
-def character():
-    signal = Signal()
-    return obj(GetAttributeChangedSignal=lambda _, name: signal), signal
-
-
-model, changed = character()
-local = obj(Character=model, CharacterAdded=Signal(), CharacterRemoving=Signal())
-controller = Table(isDefending=False)
-sent = []
-states = Table(Begin=1, End=2, Cancel=3)
-inputs = dict(InputController=controller, _player=local,
-              Enum=Table(UserInputState=states, ContextActionResult=Table(Sink=0)),
-              A=Table(DefendDown="DefendDown", DefendUp="DefendUp"),
-              _remote=Table(FireServer=lambda _, action: sent.append(action)))
-listeners = (part(client, "local function send(", "local function getCharacterParts")
+listeners = (part(client, "local combat =", "local function getCharacterParts")
              + part(client, "local function onDefend(", "local function onLight(")
              + "local _sprintToggled = false\n"
-             + part(client, "local guardConnection:", "\nend\n\nreturn InputController")
-             + "InputController.press = onDefend")
-Run("client", inputs).block(Parser(listeners, "client").block("<eof>"), Env())
-controller["press"]("WB_Defend", states["Begin"])
-assert sent == ["DefendDown"] and not controller["isDefending"]
-model["Defending"] = True
-changed.fire()
-assert controller["isDefending"]
-controller["press"]("WB_Defend", states["Cancel"])
-assert sent[-1] == "DefendUp"
-model["Defending"] = False
-changed.fire()
-assert not controller["isDefending"]
-model["Defending"] = True
-changed.fire()
-local["CharacterRemoving"].fire(model)
-assert not controller["isDefending"] and not changed.listeners
-local["Character"], new_signal = character()
-local["CharacterAdded"].fire(local["Character"])
-changed.fire()
-assert not controller["isDefending"]
-local["Character"]["Defending"] = True
-new_signal.fire()
-assert controller["isDefending"]
-print("Hit boundary, parried swing, NPC guard, client confirmation, cancel and character replacement passed")
+             + part(client, 'Net.get("CombatFX").OnClientEvent:', "\nend\n\nreturn InputController")
+             + "InputController.press = onDefend\nInputController.send = send")
+binding = Parser(listeners, "client").block("<eof>")
+states = Table(Begin=1, End=2, Cancel=3)
+wire = Table()
+Run("net", dict(Net=wire, table=Table(freeze=lambda t: t))).block(
+    Parser(part(net, "Net.Actions =", "local REMOTES"), "net").block("<eof>"), Env())
+
+
+def character():
+    signals = {}
+    return obj(HasSword=True, GetAttributeChangedSignal=lambda _, k: signals.setdefault(k, Signal())), signals
+
+
+def connect(delay):
+    """Delay the real Down/Up handler and replicated attributes by half a round trip each."""
+    global model, signals, local, controller, fx, drop, observed
+    setup()
+    model, signals = character()
+    original, watchers = model, signals
+    local = obj(Character=model, CharacterAdded=Signal(), CharacterRemoving=Signal(),
+                GetNetworkPing=lambda _: delay)
+    controller = Table(isDefending=False)
+    observed, drop, fx = [], False, Signal()
+
+    def transmit(_, action, *args):
+        def receive():
+            api["press"](player, action, *args)
+            api["tick"](0)
+        if not drop:
+            timers.append((time + delay / 2, receive))
+
+    def replicate(m, key, value):
+        m[key] = value
+
+        def arrive():
+            original[key] = value
+            if key in watchers:
+                watchers[key].fire()
+                observed.append(controller["isDefending"])
+        timers.append((time + delay / 2, arrive))
+
+    hero["model"]["SetAttribute"] = replicate
+    inputs = dict(InputController=controller, _player=local, Config=cfg,
+                  Workspace=Table(GetServerTimeNow=lambda _: time),
+                  Enum=Table(UserInputState=states, ContextActionResult=Table(Sink=0)),
+                  A=wire["Actions"], Net=Table(FX=wire["FX"], get=lambda _: Table(OnClientEvent=fx)),
+                  table=Table(clear=Table.clear, insert=lambda t, v: t.update({len(t)+1: v})),
+                  task=Table(delay=lambda dt, fn: timers.append((time + dt, fn))),
+                  math=Table(max=max), _remote=Table(FireServer=transmit))
+    Run("client", inputs).block(binding, Env())
+
+
+def button(state, visible):
+    controller["press"]("WB_Defend", states[state])
+    assert controller["isDefending"] == visible, (state, time, visible)
+
+
+def check(dt, visible):
+    advance(dt)
+    assert controller["isDefending"] == visible, (time, visible, observed)
+
+
+for delay in (0, .100, .250):
+    connect(delay)
+    button("Begin", True)
+    check(delay + .001, True)
+    check(.7, True)
+    assert all(observed), "confirmation flicker"
+    button("End", False)
+    check(delay + .001, False)
+
+    connect(delay)
+    controller["send"]("Light")
+    button("Begin", False)
+    check(delay / 2 + .001, False)
+    fx.fire("Windup", model, None, Table(attack="PlayerLight", t=10 + delay / 2))
+    check(.248, False)
+    advance(.002)
+    block_only()
+    check(delay / 2 + .001, True)
+    button("End", False)
+
+    connect(delay)
+    button("Begin", True)
+    button("Cancel", False)
+    check(delay + .01, False)
+    assert not any(observed), "quick tap reappeared"
+
+    connect(delay)
+    for i in range(6):
+        button("Begin", i == 0)
+        advance(.025)
+        button("End", False)
+        check(.025, False)
+    check(delay + .01, False)
+    assert hero["parryWindow"] == 0 and hero.get("defendPressAt") is None
+
+    connect(delay)
+    button("Begin", True)
+    fx.fire("Hit", model, None, Table())
+    assert not controller["isDefending"]
+    check(delay + .001, True)
+
+    connect(delay)
+    button("Begin", True)
+    local["CharacterRemoving"].fire(model)
+    assert not any(s.listeners for s in signals.values())
+    local["Character"], _ = character()
+    local["CharacterAdded"].fire(local["Character"])
+    check(delay + .8, False)
+    button("Begin", True)
+
+    connect(delay)
+    drop = True
+    button("Begin", True)
+    check(.399 + delay, True)
+    check(.002, False)
+
+    connect(delay)
+    player["Mounted"] = True
+    button("Begin", True)
+    check(delay + .001, False)
+
+    # A new tap during cooldown must not inherit the first tap's delayed confirmation.
+    connect(delay)
+    button("Begin", True)
+    button("End", False)
+    button("Begin", False)
+    if delay:
+        check(delay - .001, False)
+    check(.002, True)
+    assert hero.get("defendPressAt") is None
+    button("End", False)
+
+    for attr in ("Broken", "Stunned", "SheathBusy"):
+        connect(delay)
+        model[attr] = True
+        button("Begin", False)
+        button("End", False)
+
+    connect(delay)
+    fx.fire("Stagger", model, None, .5)
+    button("Begin", False)
+    button("End", False)
+
+    # Force the opposite attribute order. Guard must not dip between updates.
+    connect(delay)
+    drop = True
+    button("Begin", True)
+    model["GuardReply"] = 1
+    signals["GuardReply"].fire()
+    assert controller["isDefending"]
+    model["Defending"] = True
+    signals["Defending"].fire()
+    check(.8, True)
+
+    print(f"{delay*1000:.0f} ms: normal, windup, tap, spam, hit, respawn, timeout and refusal passed")

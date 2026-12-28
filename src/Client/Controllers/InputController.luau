@@ -26,7 +26,7 @@ local A = Net.Actions
 
 local InputController = {}
 
--- AnimController reads the server-confirmed guard, including delayed blocks.
+-- Visual only. Damage, parries and delayed blocks are decided by CombatService.
 InputController.isDefending = false
 
 local _player = Players.LocalPlayer
@@ -34,8 +34,102 @@ local _remote: RemoteEvent
 local _sprintToggled = false
 local _dashReadyAt = 0
 
+local combat = Config.Combat
+local pressId = 0
+local held, predicting = false, false
+local swingUntil, staggerUntil, parryReady = 0, 0, 0
+local guardConnections: {RBXScriptConnection} = {}
+
+local function guardLocked(character: Model): boolean
+	return character:GetAttribute("Stunned") == true or character:GetAttribute("Broken") == true
+		or character:GetAttribute("SheathBusy") == true
+end
+
+local function refreshGuard()
+	local character = _player.Character
+	if not held or not character or guardLocked(character) then
+		predicting, InputController.isDefending = false, false
+		return
+	end
+	local reply = character:GetAttribute("GuardReply")
+	local confirmed = reply == pressId and character:GetAttribute("Defending") == true
+	-- Keep prediction through either replication order. Never accept an earlier tap.
+	if confirmed or reply == -pressId then predicting = false end
+	InputController.isDefending = predicting or confirmed
+end
+
+local function watchGuard(character: Model?)
+	for _, connection in guardConnections do connection:Disconnect() end
+	table.clear(guardConnections)
+	held, predicting, InputController.isDefending = false, false, false
+	swingUntil, staggerUntil, parryReady = 0, 0, 0
+	if not character then return end
+	for _, name in {"Defending", "GuardReply", "Stunned", "Broken", "SheathBusy"} do
+		table.insert(guardConnections, character:GetAttributeChangedSignal(name):Connect(refreshGuard))
+	end
+end
+
+local function guardFX(kind: string, actor: Model?, _other: Model?, extra: any)
+	if not actor or actor ~= _player.Character then return end
+	local t = Workspace:GetServerTimeNow()
+	if kind == Net.FX.Windup then
+		local attack = (Config.Attacks :: any)[extra.attack]
+		swingUntil = extra.t + attack.windup + attack.recovery
+		if predicting and t < swingUntil then
+			predicting = false
+			refreshGuard()
+		end
+	elseif kind == Net.FX.Parry then
+		parryReady = t + combat.PARRY_SUCCESS_COOLDOWN
+	elseif kind == Net.FX.Hit or kind == Net.FX.Stagger or kind == Net.FX.PostureBreak then
+		if kind ~= Net.FX.Hit then staggerUntil = math.max(staggerUntil, t + extra) end
+		predicting = false
+		refreshGuard()
+	end
+end
+
+local function pressGuard()
+	if held then return end
+	held = true
+	pressId = pressId % combat.GUARD_REQUEST_MAX + 1
+	local id = pressId
+	local character = _player.Character
+	local t = Workspace:GetServerTimeNow()
+	if character and not guardLocked(character) and t >= swingUntil and t >= staggerUntil then
+		-- The local deadline covers taps sent before T-043's server deadline arrives.
+		predicting = t >= parryReady and t >= (character:GetAttribute("GuardReadyAt") or 0)
+		parryReady = t + combat.PARRY_COOLDOWN
+	end
+	refreshGuard()
+	_remote:FireServer(A.DefendDown, id)
+	if predicting then
+		task.delay(combat.GUARD_CONFIRM_TIMEOUT + _player:GetNetworkPing(), function()
+			if id == pressId and predicting then
+				predicting = false
+				refreshGuard()
+			end
+		end)
+	end
+end
+
 local function send(action: string)
-	if action ~= A.DefendUp and action ~= A.SprintOff and (_player:GetAttribute("Balancing") or _player:GetAttribute("ChoosingStyle") or _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted")) then return end
+	if action == A.DefendUp then
+		held = false
+		refreshGuard()
+	elseif action ~= A.SprintOff and (_player:GetAttribute("Balancing") or _player:GetAttribute("ChoosingStyle")
+		or _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted")) then
+		return
+	end
+	if action == A.DefendDown then
+		pressGuard()
+		return
+	elseif action == A.Light or action == A.Heavy then
+		-- Cover the interval before our authoritative Windup reaches the client.
+		local character = _player.Character
+		local weapon = if character and character:GetAttribute("HasSword") then "Player" else "Fist"
+		local attack = (Config.Attacks :: any)[weapon .. action]
+		swingUntil = Workspace:GetServerTimeNow() + attack.windup + attack.recovery
+	end
 	_remote:FireServer(action)
 end
 
@@ -251,20 +345,7 @@ function InputController:Start()
 		end
 	end)
 
-	local guardConnection: RBXScriptConnection? = nil
-	local function watchGuard(character: Model?)
-		if guardConnection then
-			guardConnection:Disconnect()
-			guardConnection = nil
-		end
-		InputController.isDefending = false
-		if not character then return end
-		local function refresh()
-			InputController.isDefending = _player.Character == character and character:GetAttribute("Defending") == true
-		end
-		guardConnection = character:GetAttributeChangedSignal("Defending"):Connect(refresh)
-		refresh()
-	end
+	Net.get("CombatFX").OnClientEvent:Connect(guardFX)
 	_player.CharacterRemoving:Connect(function() watchGuard(nil) end)
 	_player.CharacterAdded:Connect(function(character)
 		_sprintToggled = false

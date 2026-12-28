@@ -53,6 +53,7 @@ export type Entity = {
 	exhausted: boolean,
 
 	defending: boolean,
+	guardRequest: number, -- visual acknowledgement only, never used in combat decisions
 	guardHeld: boolean, -- player input survives windup and stun, never a respawn
 	yardPressUsed: boolean,
 	lessonPressAt: number?, -- a lesson block need not be a combat parry
@@ -304,6 +305,19 @@ local function pushBack(e: Entity, away: Vector3)
 	end
 end
 
+-- Earliest next press with a parry window. Mirror T-043 for visual prediction
+-- without letting the client decide whether a press earns a parry.
+local function publishGuardReady(e: Entity, t: number)
+	local ready = e.parryCooldownUntil
+	local misses = e.missedPresses
+	if #misses >= 2 then
+		local reset = e.lastGuardPress + COMBAT.PARRY_RESET
+		local expire = misses[#misses - 1] + COMBAT.PARRY_MISS_HISTORY
+		ready = math.max(ready, math.min(reset, expire))
+	end
+	e.model:SetAttribute("GuardReadyAt", workspace:GetServerTimeNow() + (ready - t))
+end
+
 -- Count the current press provisionally. Only a successful contact removes it.
 local function beginGuard(e: Entity, t: number)
 	local misses = e.missedPresses
@@ -316,6 +330,7 @@ local function beginGuard(e: Entity, t: number)
 	e.defendPressAt = if t >= e.parryCooldownUntil and e.parryWindow > 0 then t else nil
 	table.insert(misses, t)
 	e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
+	publishGuardReady(e, t)
 end
 
 local function current(e: Entity): boolean
@@ -380,6 +395,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 			if target.player then
 				table.remove(target.missedPresses)
 				target.parryCooldownUntil = t + COMBAT.PARRY_SUCCESS_COOLDOWN
+				publishGuardReady(target, t)
 			end
 			if not canInterrupt(target, attacker) then
 				fx(Net.FX.Parry, target.model, attacker.model)
@@ -1010,6 +1026,7 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		lastStaminaUse = 0,
 		exhausted = false,
 		defending = false,
+		guardRequest = 0,
 		guardHeld = false,
 		yardPressUsed = false,
 		lessonPressAt = nil,
@@ -1096,7 +1113,7 @@ local function rateLimited(e: Entity): boolean
 	return e.actionCount > MAX_ACTIONS_PER_SECOND
 end
 
-local function onAction(player: Player, action: unknown)
+local function onAction(player: Player, action: unknown, request: unknown?)
 	if typeof(action) ~= "string" or (Net.Actions :: any)[action] == nil then
 		return
 	end
@@ -1106,6 +1123,11 @@ local function onAction(player: Player, action: unknown)
 	-- Count every input. A release can only clear an existing hold, even at the cap.
 	if rateLimited(e) and not (action == Net.Actions.DefendUp and e.guardHeld) then
 		return
+	end
+	-- An optional press number lets the owner discard late replies to quick taps.
+	if action == Net.Actions.DefendDown and not e.guardHeld then
+		e.guardRequest = if typeof(request) == "number" and request > 0 and request <= COMBAT.GUARD_REQUEST_MAX
+			and request % 1 == 0 then request else 0
 	end
 	local t = now()
 
@@ -1191,7 +1213,7 @@ end
 
 -- Same path as the Action remote (used by automated playtests; validates like a real client message).
 function CombatService.handleAction(player: Player, action: unknown)
-	onAction(player, action)
+	onAction(player, action, nil)
 end
 
 -- ===== per-frame update =====
@@ -1270,6 +1292,10 @@ local function update(dt: number)
 		setAttr(model, "Posture", math.floor(e.posture + 0.5))
 		setAttr(model, "Stamina", math.floor(e.stamina + 0.5))
 		setAttr(model, "Defending", e.defending)
+		if e.player and e.guardRequest ~= 0 then
+			-- Negative means refused or still waiting. A queued hold turns positive on block.
+			setAttr(model, "GuardReply", if e.defending then e.guardRequest else -e.guardRequest)
+		end
 		setAttr(model, "Stunned", isStunned(e))
 		setAttr(model, "AttackLocked", isAttackLocked(e))
 		setAttr(model, "Pressured", isPressured(e))
