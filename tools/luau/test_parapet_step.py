@@ -188,13 +188,17 @@ def rules():
         assert api["completed"][player] == expected and player not in api["runs"]
 
 
-def net_test(ms):
+def net_test(span, ms, previous):
     global clock
     rng.seed(32)
     dt=1/60
     transit=ms/2000
     dirs.clear()
-    r=start(2)
+    r=start(span)
+    assert (r["before"], r["after"]) == (10, 5)
+    if previous:
+        api["input"](player, "Move", 0, previous)
+    last = previous
     s=r["state"]
     maxErr=0; maxMove=0; maxWalk=0
     prior=None
@@ -203,11 +207,15 @@ def net_test(ms):
         clock=(k+1)*dt
         while dirs and dirs[0][0]+transit<=clock+1e-8:
             _,v,seq=dirs.pop(0)
+            assert seq > last
+            last = seq
             api['input'](player,'Move',v,seq)
-        if s['pose']=='Edge' and clock>r['deadline']-.3 and not r['pressed']:api['input'](player,'Jump',None)
+        needs_jump = s["pose"] == "Edge" or (span == 4 and s["pose"] == "Leap")
+        if needs_jump and clock > r["deadline"]-.3 and not r["pressed"]:
+            api["input"](player, "Jump", None)
         api['advance'](player,r,dt,clock)
         if player not in api['runs']:
-            assert api['completed'][player]==2,(ms,'fell',s)
+            assert api['completed'][player]==span,(ms,'fell',s)
             break
         while events and events[0][0]+transit<=clock+1e-8:
             _,event,*args=events.pop(0)
@@ -227,15 +235,23 @@ def net_test(ms):
             maxErr=max(maxErr,abs(char['Balance']-s['balance']))
         prior=pos
         lastPose=pose
-    assert api["completed"][player] == 2
+    assert api["completed"][player] == span
     assert {"Set","Reach","Plant","Edge","Leap","Land"} <= poses
-    assert maxErr < .06 and maxWalk < .13 and maxMove < .19, (ms,maxErr,maxWalk,maxMove)
+    # Bound a leap frame by the steepest arc tangent and pose clock rate.
+    # Include the lateral bend of the path in the horizontal speed.
+    slope = abs(C["Bend"][span]) * math.pi / P["length"](span)
+    horizontal = (C["Gap"] + 2*C["Margin"]) * math.hypot(1, slope)
+    leap_limit = math.hypot(horizontal, 4*C["Height"]) * dt*C["CatchUp"]/C["Leap"]
+    assert maxErr < .06 and maxWalk < .13 and maxMove <= leap_limit, (ms,maxErr,maxWalk,maxMove)
     capture['stop'](char)
-    print(ms,round(clock,2),len(poses),round(maxErr,5),round(maxWalk,5),round(maxMove,5),flush=True)
+    print(span,ms,round(clock,2),len(poses),round(maxErr,5),round(maxWalk,5),round(maxMove,5),flush=True)
+    return last
 
 
 if __name__ == "__main__":
     rules()
-    print("RTT(ms) duration(s) poses meter_error walk_max travel_max")
-    for delay in (0,100,200,300):
-        net_test(delay)
+    print("span RTT(ms) duration(s) poses meter_error walk_max travel_max")
+    previous = 0
+    for span in (2, 3, 4):
+        for delay in ((0, 200, 100, 300) if span == 2 else (0, 200)):
+            previous = net_test(span, delay, previous)
