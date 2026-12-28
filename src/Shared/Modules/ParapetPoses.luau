@@ -314,7 +314,9 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 
 	-- ===== the foot that moves =====
 	local landYaw = toesOut(moving, 5 + 4 * vary(step, 3))
-	local land = spot(self, moving, self.start, STEP * 1.5, landYaw)
+	-- one step ahead of the other foot; if that one landed short, catch up over a few steps
+	local from = ((standing.toe + self.facing * Vector3.new(0, 0, standing.ankle.Z)) - self.start):Dot(self.look)
+	local land = spot(self, moving, self.start, math.clamp(STEP * 1.5, from + STEP * 0.7, from + STEP * 1.1), landYaw)
 	local over = land - self.look * (0.1 * S) + Vector3.new(0, HOVER_HEIGHT * S, 0)
 	local swinging = 0 -- how free the foot is, for the near-fall
 	local lateral = Vector3.new(-self.look.Z, 0, self.look.X)
@@ -364,8 +366,8 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local w = near * swinging * S
 		local away = moving.sign ~= self.side
 		moving.toe += lateral * (moving.sign * w * (if away then 1.2 else 0.45))
-			+ self.look * (w * (if away then -0.45 else -0.1))
-			+ Vector3.new(0, w * (if away then 0.62 else 0.45) + 0.1 * w * math.sin(t * 9), 0)
+			+ self.look * (w * (if away then -0.45 else 0.1))
+			+ Vector3.new(0, w * (if away then 0.62 else 0.6) + 0.1 * w * math.sin(t * 9), 0)
 	end
 
 	-- ===== where the weight is =====
@@ -420,16 +422,18 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local crouch = smooth(0.5, 0.95, u)
 		over1 = 0
 		along = mix((As + Am) / 2, Am, 0.3 * smooth(0, 0.3, u) - 0.15 * crouch)
-		sink = mix(0.26, 0.76, crouch) + 0.015 * math.sin(t * 5)
+		sink = mix(0.26, 0.7, crouch) + 0.015 * math.sin(t * 5)
 		pitch, bend = mix(-6, -20, crouch), mix(mix(-10, -24, hill(0, 0.15, 0.25, 0.42, u)), -46, crouch)
 		nod = mix(mix(-12, -52, hill(-0.05, 0.08, 0.24, 0.4, u)), 2, smooth(0.26, 0.4, u))
-		heel = mix(12, 30, crouch)
+		heel = mix(12, 40, crouch)
 		open, reach, elbow = mix(72, 48, crouch), mix(6, -62, crouch), mix(24, 14, crouch)
 	elseif pose == "Leap" then
 		local push = smooth(0, TAKEOFF * 1.3, u)
 		local fold = smooth(0.62, 0.95, u)
+		-- short legs bend more to reach both spots
+		local tuck = (self.length - math.sqrt(math.max(0, (self.length * STRETCH) ^ 2 - (STEP / 2) ^ 2))) / S
 		over1, along = 0, mix(mix((As + Am) / 2, 0.35 * S, push), 0, smooth(TAKEOFF, 0.4, u))
-		sink = mix(mix(0.76, -0.02, push), 0.3, fold)
+		sink = mix(mix(0.7, -0.02, push), math.max(0.3, tuck + 0.03), fold)
 		pitch, bend = mix(-14, -8, push) - 8 * fold, mix(mix(-34, -4, push), -20, fold)
 		nod = mix(-4, -26, smooth(0.45, 0.8, u))
 		yaw = moving.sign * 10 * push * (1 - fold)
@@ -438,10 +442,10 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	else -- Land
 		local drop = smooth(-0.05, 0.13, u) * (1 - smooth(0.42, 0.98, u))
 		over1, along = 0, mix((As + Am) / 2, Am, 0.16)
-		sink = 0.27 + 0.6 * drop
+		sink = 0.27 + 0.47 * drop
 		pitch, bend = -6 - 14 * drop, -7 - 42 * drop
 		nod = mix(mix(-26, -34, drop), -6, smooth(0.45, 0.8, u))
-		heel = 12 + 22 * drop
+		heel = 12 + 32 * drop
 		open, reach, elbow = 80 + 8 * drop - 10 * hill(0.5, 0.7, 0.8, 1, u), 6 + 12 * drop, 24 - 8 * drop
 	end
 
@@ -453,6 +457,9 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	open += 5 * near + 8 * gasp - 34 * sigh
 	elbow += -8 * near + 26 * sigh
 	reach += 8 * sigh
+
+	-- thick short legs cannot fold as far: their knees would go into the stone
+	if gap then sink -= 2.2 * math.max(0, standing.long / self.length - 0.53) * math.clamp((sink - 0.3) / 0.3, 0, 1) end
 
 	-- ===== hips =====
 	local roll = -7 * hips
@@ -476,6 +483,8 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	-- ===== feet =====
 	local feet: { [string]: CFrame } = {}
 	local behind = if ahead(standing, standing.toe) < Am then standing else moving
+	-- a leg that is left far behind comes up on its toes instead of pulling the hips down
+	heel = math.max(heel, 46 * smooth(0.42, 0.72, (-hz - ahead(behind, behind.toe)) / self.length))
 	for side, leg in self.legs do
 		if pose == "Leap" then
 			-- pushed off until the leg is straight, then a long stride in the air, then both reach for the stone
@@ -561,7 +570,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	local headRot = rot(
 		follow(self.nod, nod, 9, 0.85),
 		follow(self.turn, 3 * vary(step, 12) + 5 * drift(t * 0.4, 6), 6, 1),
-		0.35 * chestRoll
+		(0.35 + 0.35 * near) * chestRoll
 	)
 	out.Neck = chestRot:Inverse() * headRot
 
@@ -572,7 +581,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local n = if sign > 0 then 10 else 20
 		local alive = (if gap then 0.45 else 1) * (0.7 + 0.6 * busy)
 		-- the line of the arms tips with the body, more than the body: the high arm is the counterweight
-		local lift = open - sign * 24 * arms + alive * 11 * drift(t * 0.9, n) + 10 * vary(step, n)
+		local lift = open - sign * (24 - 10 * near) * arms + alive * 11 * drift(t * 0.9, n) + 10 * vary(step, n)
 		local swing = reach + alive * 13 * drift(t * 0.75, n + 1) + 10 * vary(step, n + 1) - sign * 8 * chest
 		local crook = elbow + alive * 10 * drift(t * 1.1, n + 2) + 9 * vary(step, n + 2)
 		local a = follow(self.up[name], lift, if gap then 17 else 10, 0.6)
@@ -584,7 +593,10 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		f += near * (36 * math.sin(wheel) - 16)
 		-- hands trail the arms
 		local wrist = hand + 0.05 * -self.up[name].v + 6 * drift(t * 1.3, n + 3)
-		solveArm(out, name, sign, math.clamp(a, 12, 148), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
+		-- a raised arm stops beside the head, not in it
+		local high = 92 - 12 * near
+		if a > high then a = high + (a - high) / (1 + (a - high) / (34 - 16 * near)) end
+		solveArm(out, name, sign, math.max(a, 12), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
 	end
 	self.ready = true
 	return out
