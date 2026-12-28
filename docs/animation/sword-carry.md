@@ -30,3 +30,32 @@ A starting point: change a look if it does not work on the model, but keep the f
 - The sword does not cross the body or sweep through the head in the first swing's windup. Contact moments unchanged.
 
 **Send:** commit, stills from the game camera and the side for every style (idle, four moments of a stride), three frames each of draw and first swing, and the numbers.
+
+## Verdict on `a134923`: fix, two corrections
+Judged from the code, Kestrel's stills and offline runs of the real `AnimController` on a stand-in figure. Not seen in Studio.
+
+**The looks pass.** The four styles are easy to tell apart from the game camera, standing and jogging. In my rerun (normal, small, large; 240 moving cases) no style points level and ahead, and the blade is never in the head, torso or legs, or below ground. The old draw and sheathe hand flips (155 and 172 degrees in one frame) are gone.
+
+**Fix (both new, not in the old code; normal body):**
+1. **Heavy Guard, jogging straight left:** the right wrist jumps by up to 108 degrees in one frame, 8 frames over 60 degrees in 4 seconds. The old code had 9 at most. The other directions stay at 36 or less. `test_carry.py move` does not measure joint speed, so it could not show this.
+2. **Duelist, starting to jog 0.40 to 0.55 s after a light's recovery ends:** the left shoulder jumps 86 to 170 degrees in one frame. The old code had 11 at most. Starting earlier or later is fine, and so are the other three styles.
+
+**Pass when:** no arm joint over 60 degrees in a frame in either case, on normal, small and large, in all eight directions, walking, jogging and sprinting. Looks, timing and everything else stay as they are.
+
+**Accepted, as in the old code:** Tempest's head contact in the heavy windup (4 frames), and Classic's blade through the head and chest at the end of a swing (10 and about 15 frames). Both come from the clips and are worth a task of their own later. Also as before: Tempest's tip 1.8 studs below ground for 2 frames when light 1 is started again right after light 1.
+
+**Accepted, small:** the head for 1 frame on the way back from a light while jogging, the hips or thigh for 1 frame in draw and sheathe, the pommel on the upper arm and ribs, the tip up to 0.5 below ground on the small body, and 100 to 114 degrees for Duelist into block (it has to be fast).
+
+**For Studio:** the cost on a phone of choosing the sword's way, with several fighters changing at once; Classic's end of a swing at real speed.
+
+## Verdict on `2ee437e`: pass
+Judged from the code and offline runs. Not seen in Studio. Kestrel did not redo the stills, and neither did I: the values of the four looks are unchanged.
+
+- **Heavy Guard jogging left:** 108 degrees before, no arm joint over 60 in any direction now, on normal, small and large.
+- **Duelist running off after a light or heavy:** 170 before, at most 42 in my runs on all three sizes. The other styles stay at 47 or less.
+- **Moving, all styles and sizes, 288 cases:** never level and ahead, blade never in head, torso or legs, never below ground (closest 0.17 studs), no arm joint over 60 degrees in a frame.
+- **Between holds, against `a134923`:** no new contact. Mostly calmer.
+
+**Accepted:** Heavy Guard's first light turns the right wrist 96 degrees in one frame (86 before), and Duelist into block 90 to 104. Both are single frames of a fast start.
+
+**For Studio:** Heavy Guard's first light from a stand, Heavy Guard jogging left, Duelist into block, draw and sheathe, and the cost on a phone with several fighters. Classic's shoulder jumps 120 degrees in one frame in the light chain when hit 5 starts; the old code does the same.
