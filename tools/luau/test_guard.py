@@ -101,7 +101,8 @@ class Game:
         players["GetPlayerFromCharacter"] = lambda s, m: s["LocalPlayer"]
         services = {"Players": players, "RunService": Table(PreSimulation=Table(Connect=lambda s, f: setattr(self, "step", f))),
                     "Workspace": Table(GetServerTimeNow=lambda s: self.t), "CollectionService": Table(HasTag=lambda *a: False, GetTagged=lambda *a: Table()), "ReplicatedStorage": any_}
-        cache = {"Net": self.net, "InputController": self.input, "FXController": fx, "ParapetPath": Table()}
+        cache = {"Net": self.net, "InputController": self.input, "FXController": fx, }
+        self.cache, self.any = cache, any_  # a test may put its own module in cache (test_parapet_wiring.py)
         folder = "src/Shared/"
 
         class Node:
@@ -111,7 +112,7 @@ class Game:
                     return Node(os.path.dirname(s.path))
                 if k == "IsA":
                     return lambda c: c == "ModuleScript"
-                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if os.path.exists(clip_file(s.path + "/" + n + e))), None)
+                return lambda n, *a: next((Node(s.path + "/" + n) for e in (".luau", "") if n in cache or os.path.exists(clip_file(s.path + "/" + n + e))), None)
 
         class Script(Node):
             pass
