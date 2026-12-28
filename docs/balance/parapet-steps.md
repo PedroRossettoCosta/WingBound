@@ -10,7 +10,7 @@ Check: `python docs/balance/parapet_steps_sim.py`. These are **model results, no
 | `Steps` | {19, 15, 15, 15} | 30 studs per stretch, 6 stud gap, 1.6 step. With a gap: 9 before it, 6 after |
 | `TipMin` | {0.46, 0.48, 0.49, 0.51} | smallest tip of a step, per stretch |
 | `TipMax` | {0.58, 0.60, 0.61, 0.63} | largest tip |
-| `Lean` | {0.37, 0.27, 0.20, 0.39} | balance feeds itself at this rate per second |
+| `Lean` | {0.37, 0.29, 0.23, 0.43} | balance feeds itself at this rate per second |
 | `TipFloor` | 0.46 | bonus and easing never make a tip smaller than this |
 | `SameSideMax` | 3 | at most 3 tips in a row to the same side |
 | `Safe` | 0.44 | the foot lands only while abs(balance) <= this |
@@ -47,13 +47,14 @@ At the start of each step:
 3. `tip = max(TipFloor, tip * max(CleanTipMin, 1 - CleanTip * cleanInARow))`
 4. `* ShakyTip` if the last step hovered over `LongHover`; `* WetTip` if raining.
 
-- **Set:** `push = 0`.
+- **Set:** `push = 0`. On a gust step Set lasts the whole `Warning` (1.0 s, not shortened by clean steps): she braces.
+  Balance still moves and can still be steered in Set, as in every phase. Do not freeze it.
 - **Reach:** `push = side * tip / reachTime`.
 - **Hover:** entered after Reach if `abs(balance) > Safe`; ends as soon as `abs(balance) <= Safe`. `push = 0`.
 - **Plant:** `push = 0`, except a rain slide: `push = +-SlideKick * factor / SlideTime` for the first `SlideTime`.
 - **Gust:** add `+-GustForce[i] * factor` for `GustTime` from the start of that step's Reach, Hover included.
-  The warning starts 1 s before, so in the previous step. Split the stretch after step 2 into one equal share per gust
-  and pick one step in each.
+  The warning is that step's Set. Split the stretch after step 2 into one equal share per gust and pick one step in each.
+- Plant keeps the balance she has. Do not ease it back to 0: the next step starts from it.
 - `balance` and `lean` reset to 0 on landing a jump, as today.
 
 ## What the model gives
@@ -65,39 +66,58 @@ Tries to get across, with easing (mean):
 | Player | Stretch 1 | 2 | 3 | 4 |
 | --- | --- | --- | --- | --- |
 | Adult 0.25 s | 1.0 | 1.0 | 1.0 | 1.0 |
-| Practised kid | 1.0 | 1.2 | 1.3 | 1.9 |
-| **New kid** (fitted) | **1.2** | 1.6 | 1.9 | **2.9** |
-| Kid, no read-ahead | 2.2 | 2.8 | 3.3 | 4.2 |
-| Slow kid 0.45 s | 2.2 | 2.7 | 3.1 | 4.2 |
+| Practised kid | 1.0 | 1.2 | 1.2 | 2.0 |
+| **New kid** (fitted) | **1.2** | 1.5 | 1.9 | **2.9** |
+| Kid, no read-ahead | 2.2 | 2.9 | 3.3 | 4.4 |
+| Slow kid 0.45 s | 2.2 | 2.7 | 3.1 | 4.3 |
 
-- No input or a stick held at any strength: 0 crossings on every stretch, also with full easing.
-- Good player (adult): 1.17 s a step, whole crossing 84 s. **Kids take 100 to 106 s** with no falls, above the
-  70 to 90 s goal, because they hover on about 8 steps in 10.
+- Good player (adult): 1.24 s a step, whole crossing 88 s. Kids take 104 to 110 s with no falls (accepted: Pedro
+  wants it slow).
 - A step hovers often by design: every tip can be bigger than the safe middle.
 - Stretch 3 has the smallest `Lean` because it always rains there.
-- Most of the difficulty is in the rain: a new kid crosses stretch 4 on one try 41% dry, 10% wet.
+- Most of the difficulty is in the rain: a new kid crosses stretch 4 on one try 37% dry, 6% wet.
+
+### Tricks
+- No input, or a stick held at any strength: 0.0% on every stretch.
+- Flicking left and right without looking (14 periods from 0.067 to 2.6 s, half and full strength, with and without
+  easing): at most 0.3% on a stretch (about 3 tries in 1000). No change needed.
+
+### The brace
+A 1 s Set on gust steps gives longer to steady before the tip, so gust stretches got easier (new kid, one try:
+58 / 44 / 18% became 62 / 52 / 24%). `Lean` on stretches 2 to 4 went from 0.27, 0.20, 0.39 to 0.29, 0.23, 0.43, which
+gives 58 / 45 / 17%. `GustForce` is unchanged: it could do the same job (about 0.34, 0.42, 0.48) but it only acts on 5 steps.
+
+### Two differences in the Developer's `ParapetStep` (agent/developer, 3e14d3a)
+New kid, one try on stretches 1 to 4. These were simulated as changes to my rules, not by running their code.
+
+| Rules | Result |
+| --- | --- |
+| As written here | 81 / 58 / 45 / 17% |
+| Balance frozen in Set | 100 / 97 / 92 / 45% |
+| Balance back to 0 after Plant | 18 / 13 / 7 / 2% |
+| Both | 86 / 69 / 68 / 22% |
 
 ## Tuning after a playtest
-Change one thing at a time. New kid, one try, stretches 1 to 4 (base 81 / 58 / 44 / 18%):
+Change one thing at a time. New kid, one try, stretches 1 to 4 (base 81 / 58 / 45 / 17%):
 
 | Change | Result |
 | --- | --- |
-| all `Lean` -0.1 | 92 / 73 / 61 / 32% |
-| all `Lean` +0.1 | 67 / 45 / 28 / 12% |
-| `Correction` 0.9 | 93 / 75 / 60 / 28% |
-| `Correction` 1.15 | 59 / 40 / 23 / 10% |
+| all `Lean` -0.1 | 92 / 74 / 65 / 31% |
+| all `Lean` +0.1 | 67 / 43 / 27 / 8% |
+| `Correction` 0.9 | 94 / 76 / 66 / 23% |
+| `Correction` 1.15 | 59 / 40 / 26 / 11% |
 
 Too hard: lower `Lean` first. A stronger `Correction` makes it **harder** for a slow player, who overshoots.
 `Safe` 0.40 to 0.48 changes difficulty very little; it mostly changes how long she hovers.
 
 ## Not tested
 - No Studio, no phone, no child, no playtest. `ParapetStep` does not exist yet, so nothing here ran as Luau.
-- The player models are my assumptions. How well a kid reads ahead changes the answer a lot (2.9 against 4.2 tries
+- The player models are my assumptions. How well a kid reads ahead changes the answer a lot (2.9 against 4.4 tries
   on stretch 4), and the new-kid setting was chosen between those two, not measured.
 - A fixed 0.05 s input delay. No real latency or prediction corrections.
 - The new camera, how readable the wobble is, and learning over tries are not modelled.
 - The three jumps are not modelled: a missed jump adds tries.
-- Rapid left-right tapping as a trick was not tried.
+- Leaning early against a gust during the brace is not modelled.
 
 ## Contract
 It works as written. One thing for the Developer: client prediction needs each step's side, tip, gust and slide from
