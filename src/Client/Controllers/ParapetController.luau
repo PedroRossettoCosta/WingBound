@@ -72,7 +72,8 @@ function Controller:Start()
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Parent = game:GetService("Lighting")
 	local message = Instance.new("TextLabel")
-	message.Size, message.Position = UDim2.fromScale(0.7,0.07),UDim2.fromScale(0.15,0.18)
+	-- Keep the warning left of the head meter and above the touch jump ring.
+	message.Size, message.Position = UDim2.fromScale(0.24,0.07),UDim2.fromScale(0.02,0.04)
 	message.BackgroundTransparency, message.TextStrokeTransparency = 1,0
 	message.TextColor3, message.Font = Color3.new(1,1,1), Enum.Font.GothamBold
 	message.TextScaled, message.Visible = true,false
