@@ -42,6 +42,25 @@ This assumes the wrist joints have no rotation of their own.
 
 ## T-051 Wild dragon in the air (Rook)
 
+### Verdict on `8a39c54`: fix, three small corrections
+The flight itself is approved: do not rework the path, the dive or the wing beat. Judged from Rook's stills, the code, Rook's checker and my own offline runs, with extra stills of the Black. Not run in Roblox, not seen in Studio.
+
+**What passes**
+- It reads as crouch, leap, climbing turn, sail, dive, flare, touch-down. The leap goes forward and up at about 50 degrees and turns from the start.
+- Rook's checker gives the same numbers here: over 192 dives the body's fastest turn is 132 deg/s in the middle case and 180.6 at worst (accepted). It touches down at 9 studs/s.
+- Circle, dive and landing join without a jump when the dive starts 1.5 s or more after take-off.
+- Wings fold in the dive and open in the flare; legs trail, then reach.
+- The Black works too (`WB_DragonV2_Large_Black.glb` is in the repo). Its hind claws sink at most 0.36 studs in the squat, the other models less: accepted.
+
+**Corrections**
+1. **The head twitches at touch-down.** In the first 3 frames after the touch the neck whips up and back (870 to 950 deg/s, about 1.2 studs back and 0.9 up on the White) while the body drops, then it falls about 2 studs. The flight neck fades out while `Land` starts from the resting neck. Let the head carry on down with the body, then rise once. Aim: it never moves up in the first 0.15 s.
+2. **Tail and wing tips go through the ground.** The Black's tail disappears into the ground in the push at 0.60 s. Just before the touch wing tips reach 2.6 studs below ground on the Navy and 1.4 on the Black. Lift the tail in the push, and keep the last downstroke above the ground.
+3. **A dive in the first 1.5 s snaps.** If the player leaves or the quest resets right after picking, the dragon turns up to 176 degrees in one frame. Rare, but others can see it. Start that dive at 1.5 s at the earliest and keep playing `sky` until then.
+
+**For the Producer's rescan:** the lowest margin over worst-case pines is 3.4 studs at the dragon's root. Wing tips hang lower and were not measured, so check them against the real trees, with the Black.
+
+### First look at the base commit
+
 **What is right.** It banks into the turn, neck and head lead, the tail trails along the old path, wings fold backwards. On the circle the speed runs from 23 to 48 studs/s, the height from 45 to 71 studs and the bank from 1 to 42 degrees, so the flat ring at one speed is gone.
 
 **What still looks like the old problem, from the numbers**
