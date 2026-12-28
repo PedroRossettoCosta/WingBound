@@ -3,6 +3,7 @@
 local Shared = script.Parent.Parent
 local C = require(Shared.ConfigParapet)
 local piers = require(Shared.ConfigWorld).Bridge.PLATFORMS
+local Step = require(script.Parent.ParapetStep)
 local Path = {}
 
 function Path.bounds(i: number): (Vector3, Vector3)
@@ -30,15 +31,28 @@ function Path.gap(i: number): number
 	return if i == 1 then math.huge else Path.length(i)*C.GapFraction
 end
 
--- Pure step shared by authoritative simulation and local steering prediction.
-function Path.integrate(i: number, balance: number, lean: number, drift: number,
-	axis: number, wet: boolean, wind: number, dt: number, factor: number): (number, number)
-	local response = if wet then C.WetResponse else C.Response
-	lean += (axis-lean)*(1-math.exp(-response*dt))
-	local tip = C.Tip[i]*factor*(if wet then C.WetTip else 1)
-	local push = -wind*C.GustForce[i]*factor -- signed by source side, not push direction
-	balance += dt*(tip*balance+drift*C.Drift+lean*C.Correction+push)
-	return balance, lean
+-- A dash or a running jump may clear the first stone. Catch the player
+-- anywhere over the next beam, never over the empty gap or a later stretch.
+function Path.onBeam(i: number, position: Vector3): boolean
+	local start = Path.bounds(i)
+	local d = start.Z-position.Z
+	if d < 0 or d > Path.length(i) then return false end
+	local gap = Path.gap(i)
+	if d > gap and d < gap+C.Gap then return false end
+	local off = position-Path.frame(i,d).Position
+	return math.abs(off.X) <= C.EntryWidth and off.Y >= 0 and off.Y <= C.EntryHeight
+end
+
+-- Fit whole strides to each walkable leg. No correction slide at the lip or pier.
+function Path.leg(i: number, afterGap: boolean): (number, number, number)
+	local first = if afterGap then Path.gap(i) + C.Gap + C.Margin else 0
+	local last = if i == 1 or afterGap then Path.length(i) + C.ExitInset else Path.gap(i) - C.Margin
+	local count = if i == 1 then C.Steps[i] elseif afterGap then C.Steps[i]-C.BeforeGap else C.BeforeGap
+	return first, last, count
+end
+
+function Path.root(s: Step.State, hip: number): CFrame
+	return Path.frame(s.span,s.distance)*CFrame.new(0, hip+s.height, 0)
 end
 
 return Path
