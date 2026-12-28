@@ -12,6 +12,8 @@ export type Clip = {
 	frames: { { CFrame } }, -- frames[f][j], Root includes its offset
 }
 
+local SwordPaths = require(script.Parent:WaitForChild("SwordPaths"))
+
 local MocapPlayer = {}
 
 local _cache: { [string]: Clip } = {}
@@ -106,20 +108,18 @@ local function breather(): () -> ()
 end
 
 -- Second half of loading a sword clip. Until it is done the clip plays with the hand straight on the handle, only with
--- a more bent wrist; then the better turns take their place in the same clip.
-local function rollHand(clip: Clip, wristIndex: number, breathe: () -> ())
-	local base: { CFrame } = table.create(#clip.frames)
-	for f, cfs in clip.frames do
-		base[f] = cfs[wristIndex]
-	end
+-- a more bent wrist; then the better turns take their place in the same clip. base = the wrist as recorded: the roll is
+-- picked from that, so SwordPaths does not change the hand in the frames around its corrections.
+local function rollHand(clip: Clip, base: { CFrame }, breathe: () -> ())
+	local wristIndex = table.find(clip.joints, "RightWrist") :: number
 	for f, cf in closeFist(base, breathe) do
-		clip.frames[f][wristIndex] = cf
+		clip.frames[f][wristIndex] *= base[f]:Inverse() * cf
 	end
 	_cache[clip.name .. "_MirrorBody"], _cache[clip.name .. "_Mirror"] = nil, nil -- copies of the old turns
 end
 
--- Reads a clip. Second result: the wrist's index when rollHand still has to run.
-local function build(name: string, breathe: (() -> ())?): (Clip?, number?)
+-- Reads a clip. Second result: the wrist as recorded, when rollHand still has to run.
+local function build(name: string, breathe: (() -> ())?): (Clip?, { CFrame }?)
 	local module = folder:FindFirstChild(name)
 	if not module or not module:IsA("ModuleScript") then
 		return nil, nil
@@ -147,12 +147,28 @@ local function build(name: string, breathe: (() -> ())?): (Clip?, number?)
 	local grip: CFrame = raw.grip
 	local blade = grip.Rotation * Vector3.new(0, -1, 0)
 	local isSword = wristIndex ~= nil and blade:Dot(HAND_FORWARD) > 0.5 -- the others carry no grip
+	local wrists: { CFrame }? = nil
 	if wristIndex and isSword then
 		local turn = CFrame.fromRotationBetweenVectors(HAND_FORWARD, blade)
-		for _, cfs in frames do
+		local recorded: { CFrame } = table.create(#frames)
+		for f, cfs in frames do
 			cfs[wristIndex] = cfs[wristIndex] * turn
+			recorded[f] = cfs[wristIndex]
 		end
+		wrists = recorded
 		grip = FIST_GRIP
+		if SwordPaths.paths[name] then
+			local index: { [string]: number } = {}
+			for j, joint in raw.joints do
+				index[joint] = j
+			end
+			for f, cfs in frames do
+				if breathe then
+					breathe()
+				end
+				SwordPaths.apply(name, index, cfs, (f - 1) / raw.fps)
+			end
+		end
 	end
 	local clip: Clip = {
 		name = name,
@@ -163,7 +179,7 @@ local function build(name: string, breathe: (() -> ())?): (Clip?, number?)
 		strikes = raw.strikes,
 		frames = frames,
 	}
-	return clip, if isSword then wristIndex else nil
+	return clip, wrists
 end
 
 function MocapPlayer.get(name: string): Clip?
@@ -171,11 +187,11 @@ function MocapPlayer.get(name: string): Clip?
 	if cached then
 		return cached
 	end
-	local clip, wristIndex = build(name)
+	local clip, wrists = build(name)
 	if clip then
 		_cache[name] = clip
-		if wristIndex then
-			task.spawn(rollHand, clip, wristIndex, breather())
+		if wrists then
+			task.spawn(rollHand, clip, wrists, breather())
 		end
 	end
 	return clip
@@ -186,11 +202,11 @@ function MocapPlayer.prepare(names: { string })
 	local breathe = breather()
 	for _, name in names do
 		if not _cache[name] then
-			local clip, wristIndex = build(name, breathe)
+			local clip, wrists = build(name, breathe)
 			if clip and not _cache[name] then -- someone may have needed it meanwhile (get)
 				_cache[name] = clip
-				if wristIndex then
-					rollHand(clip, wristIndex, breathe)
+				if wrists then
+					rollHand(clip, wrists, breathe)
 				end
 			end
 		end
