@@ -35,7 +35,7 @@ local _sprintToggled = false
 local _dashReadyAt = 0
 
 local function send(action: string)
-	if action ~= A.DefendUp and action ~= A.SprintOff and (_player:GetAttribute("ChoosingStyle") or _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted")) then return end
+	if action ~= A.DefendUp and action ~= A.SprintOff and (_player:GetAttribute("Balancing") or _player:GetAttribute("ChoosingStyle") or _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted")) then return end
 	_remote:FireServer(action)
 end
 
@@ -50,6 +50,7 @@ local function getCharacterParts(): (Model?, Humanoid?, BasePart?)
 end
 
 local function doDash()
+	if _player:GetAttribute("Balancing") then return end
 	if _player:GetAttribute("ChoosingStyle") or _player:GetAttribute("QuestModal") or _player:GetAttribute("Mounted") then return end
 	local character, humanoid, root = getCharacterParts()
 	if not character or not humanoid or not root then

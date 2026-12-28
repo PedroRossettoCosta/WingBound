@@ -3,7 +3,7 @@
 -- All world parts are built procedurally by WorldService from these constants so they travel through git.
 -- Original place names only:
 --   Highspire Citadel (war college courtyard around existing TrainingYard)
---   Stormspan Bridge  (beginner conscription obby, 60-90 s, 3 checkpoints, respawn on fall)
+--   Stormspan Bridge  (parapet balance run, 60-90 s, 3 checkpoints, respawn on fall)
 --   Eldervale Woods   (secluded ridge forest with 6 themed dragon clearings)
 --   Cinderwatch Outpost (sky-mesa fortress ~1260 studs north, only reachable by flying)
 
@@ -11,10 +11,8 @@ export type BridgePlatformDef = {
 	name: string,
 	topCenter: Vector3,
 	size: Vector3,
-	style: "Terrace" | "Causeway" | "Beam" | "Pier" | "SteppingStone" | "Catwalk" | "Spine" | "Checkpoint",
+	style: "Terrace" | "Checkpoint",
 	checkpointIndex: number?,
-	trimColor: Color3?,
-	hasPillars: boolean?,
 	hasBanners: boolean?,
 }
 
@@ -270,7 +268,7 @@ ConfigWorld.College = table.freeze({
 	},
 })
 
--- Stormspan Bridge: beginner obby running South (+Z) -> North (-Z) into Highspire Citadel.
+-- Stormspan Bridge: parapet balance run running South (+Z) -> North (-Z) into Highspire Citadel.
 -- Jump metrics: JumpHeight = 7.2, WalkSpeed = 16 -> max flat reach ~8.67 studs (plus foot forgiveness).
 -- Design limits: edge-to-edge gap <= 4.5 studs, step-up <= 1.5 studs, path ~905-920 studs center-to-center (~58-85 s).
 local function plat(def: BridgePlatformDef): BridgePlatformDef
@@ -278,51 +276,10 @@ local function plat(def: BridgePlatformDef): BridgePlatformDef
 end
 
 local BRIDGE_PLATFORMS: { BridgePlatformDef } = {
-	-- Act 1: The Old Causeway (teach basic jump rhythm on wide broken flagstones)
 	plat({ name = "StartTerrace", topCenter = Vector3.new(0, 32, 956), size = Vector3.new(22, 6, 20), style = "Terrace", hasBanners = true }),
-	plat({ name = "Act1_Approach", topCenter = Vector3.new(0, 32, 931), size = Vector3.new(12, 4, 24), style = "Causeway", hasPillars = true }),
-	plat({ name = "Act1_Causeway1", topCenter = Vector3.new(0, 32, 899), size = Vector3.new(10, 4, 32), style = "Causeway" }),
-	plat({ name = "Act1_Causeway2", topCenter = Vector3.new(-3, 32.5, 864), size = Vector3.new(9, 4, 30), style = "Causeway", hasPillars = true }),
-	plat({ name = "Act1_BrokenPier", topCenter = Vector3.new(3, 33, 832), size = Vector3.new(9, 4, 26), style = "Causeway" }),
-	plat({ name = "Act1_Span1", topCenter = Vector3.new(-2, 32, 804), size = Vector3.new(8, 4, 22), style = "Causeway", hasPillars = true }),
-	plat({ name = "Act1_Span2", topCenter = Vector3.new(2, 33, 777), size = Vector3.new(8, 4, 24), style = "Causeway" }),
-	plat({ name = "Act1_GuardSlab", topCenter = Vector3.new(0, 33, 752), size = Vector3.new(8, 4, 18), style = "Causeway" }),
 	plat({ name = "Checkpoint1", topCenter = Vector3.new(0, 33, 731), size = Vector3.new(18, 6, 16), style = "Checkpoint", checkpointIndex = 1, hasBanners = true }),
-
-	-- Act 2: The Twin Arches & Narrow Beams (develop balance and lateral turns)
-	plat({ name = "Act2_WestBeam", topCenter = Vector3.new(-5, 33, 705), size = Vector3.new(4.2, 3, 28), style = "Beam" }),
-	plat({ name = "Act2_WestPier", topCenter = Vector3.new(-12, 34, 678), size = Vector3.new(10, 4, 18), style = "Pier", hasPillars = true }),
-	plat({ name = "Act2_EastCrossRib", topCenter = Vector3.new(0, 35, 663), size = Vector3.new(28, 3, 4.5), style = "Beam" }),
-	plat({ name = "Act2_EastPier", topCenter = Vector3.new(14, 36.5, 648), size = Vector3.new(10, 4, 18), style = "Pier", hasPillars = true }),
-	plat({ name = "Act2_RisingSpine", topCenter = Vector3.new(14, 38, 619), size = Vector3.new(3.6, 3, 32), style = "Beam" }),
-	plat({ name = "Act2_ApexArch", topCenter = Vector3.new(6, 39.5, 591), size = Vector3.new(18, 5, 16), style = "Pier", hasBanners = true }),
-	plat({ name = "Act2_WestCrossRib", topCenter = Vector3.new(-6, 38, 576.5), size = Vector3.new(22, 3, 4.5), style = "Beam" }),
-	plat({ name = "Act2_DescendBeam", topCenter = Vector3.new(-14, 37, 553), size = Vector3.new(3.8, 3, 34), style = "Beam" }),
-	plat({ name = "Act2_ApproachSlab", topCenter = Vector3.new(-7, 36, 522), size = Vector3.new(14, 4, 20), style = "Causeway", hasPillars = true }),
 	plat({ name = "Checkpoint2", topCenter = Vector3.new(0, 35, 499), size = Vector3.new(18, 6, 18), style = "Checkpoint", checkpointIndex = 2, hasBanners = true }),
-
-	-- Act 3: Shattered Basalt Stepping Pillars (S-curve stone hops over canyon mist)
-	plat({ name = "Act3_Step01", topCenter = Vector3.new(0, 35, 479), size = Vector3.new(9, 5, 13), style = "SteppingStone" }),
-	plat({ name = "Act3_Step02", topCenter = Vector3.new(9, 35.5, 463), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_Step03", topCenter = Vector3.new(18, 36.5, 449), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_EastCrag", topCenter = Vector3.new(22, 38, 428), size = Vector3.new(11, 6, 24), style = "Pier", hasPillars = true }),
-	plat({ name = "Act3_Step04", topCenter = Vector3.new(13, 37.5, 407), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_Step05", topCenter = Vector3.new(3, 36.5, 393), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_Step06", topCenter = Vector3.new(-7, 36, 379), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_WestCrag", topCenter = Vector3.new(-17, 37, 357), size = Vector3.new(12, 6, 26), style = "Pier", hasPillars = true }),
-	plat({ name = "Act3_Step07", topCenter = Vector3.new(-10, 36, 335), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_Step08", topCenter = Vector3.new(-2, 35, 321), size = Vector3.new(10, 5, 10), style = "SteppingStone" }),
-	plat({ name = "Act3_CausewayReturn", topCenter = Vector3.new(0, 34, 297), size = Vector3.new(9, 4, 29), style = "Causeway", hasPillars = true }),
 	plat({ name = "Checkpoint3", topCenter = Vector3.new(0, 34, 270), size = Vector3.new(18, 6, 16), style = "Checkpoint", checkpointIndex = 3, hasBanners = true }),
-
-	-- Act 4: The Razor Span & Gatehouse Ascent (catwalks + iconic narrow stone spine into Highspire Citadel)
-	plat({ name = "Act4_Catwalk1", topCenter = Vector3.new(-3, 34, 246), size = Vector3.new(4.2, 2.5, 24), style = "Catwalk" }),
-	plat({ name = "Act4_WestLedge", topCenter = Vector3.new(-10, 34.5, 224), size = Vector3.new(10, 4, 12), style = "Pier" }),
-	plat({ name = "Act4_EastCrossPlank", topCenter = Vector3.new(0, 35, 211.5), size = Vector3.new(20, 2.5, 4.5), style = "Catwalk" }),
-	plat({ name = "Act4_Catwalk2", topCenter = Vector3.new(6, 35, 196), size = Vector3.new(4.2, 2.5, 18.5), style = "Catwalk" }),
-	plat({ name = "Act4_IronPier", topCenter = Vector3.new(0, 35, 177), size = Vector3.new(12, 5, 12), style = "Pier", hasBanners = true }),
-	plat({ name = "Act4_RazorSpine", topCenter = Vector3.new(0, 35, 144), size = Vector3.new(2.8, 4, 46), style = "Spine" }),
-	plat({ name = "Act4_ThresholdStep", topCenter = Vector3.new(0, 33.5, 114), size = Vector3.new(14, 5, 8), style = "Causeway" }),
 	plat({ name = "GatehousePlaza", topCenter = Vector3.new(0, 32, 99), size = Vector3.new(28, 6, 18), style = "Terrace", hasBanners = true }),
 }
 
