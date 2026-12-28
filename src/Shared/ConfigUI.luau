@@ -65,13 +65,17 @@ return {
 	},
 	-- Balance meter over the head on the parapet (pixels).
 	Gauge = {
-		Width = 200, Height = 110,
+		Width = 200, Height = 81, -- the box ends at the needle's foot, which sits just above the head
+		CenterY = 119, NeedleFoot = 38, -- pivot of the arc, and how far above it the needle ends
+		Scale = 1.3,
+		-- bigger screens: scale grows with height / GrowFrom, up to MaxGrow
+		GrowFrom = 600, MaxGrow = 1.6,
 		Radius = 80, Span = 65, -- degrees each side of straight up
 		Segments = 27, Thickness = 14,
 		Yellow = 0.45, Red = 0.75, -- |balance| where the colour changes
 		Shake = 4,
-		HeadGap = 1.6, -- studs above the head's middle
-		TopLimit = 40, -- never closer than this to the top of the screen
+		HeadGap = 0.25, -- studs above the top of the head
+		TopLimit = 8, -- never closer than this to the top of the screen (the parapet screen already starts under the top bar)
 		Text = 16,
 		Green = Color3.fromRGB(80, 220, 110),
 		Amber = Color3.fromRGB(255, 205, 60),
@@ -80,7 +84,11 @@ return {
 	},
 	-- Closing ring for quick-time presses (pixels).
 	Ring = {
-		PositionY = 0.64, -- share of the screen height
+		PositionY = 0.63, -- share of the screen height
+		-- pixels left (touch) or right (mouse, gamepad) of the middle, so it never covers the player
+		Side = 150, JumpSide = 220, -- Jump also clears the balance meter and outstretched arms
+		GrowFrom = 600, MaxGrow = 1.6,
+		ResultWidth = 240,
 		Target = 88, Start = 176, Thickness = 7,
 		LateGrace = 0.6, ResultTime = 0.7,
 		KeyText = 22, ResultText = 30,
