@@ -1,7 +1,7 @@
 --!strict
 return table.freeze({
 	Bend = {0.75, -1, 1.5, -1.25},
-	Steps = {19, 15, 15, 15}, BeforeGap = 9, StepLength = 1.6,
+	Steps = {19, 15, 15, 15}, BeforeGap = 10, StepLength = 1.6,
 	SetTime = 0.20, ReachTime = 0.45, PlantTime = 0.35, ReachShare = 0.22,
 	CleanHover = 0.10, CleanTime = 0.02, CleanTimeMin = 0.90, CleanTip = 0.03, CleanTipMin = 0.85,
 	LongHover = 0.60, ShakyTip = 1.12,
