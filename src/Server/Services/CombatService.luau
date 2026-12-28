@@ -85,7 +85,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?}?,
+	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?, press: string?, presses: number}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -152,10 +152,19 @@ end
 -- Pressing too early pushes the start of the window back, so mashing does not work.
 local function recordTrialDefense(e: Entity, t: number, dashed: boolean)
 	local swipe = e.swipe
-	if not swipe or t > swipe.deadline or (swipe.dash ~= nil and swipe.dash ~= dashed) then return end
+	if not swipe or swipe.avoided or t > swipe.deadline then return end
+	if swipe.dash ~= nil and swipe.dash ~= dashed then
+		-- the wrong button never counts; long before the hit it is just moving around
+		if t >= swipe.deadline - QuestConfig.WrongPressShown then
+			swipe.press, swipe.presses = "Wrong", swipe.presses + 1
+		end
+		return
+	end
+	swipe.presses += 1
 	if t >= swipe.opens then
-		swipe.avoided = true
+		swipe.avoided, swipe.press = true, "Good"
 	else
+		swipe.press = "Early"
 		swipe.opens = math.max(swipe.opens, t + QuestConfig.EarlyPressPenalty)
 	end
 end
@@ -696,8 +705,16 @@ end
 function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dash: boolean?)
 	local e = _entities[model]
 	if e and current(e) then
-		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash}
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash, press = nil, presses = 0}
 	end
+end
+
+-- The last press for the armed swipe ("Good", "Early", "Wrong" or nil) and how many there were.
+function CombatService.trialPress(model: Model): (string?, number)
+	local e = _entities[model]
+	local swipe = e and e.swipe
+	if not swipe then return nil, 0 end
+	return swipe.press, swipe.presses
 end
 
 function CombatService.avoidTrialSwipe(model: Model, deadline: number): boolean
@@ -1090,10 +1107,6 @@ local function onAction(player: Player, action: unknown)
 		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
 		local step = player:GetAttribute("QuestStep")
 		if step == "Trial" then
-			local swipe = e.swipe
-			if swipe and t < swipe.opens then
-				player:SetAttribute("QuestText", "Wait a moment, then press once!")
-			end
 			if e.lessonPressAt then recordTrialDefense(e, t, false) end
 		elseif step == "Yard" and not e.defendPressAt then
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
