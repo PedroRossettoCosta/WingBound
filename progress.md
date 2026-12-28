@@ -109,6 +109,11 @@ Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says
 - T-068 block held through your own swing now really starts when the swing ends, without a parry; a normal press still raises the guard at once, the guard only waits when the server may refuse (Developer, 4ddd640 + 5c5669a). Offline only.
 - T-057 round 2 in Studio, desktop, build cb455ac (QA, 4fbbffb on agent/qa, `docs/qa/t057-r2/round2.md`): all six flights, Brown and Black trials to the bond, White stones, one full crossing and the easing after falls PASS.
 - From round 2, offline only: T-070 rain message below the quest panel (Developer, 382663c); T-069 Black keeps clear of the east cliff, feet and wing tips at real dragon size (Rook, c581ecc, passed by the Lead Animator).
+- T-068 reviewed by the Engineer: PASS, no parry exploit, no stuck guard. Next for the Developer, **T-073** (after T-071; the server is right, only the own picture is late):
+  1. `InputController` sets `swingUntil` on every attack press, also refused ones, so mashing attack hides the instant guard for 1.2 to 1.5 s. Set it only when the attack can start (not stunned, locked, blocking, out of stamina), or drop it after ping + 0.15 s if no Windup arrives.
+  2. End `swingUntil` at the windup, not windup + recovery: the server already accepts a block in recovery.
+  3. Block held while mounting or stepping onto the parapet keeps `Defending` true until release (`CombatService` tryHeldGuard): end it on the server when Mounted or Balancing starts, because the phone button is hidden under the finger there.
+- T-067 heavier carry (Kestrel): looks pass, two arm snaps left, not merged. T-072 blade through the head in Classic and Tempest swings (Rook, via the Lead Animator).
 In progress: T-067 heavier carry (Kestrel), T-071 visible rain (Developer). Then build again for round 3: phone 667x375; block and T-068 with the real F key and button; rain; Black cliff gap 13 to 15 s after take-off and its feet. QA was at 5% of its 5 h limit at 02:05. Pedro: stop at 05:00.
 
 ### 2026-12-27 | T-048 weather, visibility and steering follow-up (agent/developer)
