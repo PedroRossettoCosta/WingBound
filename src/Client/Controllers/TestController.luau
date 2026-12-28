@@ -14,6 +14,12 @@ function TestController:Start()
 	if not RunService:IsStudio() then
 		return
 	end
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.J then
+			local remote = ReplicatedStorage:FindFirstChild("ParapetInput")
+			if remote and remote:IsA("RemoteEvent") then remote:FireServer("Test") end
+		end
+	end)
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "WB_Test"
 	gui.ResetOnSpawn = false

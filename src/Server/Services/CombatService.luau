@@ -1051,7 +1051,7 @@ local function onAction(player: Player, action: unknown)
 	end
 	local t = now()
 
-	if player:GetAttribute("Mounted") == true and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
+	if (player:GetAttribute("Mounted") or player:GetAttribute("Balancing")) and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
 		return
 	end
 

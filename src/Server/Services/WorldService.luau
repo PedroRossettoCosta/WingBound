@@ -110,7 +110,186 @@ local function buildWorldOnce()
 	end
 end
 
+local RunService = game:GetService("RunService")
+local C = require(ReplicatedStorage.Shared.ConfigParapet)
+local Path = require(ReplicatedStorage.Shared.Modules.ParapetPath)
+local input = Instance.new("RemoteEvent")
+input.Name = "ParapetInput"
+local rng = Random.new()
+local completed: {[Player]: number} = {}
+local lastTest: {[Player]: number} = {}
+
+local function side(): number
+	return if rng:NextInteger(0,1) == 0 then -1 else 1
+end
+
+local function newRun(root: BasePart, i: number, height: number)
+	return {
+		root = root, i = i, height = height, d = 0, elapsed = 0,
+		balance = 0, lean = 0, drift = side(), move = Vector3.zero,
+		gust = side(), warning = rng:NextNumber(C.GustStart,C.GustLatest),
+		duration = rng:NextNumber(C.GustMin,C.GustMax),
+		rain = if i > 1 and (i == 3 or rng:NextNumber() < C.RainChance)
+			then rng:NextNumber(C.RainStart,C.RainLatest) else math.huge,
+		phase = "Walk", deadline = 0, pressed = false, unlock = 0,
+		lastInput = -math.huge, lastJump = -math.huge, nextUpdate = 0,
+	}
+end
+type Run = typeof(newRun(nil :: any, 0, 0))
+local runs: {[Player]: Run} = {}
+
+local function release(p: Player)
+	local r = runs[p]
+	if r then
+		runs[p] = nil
+		if r.root.Parent then
+			r.root.Anchored = false
+			r.root.AssemblyLinearVelocity = Vector3.zero
+		end
+		p:SetAttribute("Balancing", false)
+		if p.Parent then input:FireClient(p,"Stop") end
+	end
+end
+
+local function fall(p: Player, r: Run, direction: number)
+	local root = r.root
+	if direction == 0 then
+		local offset = if r.phase == "Leap" then C.Gap-C.MissInset else C.MissInset
+		root.CFrame = Path.frame(r.i,Path.gap(r.i)+offset) + Vector3.yAxis*r.height
+		input:FireClient(p,"Late")
+	else
+		root.CFrame += root.CFrame.RightVector*direction*C.FallOffset
+		input:FireClient(p,"Slip")
+	end
+	release(p)
+	root.AssemblyLinearVelocity = root.CFrame.RightVector*direction*C.FallSide - Vector3.yAxis*C.FallDown
+end
+
+local function onInput(p: Player, action: unknown, value: unknown)
+	local now = Workspace:GetServerTimeNow()
+	if action == "Test" and RunService:IsStudio() and now-(lastTest[p] or 0) > 1 then
+		lastTest[p] = now
+		local char = p.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and p:GetAttribute("QuestStep") == "Bridge" then
+			release(p)
+			_bridgeCheckpoint[p], _checkpointAt[p], completed[p] = 3, os.clock(), 3
+			p:SetAttribute("BridgeCheckpoint",3)
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.CFrame = Path.frame(4,0)+Vector3.yAxis*BRIDGE.RESPAWN_HEIGHT_OFFSET
+		end
+		return
+	end
+	local r = runs[p]
+	if not r then return end
+	if action == "Move" and typeof(value) == "Vector3" and value.Magnitude <= 1.01
+		and now-r.lastInput >= C.InputInterval then
+		r.move, r.lastInput = value, now
+	elseif action == "Jump" and (r.phase == "Approach" or (r.phase == "Leap" and r.i == 4))
+		and not r.pressed and now >= r.unlock and now-r.lastJump >= C.InputInterval then
+		r.lastJump = now
+		if now < r.deadline-C.Window then
+			r.unlock = now+C.Lock
+			input:FireClient(p,"Early",r.deadline)
+		elseif now <= r.deadline+C.Grace then
+			r.pressed = true
+			input:FireClient(p,"Good")
+		end
+	end
+end
+
+local function advance(p: Player, r: Run, dt: number, now: number)
+	local i = r.i
+	local gap = Path.gap(i)
+	r.elapsed += dt
+	local wet = r.elapsed >= r.rain and r.elapsed < r.rain+C.RainDuration
+	local windTime = r.elapsed-r.warning
+	local gust = if i > 1 and windTime >= 0 and windTime < C.Warning+r.duration then r.gust else 0
+	local pushing = gust ~= 0 and windTime >= C.Warning
+	local y = 0
+	if r.phase == "Walk" then
+		local cf = Path.frame(i,r.d)
+		local move = if now-r.lastInput < C.InputTimeout then r.move else Vector3.zero
+		local response = if wet then C.WetResponse else C.Response
+		r.lean += (move:Dot(cf.RightVector)-r.lean)*(1-math.exp(-response*dt))
+		local tip = C.Tip[i]*(if wet then C.WetTip else 1)
+		local push = if pushing then -gust*C.GustForce[i] else 0
+		r.balance += dt*(tip*r.balance+r.drift*C.Drift+r.lean*C.Correction+push)
+		if math.abs(r.balance) >= 1 then
+			fall(p,r,math.sign(r.balance))
+			return
+		end
+		r.d += dt*(C.Speed+C.SpeedRange*move:Dot(cf.LookVector))
+		if r.d >= Path.length(i)+C.ExitInset then
+			completed[p] = i
+			release(p)
+			return
+		elseif r.d >= gap-C.Approach and r.d < gap then
+			r.phase, r.deadline = "Approach", now+C.Lead
+			input:FireClient(p,"Ring",r.deadline,C.Lead)
+		end
+	elseif r.phase == "Approach" then
+		r.d = gap-C.Margin-(C.Approach-C.Margin)*math.max(0,r.deadline-now)/C.Lead
+		if now >= r.deadline and r.pressed then
+			r.phase, r.deadline, r.pressed = "Leap", now+C.Leap, false
+			r.balance, r.lean = 0, 0
+			input:FireClient(p,"Leap")
+			if i == 4 then input:FireClient(p,"Ring",r.deadline,C.Leap) end
+		elseif now > r.deadline+C.Grace then
+			fall(p,r,0)
+			return
+		end
+	else
+		local t = math.clamp(1-(r.deadline-now)/C.Leap,0,1)
+		r.d = gap-C.Margin+t*(C.Gap+2*C.Margin)
+		y = 4*C.Height*t*(1-t)
+		if t >= 1 then
+			if i ~= 4 or r.pressed then
+				r.phase = "Walk"
+			elseif now > r.deadline+C.Grace then
+				fall(p,r,0)
+				return
+			end
+		end
+	end
+	r.root.CFrame = Path.frame(i,r.d)+Vector3.yAxis*(r.height+y)
+	if now >= r.nextUpdate then
+		r.nextUpdate = now+C.ReplicateInterval
+		input:FireClient(p,"State",r.balance,gust,pushing,wet,r.root.CFrame)
+	end
+end
+
+local function stepRuns(dt: number)
+	local now = Workspace:GetServerTimeNow()
+	for _, p in Players:GetPlayers() do
+		local char = p.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and char:FindFirstChild("HumanoidRootPart")
+		local r = runs[p]
+		if not hum or hum.Health <= 0 or not root or not root:IsA("BasePart")
+			or p:GetAttribute("QuestStep") ~= "Bridge" or p:GetAttribute("Mounted")
+			or (r and r.root ~= root) then
+			release(p)
+		elseif r then
+			advance(p,r,math.min(dt,C.MaxStep),now)
+		elseif not root.Anchored then
+			local i = (_bridgeCheckpoint[p] or 0)+1
+			local offset = root.Position-Path.frame(i,0).Position
+			if offset.Z <= 0 and offset.Z >= -C.EntryDepth and math.abs(offset.X) <= C.EntryWidth
+				and offset.Y >= 0 and offset.Y <= C.EntryHeight then
+				completed[p] = i-1
+				runs[p] = newRun(root,i,hum.HipHeight+root.Size.Y/2)
+				root.AssemblyLinearVelocity = Vector3.zero
+				root.Anchored = true
+				p:SetAttribute("Balancing",true)
+			end
+		end
+	end
+end
+
 local function initPlayer(player: Player)
+	release(player)
+	completed[player] = 0
 	_bridgeCheckpoint[player] = 0
 	_checkpointAt[player] = os.clock()
 	_lastRespawnAt[player] = 0
@@ -118,6 +297,8 @@ local function initPlayer(player: Player)
 end
 
 local function cleanupPlayer(player: Player)
+	release(player)
+	completed[player], lastTest[player] = nil, nil
 	_bridgeCheckpoint[player] = nil
 	_checkpointAt[player] = nil
 	_lastRespawnAt[player] = nil
@@ -152,7 +333,7 @@ local function enoughTravelTime(player: Player, goal: CFrame, now: number): bool
 end
 
 function WorldService.canFinishBridge(player: Player): boolean
-	return _bridgeCheckpoint[player] == 3 and enoughTravelTime(player, _markers.BridgeEnd, os.clock())
+	return completed[player] == 4 and _bridgeCheckpoint[player] == 3 and enoughTravelTime(player, _markers.BridgeEnd, os.clock())
 end
 
 local function stepBridgeCheckpoints()
@@ -172,7 +353,7 @@ local function stepBridgeCheckpoints()
 		-- Advance bridge checkpoints strictly one at a time (no skipping).
 		local currentIdx = _bridgeCheckpoint[player] or 0
 		local nextIdx = currentIdx + 1
-		if nextIdx <= 3 then
+		if nextIdx <= 3 and completed[player] == nextIdx then
 			local cpMarker = _markers[CHECKPOINT_MARKERS[nextIdx]]
 			if cpMarker then
 				local flatDist = Vector3.new(pos.X - cpMarker.Position.X, 0, pos.Z - cpMarker.Position.Z).Magnitude
@@ -252,6 +433,9 @@ function WorldService:Start()
 	end
 	_started = true
 
+	input.Parent = ReplicatedStorage
+	table.insert(_connections, input.OnServerEvent:Connect(onInput))
+	table.insert(_connections, RunService.Heartbeat:Connect(stepRuns))
 	table.insert(_connections, Players.PlayerAdded:Connect(initPlayer))
 	table.insert(_connections, Players.PlayerRemoving:Connect(cleanupPlayer))
 	for _, player in Players:GetPlayers() do
@@ -268,6 +452,7 @@ end
 
 function WorldService:Stop()
 	_started = false
+	for p in runs do release(p) end
 	for _, conn in _connections do
 		conn:Disconnect()
 	end
