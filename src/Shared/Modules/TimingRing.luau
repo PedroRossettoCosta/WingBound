@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local ConfigUI = require(script.Parent.Parent:WaitForChild("ConfigUI"))
+local UISkin = require(script.Parent:WaitForChild("UISkin"))
 local R = ConfigUI.Ring
 
 export type Kind = "Jump" | "Block" | "Dash"
@@ -116,7 +117,7 @@ function TimingRing.new(parent: Instance): Ring
 	-- beside the player: left on touch (the buttons are on the right), right otherwise
 	local function place(kind: Kind)
 		local screen = if parent:IsA("GuiBase2d") then parent.AbsoluteSize else Vector2.new(667, 375)
-		local scale = math.clamp(screen.Y / R.GrowFrom, 1, R.MaxGrow)
+		local scale = UISkin.cueScale(screen.Y)
 		grow.Scale = scale
 		local side = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then -1 else 1
 		local offset = (if kind == "Jump" then R.JumpSide else R.Side) * scale
