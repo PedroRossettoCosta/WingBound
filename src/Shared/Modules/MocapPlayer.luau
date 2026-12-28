@@ -17,6 +17,19 @@ local MocapPlayer = {}
 local _cache: { [string]: Clip } = {}
 local folder = script.Parent.Parent:WaitForChild("Mocap")
 
+-- The recordings hold the sword slanted through the palm. A Roblox hand is a flat block, so the handle came out of
+-- its underside. Turn the hand (not the sword) until the blade leaves the fist straight ahead: the blade keeps its
+-- path, only the fist closes around the handle. Returns the hand's turn and the grip that belongs to it.
+local HAND_FORWARD = Vector3.new(0, 0, -1)
+local function straighten(grip: CFrame): (CFrame, CFrame)
+	local blade = grip.Rotation * Vector3.new(0, -1, 0)
+	if blade:Dot(HAND_FORWARD) < 0.5 then
+		return CFrame.identity, grip -- not a sword grip
+	end
+	local turn = CFrame.fromRotationBetweenVectors(HAND_FORWARD, blade)
+	return turn, turn:Inverse() * grip.Rotation + grip.Position
+end
+
 function MocapPlayer.get(name: string): Clip?
 	local cached = _cache[name]
 	if cached then
@@ -29,6 +42,8 @@ function MocapPlayer.get(name: string): Clip?
 	local raw = require(module) :: any
 	local frames: { { CFrame } } = table.create(#raw.frames)
 	local rootIndex = table.find(raw.joints, "Root")
+	local wristIndex = table.find(raw.joints, "RightWrist")
+	local turn, grip = straighten(raw.grip)
 	for f, row in raw.frames do
 		local cfs: { CFrame } = table.create(#raw.joints)
 		for j = 1, #raw.joints do
@@ -38,7 +53,7 @@ function MocapPlayer.get(name: string): Clip?
 				local o = #raw.joints * 4
 				cf = CFrame.new(row[o + 1], row[o + 2], row[o + 3]) * cf
 			end
-			cfs[j] = cf
+			cfs[j] = if j == wristIndex then cf * turn else cf
 		end
 		frames[f] = cfs
 	end
@@ -47,7 +62,7 @@ function MocapPlayer.get(name: string): Clip?
 		fps = raw.fps,
 		length = raw.length,
 		joints = raw.joints,
-		grip = raw.grip,
+		grip = grip,
 		strikes = raw.strikes,
 		frames = frames,
 	}

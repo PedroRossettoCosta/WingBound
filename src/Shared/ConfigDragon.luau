@@ -28,12 +28,22 @@ return {
 	MaxStep = 0.1,
 	SteerInterval = 0.08,
 	InputTimeout = 0.45,
+	-- How a wild dragon's body answers to its flight (DragonRig). Angles in radians.
+	Air = table.freeze({
+		Beat = 4.2, HoverBeat = 2.2, -- wing beat speed, and how much faster it works while hovering
+		FlapTime = 3.2, GlideTime = 1.9, -- beats this long, then sails
+		GlideUp = 0.14, Flap = 0.5, ClimbFlap = 0.16,
+		FoldFrom = 0.3, FoldBack = 0.7, FoldTip = 0.55, -- diving steeper than this pulls the wings in
+		Heave = 0.55, BodyPitch = -0.16, Neck = -0.5, Head = 0.42, -- stretched out: long neck, level head
+		NeckTurn = 0.42, HeadTurn = 0.3, TailTurn = 0.16, TailWave = 0.09,
+	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
 	Landing = table.freeze({
 		Radius = 62, Height = 58, Speed = 34, -- the circle: studs, studs, studs per second
-		Rise = 3, TurnOutAfter = 0.8, TurnOut = 4, -- take-off: seconds to full height, before turning out, to the full circle
-		Bank = math.rad(20), MaxPitch = math.rad(30),
+		HeightWave = 13, SpeedWave = 0.3, RadiusWave = 0.12, -- sinks and speeds up, climbs and slows down
+		Rise = 4.6, TurnOutAfter = 0.5, TurnOut = 5, -- take-off: seconds to full height, before turning out, to the full circle
+		Bank = math.rad(42), BankGravity = 30, MaxPitch = math.rad(38),
 		Dive = 3.4, -- seconds from the start of the dive to the feet on the ground
 		Drop = 0.42, Hover = 8, Flare = math.rad(20), Brake = 1.7, -- the last fall, and how hard it brakes before
 		ApproachBack = 34, ApproachHeight = 34, -- comes over this point behind the clearing

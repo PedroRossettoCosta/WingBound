@@ -788,7 +788,13 @@ local function throwArm(state: State, elapsed: number)
 	turn("RightElbow", Impact.ParryElbow)
 end
 
--- Sword grip: mocap clips carry their own grip frame; the IK path uses the server's HandC0.
+-- Where the handle sits in the fist comes from the server (HandC0, fitted to the hand); how it is turned from the clip.
+local function clipGrip(sword: Instance, clip: MocapPlayer.Clip): CFrame
+	local hand = sword:GetAttribute("HandC0")
+	local place = if typeof(hand) == "CFrame" then (hand * CFrame.new(0, -0.3, 0)).Position else clip.grip.Position
+	return clip.grip.Rotation + place
+end
+
 local function setMocapGrip(model: Model, clip: MocapPlayer.Clip?)
 	local sword = model:FindFirstChild("WB_Sword")
 	local handle = sword and sword:FindFirstChild("Handle")
@@ -797,7 +803,7 @@ local function setMocapGrip(model: Model, clip: MocapPlayer.Clip?)
 		return
 	end
 	-- handle centre sits 0.3 toward the pommel (+Y) from the grip point
-	weld.C0 = if clip then clip.grip * CFrame.new(0, 0.3, 0) else (sword:GetAttribute("HandC0") :: CFrame?) or weld.C0
+	weld.C0 = if clip then clipGrip(sword, clip) * CFrame.new(0, 0.3, 0) else (sword:GetAttribute("HandC0") :: CFrame?) or weld.C0
 end
 
 -- Cutting edge first: during an attack, roll the sword around its own blade axis so the edge (the blade's
@@ -809,7 +815,7 @@ local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: b
 	local weld = handle and handle:FindFirstChild("GripWeld")
 	local blade = sword and sword:FindFirstChild("Blade")
 	local tipAtt = blade and blade:FindFirstChild("WB_TrailTip")
-	if not (handle and handle:IsA("BasePart") and weld and weld:IsA("Weld") and tipAtt and tipAtt:IsA("Attachment")) then
+	if not (sword and handle and handle:IsA("BasePart") and weld and weld:IsA("Weld") and tipAtt and tipAtt:IsA("Attachment")) then
 		return
 	end
 	if weld.Part0 ~= model:FindFirstChild("RightHand") then
@@ -837,7 +843,7 @@ local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: b
 		roll += (0 - roll) * math.min(1, dt * 6)
 	end
 	s.edgeRoll, s.edgePrevTip = roll, tip
-	weld.C0 = clip.grip * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, roll, 0)
+	weld.C0 = clipGrip(sword, clip) * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, roll, 0)
 end
 
 -- Combo finisher thrust (IK sword arm on top of the idle stance), timed to the server windup/recovery:

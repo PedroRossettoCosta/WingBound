@@ -275,8 +275,9 @@ local function updateMotion()
 		dragonAct(dragon, now)
 		if dragon:GetAttribute("Airborne") then
 			local rate = if dragon:GetAttribute("HasDragonBones") then S.BoneBeat else S.MotorBeat
-			local beat = math.floor((now * rate - math.pi / 2) / (2 * math.pi))
-			if beats[dragon] ~= beat then
+			local wild = dragon:GetAttribute("SkyAt") ~= nil
+			local beat = if wild then Rig.beats(dragon) else math.floor((now * rate - math.pi / 2) / (2 * math.pi))
+			if beat and beats[dragon] ~= beat then
 				beats[dragon] = beat
 				play("Wing", dragon)
 			end

@@ -14,9 +14,12 @@ local function smooth(k: number): number
 end
 
 local function skyPoint(home: CFrame, t: number): Vector3
-	local out = L.Radius * smooth((t - L.TurnOutAfter) / L.TurnOut)
-	local up = L.Height * smooth(t / L.Rise)
-	local a = math.pi + L.Speed / L.Radius * math.max(0, t - L.TurnOutAfter)
+	-- A living flight, not a ring: it sinks and gains speed, then climbs and slows, on a slightly uneven circle.
+	local turn = L.Speed / L.Radius * math.max(0, t - L.TurnOutAfter)
+	local settled = smooth((t - L.TurnOutAfter) / L.TurnOut)
+	local a = math.pi + turn - L.SpeedWave * math.sin(turn)
+	local out = L.Radius * settled * (1 + L.RadiusWave * math.sin(2 * turn))
+	local up = L.Height * smooth(t / L.Rise) + L.HeightWave * settled * math.cos(turn)
 	return home.Position + home:VectorToWorldSpace(Vector3.new(math.sin(a) * out, 0, math.cos(a) * out)) + Vector3.yAxis * up
 end
 
@@ -36,14 +39,18 @@ local function along(position: Vector3, velocity: Vector3, calm: CFrame, bank: n
 	return CFrame.new(position) * turned
 end
 
-local function skyBank(t: number): number
-	return L.Bank * smooth((t - L.TurnOutAfter) / L.TurnOut)
+-- Leans into the turn as hard as its speed and the bend ask for.
+local function skyBank(home: CFrame, t: number): number
+	local before, after = skyVelocity(home, math.max(0, t - 0.25)) * FLAT, skyVelocity(home, t + 0.25) * FLAT
+	if before.Magnitude < 3 or after.Magnitude < 3 then return 0 end
+	local rate = math.asin(math.clamp(before.Unit:Cross(after.Unit).Y, -1, 1)) / 0.5
+	return math.clamp(math.atan(after.Magnitude * rate / L.BankGravity), -L.Bank, L.Bank) * smooth(after.Magnitude / L.Speed)
 end
 
 -- t = seconds since take-off
 function LandingPath.sky(home: CFrame, t: number): CFrame
 	t = math.max(0, t)
-	return along(skyPoint(home, t), skyVelocity(home, t), home, skyBank(t))
+	return along(skyPoint(home, t), skyVelocity(home, t), home, skyBank(home, t))
 end
 
 -- left = seconds until the feet touch; began = seconds after take-off at which the dive started
@@ -66,7 +73,7 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 	end
 	local k = s / flight
 	local velocity = (point(s + 0.04) - point(s - 0.04)) / (if s < 0.04 then 0.04 + s else 0.08)
-	local fly = along(point(s), velocity, goal, skyBank(began) * (1 - smooth(k * 1.6)))
+	local fly = along(point(s), velocity, goal, skyBank(home, began) * (1 - smooth(k * 1.6)))
 	local settle = smooth((k - 0.5) / 0.5)
 	return CFrame.new(point(s)) * fly.Rotation:Lerp(goal.Rotation * CFrame.Angles(L.Flare, 0, 0), settle)
 end

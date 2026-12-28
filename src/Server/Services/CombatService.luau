@@ -481,8 +481,10 @@ local function giveSword(model: Model)
 		local sword = template:Clone()
 		sword.Name = "WB_Sword"
 		local handle = sword:FindFirstChild("Handle") :: BasePart
-		local grip = hand:FindFirstChild("RightGripAttachment")
-		local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
+		-- Through the middle of the fist, with the guard resting against its front edge.
+		local guard = sword:FindFirstChild("Guard")
+		local toGuard = if guard and guard:IsA("BasePart") then (handle.Position - guard.Position).Magnitude - 0.3 else 0.714
+		local gripPos = Vector3.new(0, 0, toGuard - hand.Size.Z / 2 - Config.Sword.GUARD_GAP)
 		local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
 		local gripWeld = Instance.new("Weld")
 		gripWeld.Name = "GripWeld"
