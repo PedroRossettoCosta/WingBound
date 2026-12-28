@@ -587,7 +587,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	-- ===== arms: always working =====
 	-- they work against each other: the free leg's side goes high and back, the other low and in front, and as the
 	-- weight arrives they change over. How far is different in every step.
-	local over2 = if pose == "Reach" then smooth(0.1, 0.7, u) elseif wait then 1 elseif pose == "Plant" then 1 - 1.7 * smooth(0.25, 0.9, u) elseif pose == "Set" then -0.7 else 0
+	local over2 = if pose == "Reach" then 0.7 + 0.3 * smooth(0.1, 0.7, u) elseif wait then 1 elseif pose == "Plant" then 1 - 1.7 * smooth(0.25, 0.9, u) elseif pose == "Set" then 0.7 else 0
 	local saw = follow(self.saw, over2 * moving.sign * (1 + 0.45 * vary(step, 14)), 8, 0.6) * (1 - near)
 	self.wheel += dt * WINDMILL * 2 * math.pi * (0.4 + 0.6 * near) * side
 	for name, leg in self.legs do
@@ -596,7 +596,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local alive = (if gap then 0.45 elseif wait then 1.5 else 1) * (0.7 + 0.6 * busy)
 		-- the line of the arms tips with the body, more than the body: the high arm is the counterweight
 		local lift = open - sign * (24 - 10 * near) * arms + alive * 11 * drift(t * 0.9, n) + 10 * vary(step, n)
-		lift += sign * 17 * saw
+		lift += sign * 19 * saw - (if gap then 0 else 8 * (1 - near))
 		local swing = reach - sign * 16 * saw + alive * 13 * drift(t * 0.75, n + 1) + 10 * vary(step, n + 1) - sign * 8 * chest
 		local crook = elbow + (if gap then 0 else 12 - sign * 10 * saw) + alive * 10 * drift(t * 1.1, n + 2) + 9 * vary(step, n + 2)
 		local a = follow(self.up[name], lift, if gap then 17 else 10, 0.6)
@@ -609,7 +609,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		-- hands trail the arms
 		local wrist = hand + 0.09 * -self.up[name].v + 6 * drift(t * 1.3, n + 3)
 		-- a raised arm stops beside the head, not in it
-		local high = 92 - 14 * near - 0.5 * math.max(0, math.abs(f) - 20)
+		local high = 92 - 14 * near - 0.8 * math.max(0, math.abs(f) - 18)
 		if a > high then a = high + (a - high) / (1 + (a - high) / (34 - 16 * near)) end
 		solveArm(out, name, sign, math.max(a, 12), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
 	end
