@@ -3,7 +3,14 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-27, 19:20)
+## Current state (updated 2026-12-28, 04:10)
+- **Newest (wins over the lines below): Demo 3.** Branch `feat/demo2`, build 3ce0bfd, place `WingBound-dev/WingBound_DEMO3.rbxl`. Pedro has not played it yet.
+- **Parapet:** a balance run over four spans with meter, gusts, rain, three jumps with timing rings, a real walk; eases after repeated falls. **Trials:** bigger cues, practice until right, blue = Block, orange = Dash, difficulty in the picker, longer windows. **Dragon flight** before landing is new. **Sword:** new grip, two-handed block, a carry per style, blade around the head; a block held through your own swing starts when the swing ends.
+- **QA in Studio (T-057, reports on agent/qa a5ca51b in `docs/qa/`):** final PASS: start on desktop and emulated phone, full first path to the trials, flights of all six, Brown and Black trials to the bond, White stones, sword, rain at 60 fps on Pedro's PC.
+- **Not checked:** a real phone or thumb, gamepad, two players, high ping, children, full Green, Navy and Red trials, the White bond, the ten new sounds by ear.
+- **Open, low:** brazier texture 114070140530075 (made by another user) sometimes fails to load at start; Trello not updated.
+
+### Evening of 2026-12-27
 - **Newest (wins over the lines below): the look and sound pass Pedro asked for from the reel.** Golden hour, layered fog, snow, photo stone, worn steel sword, lit lanterns, carved standing stones, dragon statues, new north meadow. New sounds: `docs/sound-ids.md`.
 - **Guides give the tasks now:** Warden Orla (bridge), Instructor Bram (yard), Keeper Linnet (woods), Scout Fenn (outpost). Text and places in `ConfigGuide`, logic in `GuideService`, speech box in `GuideController`. Each except Orla holds the task until heard; a talk happens once per visit to the game. If a guide is missing the task runs anyway.
 - **Dragon landing scene (evening):** a picked dragon takes off and circles its clearing; when the player arrives it dives, lands facing them, roars, its name appears, then the trial card opens (6.6 s; Enter or tap skips). Server: `TrialService` sets `SkyAt`, `LandAt`, `LandCF`, `LandFor` on the dragon. Clients draw the flight from those times (`LandingPath`), camera and dust in `LandingController`, numbers in `ConfigDragon.Landing`. Checked: Black, Navy and White seen on video, skip, decline, death during the dive, free flight paths at all six clearings. Not checked: phone, two players, sound by ear.
@@ -118,7 +125,7 @@ Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says
 - T-067 heavier carry, different per style (Kestrel, 2ee437e). T-072 blade goes around the head and chest in Classic and Tempest; new module `SwordPaths` needs a stub in the place, BASE has it, backup `WingBound_BASE_before_swordpaths.rbxl` (Rook, 3aeebaa). Both passed offline by the Lead Animator.
 - T-071 clearly visible rain, splashes, wet stone; at most 36 particles (Developer, 5b30f59).
 - Sword tests need the licensed clips: set `WB_MOCAP` to `C:/Users/USER/Documents/GitHub/WingBound/src/Shared/Mocap`, or they test the old fallback block.
-In progress: T-057 round 3 (QA, Studio turn, build 2ac070f): phone 667x375, block with the real F key, carry and swings, dragon distances, rain. Pedro: stop at 05:00.
+- T-057 round 3 and final check PASS (QA). Work stopped as Pedro asked.
 
 ### 2026-12-27 | T-048 weather, visibility and steering follow-up (agent/developer)
 Producer confirmed the first version in Studio with a 250 ms reaction bot, including falls and retries. This revision spaces randomized gusts on each side of the gap and can start rain after landing. Part 1 stays calm. Short sections cap speed to fit full warnings, two quiet seconds between gusts and 2.5 seconds clear of the ring. Orla's complete line appears at spawn. Balancing hides speech, bars and Studio buttons. Local balance prediction replays steering against server snapshots. Local Python model passed 30,000 forecasts and 120 steering cases at 150 ms RTT plus 250 ms reaction. Pending Producer Studio checks for pace (especially part 4), HUD restoration, audio and real latency. No new stubs.
