@@ -177,7 +177,7 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		if action == "Decline" then
 			Trial.clear(p)
 		elseif action == "Ready" and (position - a.center).Magnitude <= C.TrialRadius then
-			p:SetAttribute("TrialWarning", false)
+			-- Keep the briefing visible until the trial HUD takes over on the next step.
 			a.phase = "Ready"
 		end
 	elseif action == "CancelBond" then
@@ -753,6 +753,7 @@ end
 local function begin(p: Player, a: Attempt)
 	local trial = (C.Trials :: any)[Dragons[a.index].id]
 	p:SetAttribute("TrialHearts", a.hearts)
+	p:SetAttribute("TrialWarning", false)
 	a.phase = "Run"
 	a.run = coroutine.create(function()
 		act(a.dragon, "Roar", workspace:GetServerTimeNow() + 0.6, 0.6)
