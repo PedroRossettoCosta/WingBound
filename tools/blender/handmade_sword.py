@@ -54,7 +54,7 @@ def build():
     sc.render.fps = FPS
     sc.frame_start, sc.frame_end = 0, round(LENGTH * FPS)
     objs = {}
-    for name in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Elbow", "FootR", "FootL"):
+    for name in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Reach", "Elbow", "FootR", "FootL"):
         o = bpy.data.objects.new("CTRL_" + name, None)
         o.empty_display_size = 0.4
         o.rotation_mode = "ZYX"  # yaw first, then tilt in character space
@@ -83,6 +83,8 @@ def build():
                 put(objs["Elbow"], "location", t, v)
             elif name == "two":
                 put(objs["TwoHands"], "location", t, (v, 0, 0))
+            elif name == "reach":
+                put(objs["Reach"], "location", t, (v, 0, 0))
             elif name in ("footR", "footL"):
                 put(objs["Foot" + name[-1]], "location", t, v)
             else:
@@ -135,7 +137,7 @@ def pos(v):
 def sample_controls():
     out = []
     curves = {}
-    for n in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Elbow", "FootR", "FootL"):
+    for n in ("Hips", "Chest", "Head", "SwordHand", "FreeHand", "TwoHands", "Reach", "Elbow", "FootR", "FootL"):
         curves[n] = {(fc.data_path, fc.array_index): fc for fc in fcurves(bpy.data.objects["CTRL_" + n])}
     for f in range(round(LENGTH * FPS) + 1):
         c = {}
@@ -168,6 +170,7 @@ def turn_between(a, b):
 
 
 BEND = []
+LAST_BEND = []
 
 
 def fore_rot(mid, end, up):
@@ -194,7 +197,7 @@ def solve_smooth(ctrls):
     """Turn the forearm with the blade, smoothly: where the blade lies along the forearm the turn is carried over."""
     twist = None
     for _ in range(4):
-        for l in (ANG, BEND, WANT):
+        for l in (ANG, BEND, WANT, LAST_BEND):
             l.clear()
         res = solve(ctrls, twist)
         n = len(ctrls)
@@ -242,14 +245,20 @@ def solve(ctrls, twist=None):
         sh = w["UpperTorso"].point(R.att("UpperTorso", "RightShoulder"))
         pole = w["UpperTorso"].r @ unit(c["Elbow"][0])
         wrist = grip
-        for _ in range(4):
+        least = c["Reach"][0][0]  # keyed: the arm is at least this long from shoulder to hand
+        for _ in range(8 if least > 0 else 4):
             mid, end, up, z = limb(sh, wrist, pole, ARM1["Right"], ARM2)
             rf = fore_rot(mid, end, up)
             want = rf.T @ blade
             tw = twist[fi] if twist is not None else 0.0
             rf = rf @ ry(tw)
             rh = turn_between(rf @ BLADE_IN_HAND, blade) @ rf
+            palm = grip - rh @ GRIP.p
+            d = np.linalg.norm(palm - sh)
+            if d < least:
+                grip = grip + unit(palm - sh) * (least - d)
             wrist = grip - rh @ (GRIP.p - R.att("RightHand", "RightWrist"))
+        LAST_BEND.append(BEND[-1])
         WANT.append((math.atan2(want[0], want[2]) - math.atan2(BLADE_IN_HAND[0], BLADE_IN_HAND[2]), math.hypot(want[0], want[2])))
         gap = np.linalg.norm(wrist - end)
         ANG.append(math.degrees(math.acos(float(np.clip(unit(wrist - sh) @ pole, -1, 1)))))
@@ -263,6 +272,8 @@ def solve(ctrls, twist=None):
         lp = w["UpperTorso"].r @ unit(np.array([-0.7, -0.65, 0.5]) * (1 - two) + np.array([-0.6, -0.8, 0.0]) * two)
         lt = lt * (1 - two) + (end + (grip - wrist) - blade * 0.55 + np.array([-0.1, -0.1, 0])) * two
         lmid, lend, lup, lz = limb(ls, lt, lp, ARM1["Left"], ARM2)
+        if two > 0.95 and np.linalg.norm(lend - lt) > 0.05:
+            short["LeftHandOffHandle"] = np.linalg.norm(lend - lt)
         rots["LeftUpperArm"], rots["LeftLowerArm"] = lup, fore_rot(lmid, lend, lup)
         rots["LeftHand"] = rots["LeftLowerArm"]
         w = R.fk(rots, off)
@@ -381,6 +392,9 @@ def measure(rows, notes):
         tip = blade_ends(w)[1]
         print("  hit %s contact: tip %.2f ahead, %+.2f right, height %.2f | chest %+.0f hips %+.0f" % (
             name, -tip[2], tip[0], tip[1] - GROUND, yaw_of(w["UpperTorso"].r), yaw_of(w["LowerTorso"].r)))
+        arm = [float(np.linalg.norm(v["RightHand"].p - v["UpperTorso"].point(R.att("UpperTorso", "RightShoulder"))))
+               for v in (row_world(at(rows, c + i / FPS)) for i in range(0, 11))]
+        print("      shoulder to hand: contact %.2f, least until +0.16 s %.2f" % (arm[0], min(arm)))
     ch = [yaw_of(row_world(r)["UpperTorso"].r) for r in rows]
     print("  chest yaw range %.0f..%.0f, hips height %.2f..%.2f" % (min(ch), max(ch), min(r[61] for r in rows) + 2.19, max(r[61] for r in rows) + 2.19))
     bad = {}
@@ -390,7 +404,7 @@ def measure(rows, notes):
                 bad[k] = (round(float(v), 2), round(i / FPS, 2))
     k = [int(i) for i in np.argsort(ANG)[:3]] + [int(np.argmax(ANG))]
     print("  arm/elbow angle, extremes:", [(round(i / FPS, 2), round(ANG[i])) for i in k])
-    wb = BEND[3::4]
+    wb = LAST_BEND
     if "-v" in sys.argv:
         for i in range(0, len(rows)):
             print("    %.2f bend %3.0f arm %3.0f want %4.0f (%.2f) short %s" % (i / FPS, wb[i], ANG[i], math.degrees(WANT[i][0]), WANT[i][1], {k: round(float(v), 2) for k, v in notes[i].items()}))

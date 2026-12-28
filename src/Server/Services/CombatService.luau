@@ -58,6 +58,9 @@ export type Entity = {
 	defendPressAt: number?, -- nil = this press has no parry window
 	parried: boolean, -- this press already landed a parry
 	parryCooldownUntil: number,
+	lastGuardPress: number,
+	missedPresses: {number},
+	parryWindow: number,
 	knockdownReadyAt: number,
 
 	sprintHeld: boolean,
@@ -65,6 +68,7 @@ export type Entity = {
 
 	phase: Phase,
 	attackToken: number,
+	finishSwing: ((boolean) -> ())?,
 	comboIndex: number,
 	comboAttack: string?, -- which light chain comboIndex counts (sword or fists)
 	lastAttackAt: number,
@@ -81,7 +85,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {opens: number, deadline: number, avoided: boolean}?,
+	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -145,10 +149,14 @@ end
 
 -- Record only accepted input starts. A tap counts even if guard or dash
 -- expires before impact. Normal combat windows and cooldowns stay separate.
-local function recordTrialDefense(e: Entity, t: number)
+-- Pressing too early pushes the start of the window back, so mashing does not work.
+local function recordTrialDefense(e: Entity, t: number, dashed: boolean)
 	local swipe = e.swipe
-	if swipe and t >= swipe.opens and t <= swipe.deadline then
+	if not swipe or t > swipe.deadline or (swipe.dash ~= nil and swipe.dash ~= dashed) then return end
+	if t >= swipe.opens then
 		swipe.avoided = true
+	else
+		swipe.opens = math.max(swipe.opens, t + QuestConfig.EarlyPressPenalty)
 	end
 end
 
@@ -157,7 +165,14 @@ local function spendStamina(e: Entity, amount: number)
 	e.lastStaminaUse = now()
 end
 
+local function finishSwing(e: Entity, resolved: boolean)
+	local callback = e.finishSwing
+	e.finishSwing = nil
+	if callback then callback(resolved) end
+end
+
 local function cancelAttack(e: Entity)
+	finishSwing(e, false)
 	e.attackToken += 1
 	e.phase = "Idle"
 end
@@ -279,6 +294,20 @@ local function pushBack(e: Entity, away: Vector3)
 	end
 end
 
+-- Count the current press provisionally. Only a successful contact removes it.
+local function beginGuard(e: Entity, t: number)
+	local misses = e.missedPresses
+	if t - e.lastGuardPress >= COMBAT.PARRY_RESET then table.clear(misses) end
+	while misses[1] and t - misses[1] >= COMBAT.PARRY_MISS_HISTORY do
+		table.remove(misses, 1)
+	end
+	e.lastGuardPress = t
+	e.parryWindow = if #misses == 0 then COMBAT.PARRY_WINDOW elseif #misses == 1 then COMBAT.PARRY_REDUCED_WINDOW else 0
+	e.defendPressAt = if t >= e.parryCooldownUntil and e.parryWindow > 0 then t else nil
+	table.insert(misses, t)
+	e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
+end
+
 local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef, finisher: boolean, attackName: string)
 	local t = now()
 	markCombat(attacker)
@@ -305,11 +334,15 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 				player:SetAttribute("YardReleaseHint", true)
 			end
 		end
-		local window = COMBAT.PARRY_WINDOW + pingAllowance(target)
+		local window = target.parryWindow + pingAllowance(target)
 		local pressAt = target.defendPressAt
 		if pressAt and not target.parried and t - pressAt <= window then
 			-- Parry
 			target.parried = true
+			if target.player then
+				table.remove(target.missedPresses)
+				target.parryCooldownUntil = t + COMBAT.PARRY_SUCCESS_COOLDOWN
+			end
 			if not canInterrupt(target, attacker) then
 				fx(Net.FX.Parry, target.model, attacker.model)
 				return
@@ -375,7 +408,7 @@ local function applyHit(attacker: Entity, target: Entity, def: Config.AttackDef,
 	end
 end
 
-local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
+local function findTargets(attacker: Entity, def: Config.AttackDef, intended: BasePart?): { Entity }
 	local origin = attacker.root.CFrame
 	local walls: RaycastParams? = nil
 	if attacker.player then
@@ -409,6 +442,7 @@ local function findTargets(attacker: Entity, def: Config.AttackDef): { Entity }
 			found[model] = true
 			local target = _entities[model]
 			if attacker.player and target.player then continue end
+			if intended and target.root ~= intended then continue end
 			local owner = model:GetAttribute("QuestOwner")
 			local foe = attacker.model:GetAttribute("QuestOwner")
 			if owner and (not attacker.player or attacker.player.UserId ~= owner) then continue end
@@ -447,8 +481,10 @@ local function giveSword(model: Model)
 		local sword = template:Clone()
 		sword.Name = "WB_Sword"
 		local handle = sword:FindFirstChild("Handle") :: BasePart
-		local grip = hand:FindFirstChild("RightGripAttachment")
-		local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
+		-- Through the middle of the fist, with the guard resting against its front edge.
+		local guard = sword:FindFirstChild("Guard")
+		local toGuard = if guard and guard:IsA("BasePart") then (handle.Position - guard.Position).Magnitude - 0.3 else 0.714
+		local gripPos = Vector3.new(0, 0, toGuard - hand.Size.Z / 2 - Config.Sword.GUARD_GAP)
 		local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
 		local gripWeld = Instance.new("Weld")
 		gripWeld.Name = "GripWeld"
@@ -656,10 +692,11 @@ function CombatService.stagger(e: Entity, duration: number): boolean
 	return true
 end
 
-function CombatService.armTrialSwipe(model: Model, deadline: number, window: number)
+-- dash: true = only a dash counts, false = only a block, nil = either (fake-outs).
+function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dash: boolean?)
 	local e = _entities[model]
 	if e and current(e) then
-		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false}
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash}
 	end
 end
 
@@ -708,8 +745,16 @@ function CombatService.isBusy(e: Entity): boolean
 	return e.phase ~= "Idle" or isStunned(e) or isAttackLocked(e) or e.defending
 end
 
+function CombatService.cancelNpcSwing(e: Entity)
+	if e.isNpc and e.phase == "Windup" then
+		cancelAttack(e)
+		local lunge = e.root:FindFirstChild("WB_Lunge")
+		if lunge then lunge:Destroy() end
+	end
+end
+
 -- Starts an attack by name (a key of Config.Attacks). Returns false if not allowed right now.
-function CombatService.startAttack(e: Entity, attackName: string): boolean
+function CombatService.startAttack(e: Entity, attackName: string, intended: BasePart?, onFinish: ((boolean) -> ())?): boolean
 	local def: Config.AttackDef? = (ATTACKS :: any)[attackName]
 	if not def or not isAlive(e) or CombatService.isBusy(e) then
 		return false
@@ -746,6 +791,7 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 	local token = e.attackToken
 	markCombat(e)
 	e.phase = "Windup"
+	e.finishSwing = onFinish
 	e.sprinting = false
 	e.pressuredBy = nil
 	-- Bridge only the windup. Contact earns recovery and grace in applyHit.
@@ -804,7 +850,9 @@ function CombatService.startAttack(e: Entity, attackName: string): boolean
 
 	task.delay(def.windup, function()
 		local valid = e.attackToken == token and isAlive(e)
-		local targets = if valid then findTargets(e, def) else {}
+		local targets = if valid then findTargets(e, def, intended) else {}
+		-- Release before applyHit: a parry can cancel this attack during resolution.
+		if e.attackToken == token then finishSwing(e, valid) end
 		-- Keep the source through resolution so a parry can release the earned lock.
 		-- Remove only the provisional time before applying fresh contact.
 		for other, earned in pending do
@@ -912,6 +960,9 @@ function CombatService.register(model: Model, player: Player?): Entity?
 		defendPressAt = nil,
 		parried = false,
 		parryCooldownUntil = 0,
+		lastGuardPress = -math.huge,
+		missedPresses = {},
+		parryWindow = COMBAT.PARRY_WINDOW,
 		knockdownReadyAt = 0,
 		sprintHeld = false,
 		sprinting = false,
@@ -971,7 +1022,7 @@ function CombatService.unregister(model: Model)
 		return
 	end
 	_entities[model] = nil
-	e.attackToken += 1
+	cancelAttack(e)
 	for _, c in e.connections do
 		c:Disconnect()
 	end
@@ -1034,7 +1085,7 @@ local function onAction(player: Player, action: unknown)
 		e.parried = false
 		e.sprinting = false
 		e.yardPressUsed = false
-		e.defendPressAt = if t >= e.parryCooldownUntil then t else nil
+		beginGuard(e, t)
 		-- Never widen defendPressAt. Only the two lessons read this timestamp.
 		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
 		local step = player:GetAttribute("QuestStep")
@@ -1043,7 +1094,7 @@ local function onAction(player: Player, action: unknown)
 			if swipe and t < swipe.opens then
 				player:SetAttribute("QuestText", "Wait a moment, then press once!")
 			end
-			if e.lessonPressAt then recordTrialDefense(e, t) end
+			if e.lessonPressAt then recordTrialDefense(e, t, false) end
 		elseif step == "Yard" and not e.defendPressAt then
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)
 		end
@@ -1054,9 +1105,6 @@ local function onAction(player: Player, action: unknown)
 			return
 		end
 		e.defending = false
-		if not e.parried then
-			e.parryCooldownUntil = t + COMBAT.PARRY_COOLDOWN
-		end
 		e.defendPressAt = nil
 	elseif action == Net.Actions.Light then
 		CombatService.requestAttack(e, if fists then "FistLight" else "PlayerLight")
@@ -1089,7 +1137,7 @@ local function onAction(player: Player, action: unknown)
 		e.dashReadyAt = t + MOVE.DASH_COOLDOWN
 		-- The client already started moving before this arrived, so extend i-frames by its ping.
 		e.iframesUntil = t + MOVE.DASH_IFRAMES + pingAllowance(e)
-		recordTrialDefense(e, t)
+		recordTrialDefense(e, t, true)
 		fx(Net.FX.Dash, e.model)
 	end
 end

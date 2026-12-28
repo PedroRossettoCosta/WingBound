@@ -46,11 +46,16 @@ local powers: {[string]: string} = {
 }
 local remote = Instance.new("RemoteEvent")
 remote.Name = "DragonInput"
+-- (dragon, flight time, position, yaw): clients replay this smoothly (RideTrack); losing one is fine
+local moveRemote = Instance.new("UnreliableRemoteEvent")
+moveRemote.Name = "DragonMove"
 
 type Ride = {
 	root: BasePart, hum: Humanoid, dragon: Model, params: RaycastParams,
 	pos: Vector3, facing: Vector3, input: Vector3, velocity: Vector3,
-	last: number, mode: string, offset: number, altitude: number,
+	last: number, mode: string, offset: number, forward: number, altitude: number,
+	climb: number, floor: number?, -- vertical speed, smoothed ground height
+	clock: number, unsent: number, -- seconds of flight simulated, seconds since the last position was sent
 	death: RBXScriptConnection?, rotate: boolean,
 }
 local rides: {[Player]: Ride} = {}
@@ -120,7 +125,12 @@ end
 local function place(r: Ride)
 	local cf = CFrame.lookAt(r.pos, r.pos + r.facing)
 	r.dragon:PivotTo(cf)
-	r.root.CFrame = cf + Vector3.yAxis * r.offset
+	r.root.CFrame = cf * CFrame.new(0, r.offset, -r.forward)
+end
+
+local function publish(r: Ride)
+	r.unsent = 0
+	moveRemote:FireAllClients(r.dragon, r.clock, r.pos, math.atan2(-r.facing.X, -r.facing.Z))
 end
 
 local function ground(origin: Vector3, depth: number, params: RaycastParams): RaycastResult?
@@ -159,15 +169,20 @@ function Service.mount(player: Player): boolean
 	local r: Ride = {
 		root = root, hum = hum, dragon = dragon, params = params,
 		pos = hit.Position, facing = facing.Unit, input = Vector3.zero, velocity = Vector3.zero,
-		last = -math.huge, mode = "Ground", offset = height,
+		last = -math.huge, mode = "Ground",
+		offset = (dragon:GetAttribute("RiderHeight") or height) :: number,
+		forward = (dragon:GetAttribute("RiderForward") or 0) :: number,
 		altitude = hit.Position.Y + C.Clearance, rotate = hum.AutoRotate, death = nil,
+		climb = 0, floor = nil, clock = 0, unsent = 0,
 	}
+	dragon:SetAttribute("Rider", player.UserId)
 	rides[player] = r
 	r.death = hum.Died:Connect(function() Service.dismount(player) end)
 	root.Anchored = true
 	hum.AutoRotate = false
 	hum.Sit = true
 	place(r)
+	publish(r)
 	mode(player, r, "Ground")
 	player:SetAttribute("Mounted", true)
 	return true
@@ -195,7 +210,7 @@ local function breathe(player: Player, r: Ride?)
 	local origin = root.Position
 	local facing = if r then r.facing else root.CFrame.LookVector
 	local aim = (facing - Vector3.yAxis * (if r and r.mode ~= "Ground" then 0.8 else 0.1)).Unit
-	remote:FireAllClients(origin, aim)
+	remote:FireAllClients(origin, aim, r and r.dragon)
 	-- Other enemies must not shield the rest of a pack from the cone.
 	local enemies = Tags:GetTagged("CombatNPC")
 	local params = RaycastParams.new()
@@ -253,10 +268,28 @@ local function input(player: Player, action: any, direction: any)
 	end
 end
 
+-- How far the dragon may move this frame: along walls and trees instead of stopping dead in front of them.
+local function slide(r: Ride, travel: Vector3): (Vector3, boolean)
+	local touched = false
+	for _ = 1, 3 do
+		if travel.Magnitude < 1e-3 then return Vector3.zero, touched end
+		local probe = travel + travel.Unit * C.WallGap
+		local hit = workspace:Raycast(r.pos + Vector3.yAxis * 2, probe, r.params)
+			or workspace:Raycast(r.root.Position, probe, r.params)
+		if not hit then return travel, touched end
+		touched = true
+		local normal = hit.Normal * Vector3.new(1, 0, 1)
+		local into = if normal.Magnitude > 0.05 then travel:Dot(normal.Unit) else 0
+		if into >= 0 then return Vector3.zero, true end
+		travel -= normal.Unit * into
+	end
+	return Vector3.zero, true -- a corner
+end
+
 local function step(player: Player, r: Ride, dt: number)
 	if constrain(r.pos) ~= r.pos or not r.root.Anchored or not r.root:IsDescendantOf(workspace) or r.root.Parent ~= player.Character
 		or not r.dragon.Parent or r.hum.Health <= 0 or not r.hum.Parent
-		or (r.root.Position - r.pos - Vector3.yAxis * r.offset).Magnitude > 2 then
+		or (r.root.Position - r.pos - Vector3.yAxis * r.offset).Magnitude > 2 + r.forward then
 		Service.dismount(player)
 		return
 	end
@@ -270,10 +303,11 @@ local function step(player: Player, r: Ride, dt: number)
 	local steer = if os.clock() - r.last <= C.InputTimeout then r.input else Vector3.zero
 	if steer.Y ~= 0 then
 		if r.mode == "Land" then mode(player, r, "Fly") end
-		r.altitude = math.clamp(r.pos.Y + steer.Y * C.Climb * dt, lower.Y, upper.Y)
+		-- where the climb runs out once the button is released
+		r.altitude = math.clamp(r.pos.Y + r.climb / C.ClimbEase, lower.Y, upper.Y)
 	end
 	local horizontal = Vector3.new(steer.X, 0, steer.Z)
-	r.velocity = r.velocity:Lerp(horizontal * C.Speed, 1 - math.exp(-7 * dt))
+	r.velocity = r.velocity:Lerp(horizontal * C.Speed, 1 - math.exp(-C.Accel * dt))
 	local travel = r.velocity * dt
 	local assist = r.mode == "Fly" and steer.Y == 0 and horizontal.Magnitude > 0.1
 	local pad = landingPoint
@@ -284,28 +318,58 @@ local function step(player: Player, r: Ride, dt: number)
 		end
 	end
 	if travel.Magnitude > 0.001 then
-		local wall = workspace:Raycast(r.pos + Vector3.yAxis * 2, travel + travel.Unit * 2, r.params)
-		local highWall = workspace:Raycast(r.root.Position, travel + travel.Unit * 2, r.params)
-		if assist and (wall or highWall or workspace:Raycast(r.root.Position, travel.Unit * C.LookAhead, r.params)) then
+		local ahead = travel.Unit
+		local allowed, touched = slide(r, travel)
+		if assist and (touched or workspace:Raycast(r.root.Position, ahead * C.LookAhead, r.params)) then
 			r.altitude = math.min(upper.Y, math.max(r.altitude, r.pos.Y + C.Clearance))
 		end
-		if wall or highWall then travel = Vector3.zero end
-		local yaw = math.atan2(-r.facing.X, -r.facing.Z)
-		local target = math.atan2(-r.velocity.X, -r.velocity.Z)
-		local diff = math.atan2(math.sin(target-yaw), math.cos(target-yaw))
-		r.facing = CFrame.Angles(0, yaw + math.clamp(diff, -5*dt, 5*dt), 0).LookVector
+		if touched then
+			travel = allowed
+			r.velocity = travel / dt
+		end
+		if r.velocity.Magnitude > 1 then
+			local yaw = math.atan2(-r.facing.X, -r.facing.Z)
+			local target = math.atan2(-r.velocity.X, -r.velocity.Z)
+			local diff = math.atan2(math.sin(target-yaw), math.cos(target-yaw))
+			local turn = math.clamp(diff * C.TurnEase, -C.TurnRate, C.TurnRate) * dt
+			r.facing = CFrame.Angles(0, yaw + turn, 0).LookVector
+		end
 	end
 	local pos = constrain(r.pos + travel)
 	local floor = ground(pos + Vector3.yAxis, C.ProbeDepth, r.params)
 	local landing = r.mode == "Land" and floor and floor.Normal.Y >= 0.65
 		and floor.Position.Y >= lower.Y
-	local goal = if r.mode == "Land" then lower.Y else r.altitude
-	if floor then
-		goal = if landing then floor.Position.Y else math.max(goal, floor.Position.Y + C.MinClearance)
+	-- Ground to keep clear of: here and a bit ahead. It rises at once and sinks slowly, so bumps do not shake the ride.
+	local height = if floor then floor.Position.Y else nil
+	if r.mode == "Fly" then
+		local front = ground(pos + r.velocity * C.FloorAhead + Vector3.yAxis * r.offset, C.ProbeDepth, r.params)
+		if front then height = math.max(height or -math.huge, front.Position.Y) end
 	end
-	if not floor and r.mode == "Land" then goal = r.pos.Y end
-	local dy = math.clamp(goal - pos.Y, -C.Climb*dt, C.Climb*dt)
-	if dy > 0 and workspace:Raycast(pos, Vector3.yAxis * (r.offset + 3 + dy), r.params) then dy = 0 end
+	if height and r.floor then height = math.max(height, r.floor - C.FloorFall * dt) end
+	r.floor = height
+	local goal = r.altitude
+	if r.mode == "Land" then
+		goal = if landing and floor then floor.Position.Y
+			elseif floor then floor.Position.Y + C.MinClearance
+			else r.pos.Y
+	else
+		if steer.Y ~= 0 then goal = if steer.Y > 0 then upper.Y else lower.Y end
+		if height then goal = math.max(goal, height + C.MinClearance) end
+	end
+	-- Climb speed eases in and out instead of switching between up, still and down.
+	local left = goal - pos.Y
+	local fastest = C.Climb * (if steer.Y ~= 0 then math.abs(steer.Y) else 1)
+	local wanted = math.clamp(left * C.ClimbEase + math.sign(left) * 0.5, -fastest, fastest)
+	r.climb += (wanted - r.climb) * (1 - math.exp(-C.ClimbAccel * dt))
+	local dy = r.climb * dt
+	if left == 0 or (dy * left > 0 and math.abs(dy) >= math.abs(left)) then
+		dy = left
+		r.climb = 0
+	end
+	if dy > 0 and workspace:Raycast(pos, Vector3.yAxis * (r.offset + 3 + dy), r.params) then
+		dy = 0
+		r.climb = 0
+	end
 	local displacement = pos + Vector3.yAxis * dy - r.pos
 	if displacement.Magnitude > C.Speed * dt then
 		displacement = displacement.Unit * C.Speed * dt
@@ -315,6 +379,7 @@ local function step(player: Player, r: Ride, dt: number)
 		mode(player, r, "Ground")
 		r.velocity = Vector3.zero
 		r.input = Vector3.zero
+		r.climb, r.floor = 0, nil
 		r.altitude = goal + C.Clearance
 	end
 	place(r)
@@ -344,9 +409,18 @@ function Service:Start()
 	end)
 	remote.OnServerEvent:Connect(input)
 	powerRemote.Parent = Shared
+	moveRemote.Parent = Shared
 	remote.Parent = Shared
 	game:GetService("RunService").Heartbeat:Connect(function(dt)
-		for player, r in rides do step(player, r, math.min(dt, C.MaxStep)) end
+		dt = math.min(dt, C.MaxStep)
+		for player, r in rides do
+			step(player, r, dt)
+			if rides[player] ~= r then continue end
+			-- the same dt that moved the dragon, so position and time always fit together
+			r.clock += dt
+			r.unsent += dt
+			if r.unsent >= C.SendInterval - 0.002 then publish(r) end
+		end
 	end)
 end
 

@@ -1,6 +1,5 @@
 --!strict
--- Sword styles to compare in Studio. Each set is one complete light combo plus heavy.
--- workspace attribute "SwordSet" picks one (P in Studio, TestController). Server timing never changes:
+-- Character SwordStyle selects a cosmetic set. Server timing never changes:
 -- windup and recovery come from Config.Attacks, a set only says which clip time is shown when.
 -- To add a set: a clip in Shared/Mocap (tools/mocap/retarget.py) and one entry here.
 
@@ -14,7 +13,7 @@ export type SwordSet = {
 	heavyStrike: number?, -- nil = same table as the lights (combo 0)
 	finisherStrike: number?, -- nil = the procedural thrust
 	chains: { [number]: boolean }, -- strikes that continue from the clip time where the previous one stopped
-	clipFeet: boolean?, -- true = the clip's own steps while the body moves as they expect (Config.ClipFeet); nil = planted feet with procedural steps
+	clipFeet: boolean?, -- true = the clip's own steps, with quick extra steps when the body moves differently (Config.ClipFeet); nil = planted feet with procedural steps
 	attackFade: number,
 	chainFade: number,
 }
@@ -24,10 +23,10 @@ local CHAIN = Config.Combat.LIGHT_ATTACK_CHAIN
 
 local SwordSets = {}
 
-SwordSets.order = { "Current", "Mocap", "Weight", "Handmade", "Wild" }
+SwordSets.order = { "Wild", "Handmade", "Weight", "Current" } -- the first usable set is the default
 SwordSets.sets = {
 	Current = {
-		label = "Current",
+		label = "Classic",
 		clip = "TCSwordCombo",
 		timing = {
 			{ wind = { {0, 0.47}, {0.70, 0.64}, {1, 0.77} }, rec = { {0, 0.77}, {0.15, 0.80}, {0.5, 1.07}, {1, 1.25} } },
@@ -64,7 +63,7 @@ SwordSets.sets = {
 	-- Weight uses independent segments. Each starts at the preceding 50% cancel
 	-- pose, leaving the second half of recovery free to return to guard.
 	Weight = {
-		label = "Weight",
+		label = "Heavy Guard",
 		clip = "TCSwordWeight",
 		clipFeet = true,
 		timing = {
@@ -85,7 +84,7 @@ SwordSets.sets = {
 	-- Keyed by hand (tools/blender/handmade_sword.py), our own work. 1 shoulder drop, 2 rip up, 3 full turn, 4 falling chop,
 	-- 5 charge, 6 leaping two-handed overhead (heavy).
 	Handmade = {
-		label = "Handmade",
+		label = "Duelist",
 		clip = "SwordHandmade",
 		timing = {
 			{ wind = { {0, 0.15}, {0.42, 0.26}, {1, 0.40} }, rec = { {0, 0.40}, {0.5, 0.56}, {1, 0.76} } },
@@ -106,7 +105,7 @@ SwordSets.sets = {
 	-- Kestrel: not fencing. Shoulder drop, rip up, full turn in the air, falling chop, low charge; heavy = leap. Hits 1 to 3 are one
 	-- unbroken recording pushed further. Built by tools/mocap/build_sword_wild.py. Long coil, violent release, short hang.
 	Wild = {
-		label = "Wild",
+		label = "Tempest",
 		clip = "TCSwordWild",
 		timing = {
 			{ wind = { {0, 0.050}, {0.60, 0.190}, {1, 0.300} }, rec = { {0, 0.300}, {0.5, 0.460}, {1, 0.560} } },
@@ -171,9 +170,9 @@ for _, name in SwordSets.order do
 end
 SwordSets.order = usable
 
-function SwordSets.current(): SwordSet
-	local name = workspace:GetAttribute("SwordSet")
-	return (type(name) == "string" and SwordSets.sets[name]) or SwordSets.sets.Current
+function SwordSets.current(character: Model?): SwordSet
+	local name = character and character:GetAttribute("SwordStyle")
+	return (type(name) == "string" and table.find(SwordSets.order, name) and SwordSets.sets[name]) or SwordSets.sets[SwordSets.order[1]] or SwordSets.sets.Current
 end
 
 -- NPC light counters keep counting up and heavies send combo 0, so wrap them onto the table.

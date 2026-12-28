@@ -5,6 +5,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
+local DragonActs = require(script.Parent:WaitForChild("DragonActs"))
 local DragonPoses = require(script.Parent:WaitForChild("DragonPoses")) :: { [string]: { [string]: { number } } }
 
 local DragonRig = {}
@@ -55,18 +56,27 @@ local function buildFromModel(template: Model, id: string, scale: number): Model
 	local model = Instance.new("Model")
 	model.Name = "Dragon"
 	model:SetAttribute("DragonScale", scale)
-	model:SetAttribute("RiderHeight", 5 * scale)
+	model:SetAttribute("RiderHeight", ConfigDragon.SeatHeight[id] or 5 * scale)
+	model:SetAttribute("RiderForward", ConfigDragon.SeatForward)
 	local root = newPart(model, "Root", Vector3.new(0.5, 0.5, 0.5) * scale, Color3.new())
 	root.Transparency = 1
 	root.Anchored = true
 	model.PrimaryPart = root
+	-- The bones sit in a separate root part that the meshes hang on by Motor6Ds; keep those joints.
+	local bone = source:FindFirstChildWhichIsA("Bone", true)
+	local boneRoot = bone and bone:FindFirstAncestorWhichIsA("BasePart")
 	for _, part in source:GetDescendants() do
-		if part:IsA("MeshPart") then
+		if part:IsA("BasePart") then
 			part.Anchored = false
 			part.CanCollide, part.CanTouch, part.CanQuery, part.Massless = false, false, false, true
 			local offset = part.CFrame
+			local jointed = part ~= boneRoot and part:FindFirstChildWhichIsA("Motor6D") ~= nil
+			if part == boneRoot then
+				part.Name = "BoneRoot"
+				part.Transparency = 1
+			end
 			part.Parent = model
-			weld(root, part, part.Name .. "Weld", offset)
+			if not jointed then weld(root, part, part.Name .. "Weld", offset) end
 		end
 	end
 	source:Destroy()
@@ -92,7 +102,7 @@ function DragonRig.build(color: Color3, scale: number, id: string?): Model
 	model.PrimaryPart = root
 
 	local body = newPart(model, "Body", Vector3.new(2.5, 1.7, 3.5) * scale, color, Enum.PartType.Ball)
-	weld(root, body, "BodyWeld", CFrame.new(0, 2.45 * scale, 0))
+	connect(root, body, "BodyMotor", CFrame.new(0, 2.45 * scale, 0))
 
 	local belly = newPart(model, "Belly", Vector3.new(1.75, 1.1, 2.5) * scale, color, Enum.PartType.Ball)
 	weld(body, belly, "BellyWeld", CFrame.new(0, -0.38 * scale, -0.05 * scale))
@@ -131,7 +141,8 @@ function DragonRig.build(color: Color3, scale: number, id: string?): Model
 			local x = side * (if fore then 0.78 else 0.82) * scale
 			local z = (if fore then -0.85 else 1.0) * scale
 			local leg = newPart(model, legName .. if side < 0 then "Left" else "Right", Vector3.new(1.95, 0.52, 0.58) * scale, color, Enum.PartType.Cylinder)
-			weld(body, leg, leg.Name .. "Weld", CFrame.new(x, -1.48 * scale, z) * CFrame.Angles(0, 0, math.rad(90)))
+			local hip = connect(body, leg, leg.Name .. "Motor", CFrame.new(x, -0.6 * scale, z) * CFrame.Angles(0, 0, math.rad(90)))
+			hip.C1 = CFrame.new(0.88 * scale, 0, 0) -- turns at the hip
 		end
 	end
 
@@ -147,8 +158,121 @@ function DragonRig.build(color: Color3, scale: number, id: string?): Model
 	return model
 end
 
-type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, air: number, last: number }
+-- Where the joints are at rest, in the dragon's own space, so one act fits every body.
+type Shape = {
+	hip: number, -- height of the hind hips; lengths in DragonActs are shares of this
+	belly: number, -- how far the body can sink before it lies on the ground, as a share of hip
+	at: { [string]: Vector3 }, -- joint -> rest position
+	neckLength: number, neckUp: number, -- neck to head: length, angle above the horizon
+	tailLength: number, tailUp: number,
+	wingUp: number,
+	wingLow: number, -- degrees: lower than this and the wing goes through the ground
+}
+local NECK_BACK = math.rad(108) -- a neck never leans further back than this
+local JOINTS = { "Body", "Neck", "Head", "Tail1", "WingL", "WingR", "LegFL", "LegFR", "LegBL", "LegBR" }
+
+local function newShape(at: { [string]: Vector3 }, tailEnd: Vector3, wingEnd: Vector3, belly: number, wingLow: number): Shape?
+	for _, name in JOINTS do
+		if not at[name] then
+			return nil
+		end
+	end
+	local function line(from: Vector3, to: Vector3): (number, number)
+		local d = to - from
+		return math.max(d.Magnitude, 0.01), math.atan2(d.Y, Vector3.new(d.X, 0, d.Z).Magnitude)
+	end
+	local neckLength, neckUp = line(at.Neck, at.Head)
+	local tailLength, tailUp = line(at.Tail1, tailEnd)
+	local _, wingUp = line(at.WingR, wingEnd)
+	return {
+		hip = (at.LegBL.Y + at.LegBR.Y) / 2, belly = belly, at = at,
+		neckLength = neckLength, neckUp = neckUp, tailLength = tailLength, tailUp = tailUp, wingUp = wingUp, wingLow = wingLow,
+	}
+end
+
+-- How a wild dragon moves through the air right now, measured from its root.
+type Flight = { at: Vector3, yaw: number, velocity: Vector3, turn: number, power: number, fold: number, phase: number }
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight? }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
+
+type PartRig = { motors: { [string]: Motor6D }, shape: Shape, chest: { [BasePart]: Vector3 }, swollen: boolean }
+local _parts: { [Model]: PartRig } = setmetatable({}, { __mode = "k" }) :: any
+local _acts: { [Model]: DragonActs.State } = setmetatable({}, { __mode = "k" }) :: any
+
+local function actPose(model: Model, time: number, airborne: boolean): DragonActs.Pose?
+	local state = _acts[model]
+	if not state then
+		state = DragonActs.newState()
+		_acts[model] = state
+	end
+	local act = model:GetAttribute("Act")
+	local at, windup = model:GetAttribute("ActAt"), model:GetAttribute("ActFor")
+	return DragonActs.sample(
+		state,
+		if type(act) == "string" and not airborne then act else "",
+		if type(at) == "number" then at else nil,
+		if type(windup) == "number" then windup else nil,
+		time
+	)
+end
+
+-- Joint turns around the dragon's own axes (X right, Y up, -Z forward). Body also moves.
+local function actTurns(shape: Shape, p: DragonActs.Pose, time: number): { [string]: CFrame }
+	local rad = math.rad
+	local at, hip = shape.at, shape.hip
+	local shake = p.shake * math.sin(time * 47)
+	local pitch = rad(p.pitch + shake * 0.7)
+	local heading = CFrame.Angles(0, rad(p.yaw), 0)
+	local turn = CFrame.Angles(pitch, 0, rad(p.roll))
+	-- the body turns on its hind feet, then sinks and moves
+	local hind = Vector3.new(0, hip, (at.LegBL.Z + at.LegBR.Z) / 2)
+	local sink = p.drop * shape.belly * hip
+	local function place(point: Vector3): Vector3 -- before heading
+		return hind + turn * (point - hind) + Vector3.new(0, -sink, -p.fwd * hip)
+	end
+	local pivot = at.Body
+	local turns: { [string]: CFrame } = {}
+	turns.Body = CFrame.new(heading * place(pivot) - pivot) * heading * turn
+
+	-- neck: a turn on top of the rest pose, or as far down as it takes to bring the head to lowAt
+	local reach = math.clamp((p.lowAt * hip - place(at.Neck).Y) / shape.neckLength, -0.95, 0.95)
+	local neck = math.min(rad(p.neck), math.max(0, NECK_BACK - shape.neckUp - pitch))
+	neck += (math.asin(reach) - shape.neckUp - pitch - neck) * p.low
+	local head = rad(p.head)
+	head += (-pitch - neck) * p.low
+	turns.Neck = CFrame.Angles(0, rad(p.neckYaw), 0) * CFrame.Angles(neck, 0, 0)
+	turns.Head = CFrame.Angles(0, rad(p.headYaw), 0) * CFrame.Angles(head + rad(shake * 1.5), 0, 0)
+	turns.Jaw = CFrame.Angles(-rad(p.jaw + shake * 3), 0, 0)
+
+	local fall = math.clamp((0.22 * hip - place(at.Tail1).Y) / shape.tailLength, -0.9, 0.9)
+	local tail = rad(p.tail)
+	tail += (shape.tailUp - math.asin(fall) - pitch - tail) * p.tailLow
+	local curl = CFrame.Angles(0, rad(p.tailCurl), 0)
+	turns.Tail1 = CFrame.Angles(tail, rad(p.tailCurl), 0)
+	turns.Tail2, turns.Tail3, turns.Tail4 = curl, curl, curl
+
+	local raise = (rad(math.max(p.wingUp, shape.wingLow)) - shape.wingUp) * p.wings
+	local back = rad(p.wingBack) * p.wings
+	turns.WingR = CFrame.Angles(0, -back, 0) * CFrame.Angles(0, 0, raise)
+	turns.WingL = CFrame.Angles(0, back, 0) * CFrame.Angles(0, 0, -raise)
+
+	-- feet stay on the ground: a leg whose hip sinks slides out, front ones forward, hind ones back
+	local upright = turn:Inverse()
+	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
+		local rest = at[name]
+		local front = name == "LegFL" or name == "LegFR"
+		local angle = math.acos(math.clamp(place(rest).Y / rest.Y, 0.12, 1)) * (if front then 1 else -1)
+		angle += rad(math.sin(time * 11 + (if name == "LegFL" or name == "LegBR" then math.pi else 0)) * 13 * p.steps)
+		if name == "LegFR" then
+			angle += (rad(p.clawUp) - angle) * p.claw
+		elseif name == "LegFL" then
+			angle += rad(p.tuck)
+		end
+		local out = if name == "LegFR" then rad(p.clawOut) * p.claw else 0
+		turns[name] = upright * CFrame.Angles(0, 0, -out) * CFrame.Angles(angle, 0, 0)
+	end
+	return turns
+end
 
 local function boneRig(model: Model): BoneRig?
 	local rig = _bones[model]
@@ -161,19 +285,103 @@ local function boneRig(model: Model): BoneRig?
 	end
 	local bones: { [string]: { Bone } } = {}
 	local rest: { [Bone]: CFrame } = {}
+	local at: { [string]: Vector3 } = {}
 	for _, bone in model:GetDescendants() do
 		if bone:IsA("Bone") then
 			bones[bone.Name] = bones[bone.Name] or {}
 			table.insert(bones[bone.Name], bone)
 			rest[bone] = root.CFrame.Rotation:Inverse() * bone.WorldCFrame.Rotation
+			at[bone.Name] = root.CFrame:PointToObjectSpace(bone.WorldCFrame.Position)
 		end
 	end
 	if not bones.Body then
 		return nil -- still streaming in
 	end
-	rig = { bones = bones, rest = rest, air = 0, last = 0 }
+	-- left and right by where the joint is, not by what the model calls it
+	local joint: { [string]: string } = {}
+	local placed: { [string]: Vector3 } = {}
+	for name, position in at do
+		local side = if position.X < 0 then "L" else "R"
+		local known = if string.find(name, "^Wing[LR]_Shoulder$") then "Wing" .. side
+			elseif string.find(name, "^Leg[FB][LR]$") then string.sub(name, 1, 4) .. side
+			else name
+		joint[name] = known
+		placed[known] = position
+	end
+	local wing = if joint.WingL_Shoulder == "WingR" then at.WingL_Outer else at.WingR_Outer
+	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32) else nil
+	rig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0 }
 	_bones[model] = rig
 	return rig
+end
+
+local AIR = ConfigDragon.Air
+
+local function ease(now: number, goal: number, rate: number, dt: number): number
+	return now + (goal - now) * (1 - math.exp(-rate * dt))
+end
+
+-- A wild dragon beats its wings to climb, sails when it is level, pulls them in to dive and works hard to hover.
+-- Neck and head lead into a turn, the tail trails behind on the old path.
+local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number): { [string]: CFrame }?
+	local root = model.PrimaryPart
+	if not root then return nil end
+	local look = root.CFrame.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	local f = rig.flight
+	if not f then
+		f = { at = root.Position, yaw = yaw, velocity = Vector3.zero, turn = 0, power = 1, fold = 0, phase = time * AIR.Beat }
+		rig.flight = f
+	end
+	if dt > 0 then
+		local moved = (root.Position - f.at) / dt
+		if moved.Magnitude < 200 then
+			f.velocity = f.velocity:Lerp(moved, 1 - math.exp(-6 * dt))
+			f.turn = ease(f.turn, math.clamp(((yaw - f.yaw + math.pi) % (2 * math.pi) - math.pi) / dt, -1.2, 1.2), 3.5, dt)
+		end
+	end
+	f.at, f.yaw = root.Position, yaw
+	local speed = f.velocity.Magnitude
+	local climb = f.velocity.Y / math.max(speed, 8)
+	local hover = 1 - math.clamp(speed / 18, 0, 1)
+	local sailing = climb < 0.12 and hover < 0.3 and time % (AIR.FlapTime + AIR.GlideTime) > AIR.FlapTime
+	f.fold = ease(f.fold, math.clamp((-climb - AIR.FoldFrom) / 0.35, 0, 1) * (1 - hover), 5, dt)
+	f.power = ease(f.power, if sailing or climb < -AIR.FoldFrom then 0 else 1, 3, dt)
+	f.phase += dt * (AIR.Beat + AIR.HoverBeat * hover) * (0.4 + 0.6 * f.power)
+	local power, fold, beat = f.power, f.fold, f.phase
+	local level = 1 - hover
+
+	local wave = math.sin(beat)
+	local flap = wave * (AIR.Flap + AIR.ClimbFlap * math.clamp(climb * 3 + hover, 0, 1)) * power + AIR.GlideUp * (1 - power) * (1 - fold)
+	-- the outer wing follows late, and folds a little while the wing comes up
+	local tip = (math.sin(beat - 0.9) * 0.42 - math.max(0, math.cos(beat)) * 0.22) * power + math.sin(time * 5) * 0.03 * (1 - power)
+	local function wing(side: number): (CFrame, CFrame)
+		return CFrame.Angles(0, -side * AIR.FoldBack * fold, 0) * CFrame.Angles(0, 0, side * flap),
+			CFrame.Angles(0, -side * AIR.FoldTip * fold, 0) * CFrame.Angles(0, 0, side * tip)
+	end
+	local rightName, leftName = "WingR", "WingL"
+	if rig.joint.WingL_Shoulder == "WingR" then rightName, leftName = leftName, rightName end
+	local size = (model:GetAttribute("DragonScale") or 1) :: number
+	local bob = math.sin(beat + 0.6) * 0.05 * power
+	local turns: { [string]: CFrame } = {
+		Body = CFrame.new(0, math.cos(beat) * AIR.Heave * size * power, 0) * CFrame.Angles(AIR.BodyPitch * level + bob, 0, 0),
+		Neck = CFrame.Angles(0, f.turn * AIR.NeckTurn, 0) * CFrame.Angles(AIR.Neck * level - bob, 0, 0),
+		Head = CFrame.Angles(0, f.turn * AIR.HeadTurn, 0) * CFrame.Angles(AIR.Head * level - bob * 0.6, 0, 0),
+	}
+	turns[rightName .. "_Shoulder"], turns[rightName .. "_Outer"] = wing(1)
+	turns[leftName .. "_Shoulder"], turns[leftName .. "_Outer"] = wing(-1)
+	for i = 1, 4 do
+		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power), 0, 0)
+			* CFrame.Angles(0, -f.turn * AIR.TailTurn + math.sin(time * 1.6 - i * 0.6) * 0.05, 0)
+	end
+	return turns
+end
+
+-- Wing beats counted so far by a wild dragon in the air (for the sound), nil for all others.
+function DragonRig.beats(model: Model): number?
+	local rig = _bones[model]
+	local f = rig and rig.flight
+	return if f and f.power > 0.4 then math.floor((f.phase - math.pi / 2) / (2 * math.pi)) else nil
 end
 
 -- Turns are given around the dragon's own axes (X right, Y up, -Z forward) on top of the flying pose.
@@ -206,15 +414,73 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 		Tail3 = CFrame.Angles(0, math.sin(time * 1.35 - 1.2) * 0.14, 0),
 		Tail4 = CFrame.Angles(0, math.sin(time * 1.35 - 1.8) * 0.17, 0),
 	}
+	if airborne and model:GetAttribute("SkyAt") then
+		for name, turn in flightTurns(rig, model, time, dt) or {} do
+			turns[name] = (turns[name] or CFrame.identity):Lerp(turn, air)
+		end
+	else
+		rig.flight = nil
+	end
+	local act = actPose(model, time, airborne)
+	local acting = if act and rig.shape then actTurns(rig.shape, act, time) else nil
+	local still = if act then act.still else 0
 	for name, list in rig.bones do
 		local q = flying and flying[name]
 		local base = if q and air > 0.01 then CFrame.identity:Lerp(CFrame.new(0, 0, 0, q[1], q[2], q[3], q[4]), air) else CFrame.identity
 		local turn = turns[name]
+		if acting then
+			local move = acting[rig.joint[name]]
+			local idle = (turn or CFrame.identity):Lerp(CFrame.identity, still)
+			turn = if move then move * idle else idle
+		end
 		for _, bone in list do
 			local rest = rig.rest[bone]
 			bone.Transform = if turn then rest:Inverse() * turn * rest * base else base
 		end
 	end
+end
+
+-- The simple dragon: joint names as in actTurns, sizes from its scale (see DragonRig.build).
+local PART_JOINTS = {
+	Body = "BodyMotor", Neck = "NeckMotor", Head = "HeadMotor", WingL = "LeftWingMotor", WingR = "RightWingMotor",
+	Tail1 = "Tail1Motor", Tail2 = "Tail2Motor", Tail3 = "Tail3Motor",
+	LegFL = "ForeLegLeftMotor", LegFR = "ForeLegRightMotor", LegBL = "HindLegLeftMotor", LegBR = "HindLegRightMotor",
+}
+
+local function partRig(model: Model): PartRig?
+	local rig = _parts[model]
+	if rig and rig.motors.Body.Parent then -- gone after streaming out: look again
+		return rig
+	end
+	local motors: { [string]: Motor6D } = {}
+	for name, motorName in PART_JOINTS do
+		local motor = model:FindFirstChild(motorName, true)
+		if not (motor and motor:IsA("Motor6D")) then
+			return nil
+		end
+		motors[name] = motor
+	end
+	local body, belly = model:FindFirstChild("Body"), model:FindFirstChild("Belly")
+	if not (body and body:IsA("BasePart") and belly and belly:IsA("BasePart")) then
+		return nil
+	end
+	local middle = motors.Body.C0.Position
+	local at: { [string]: Vector3 } = { Body = middle }
+	for name, motor in motors do
+		if name ~= "Body" then
+			at[name] = middle + motor.C0.Position
+		end
+	end
+	at.Head = at.Neck + motors.Head.C0.Position
+	local tailEnd = at.Tail1 + motors.Tail2.C0.Position + motors.Tail3.C0.Position * 1.7
+	local wing = motors.WingR
+	local shape = newShape(at, tailEnd, at.WingR + wing.C0.Rotation * Vector3.new(1, 0, 0), 0.82, -90)
+	if not shape then
+		return nil
+	end
+	rig = { motors = motors, shape = shape, chest = { [body] = body.Size, [belly] = belly.Size }, swollen = false }
+	_parts[model] = rig
+	return rig
 end
 
 function DragonRig.pose(model: Model, time: number, airborne: boolean)
@@ -225,38 +491,39 @@ function DragonRig.pose(model: Model, time: number, airborne: boolean)
 	if not model.Parent or not model:GetAttribute("HasDragonRigMotors") then
 		return
 	end
+	local rig = partRig(model)
+	if not rig then
+		return -- still streaming in
+	end
 	local amplitude = if airborne then 0.72 else 0.24
 	local flap = math.sin(time * (if airborne then 8 else 3.2)) * amplitude
 	local sway = math.sin(time * 1.35) * 0.22
 	local pitch = math.sin(time * 1.8) * 0.08
-
-	local leftWing = model:FindFirstChild("LeftWingMotor", true)
-	local rightWing = model:FindFirstChild("RightWingMotor", true)
-	local neck = model:FindFirstChild("NeckMotor", true)
-	local head = model:FindFirstChild("HeadMotor", true)
-	local tail1 = model:FindFirstChild("Tail1Motor", true)
-	local tail2 = model:FindFirstChild("Tail2Motor", true)
-	local tail3 = model:FindFirstChild("Tail3Motor", true)
-	if leftWing and leftWing:IsA("Motor6D") then
-		leftWing.Transform = CFrame.Angles(0, 0, flap)
+	local turns: { [string]: CFrame } = {
+		WingL = CFrame.Angles(0, 0, flap),
+		WingR = CFrame.Angles(0, 0, -flap),
+		Neck = CFrame.Angles(pitch, sway * 0.25, 0),
+		Head = CFrame.Angles(-pitch * 0.5, math.sin(time * 1.1 + 0.7) * 0.07, 0),
+		Tail1 = CFrame.Angles(0, sway * 0.65, 0),
+		Tail2 = CFrame.Angles(0, sway, 0),
+		Tail3 = CFrame.Angles(0, sway * 1.35, 0),
+	}
+	local act = actPose(model, time, airborne)
+	local acting = if act then actTurns(rig.shape, act, time) else nil
+	for name, motor in rig.motors do
+		local turn = turns[name] or CFrame.identity
+		if acting and act then
+			turn = acting[name] * turn:Lerp(CFrame.identity, act.still)
+		end
+		local axes = motor.C0.Rotation
+		motor.Transform = axes:Inverse() * turn * axes
 	end
-	if rightWing and rightWing:IsA("Motor6D") then
-		rightWing.Transform = CFrame.Angles(0, 0, -flap)
-	end
-	if neck and neck:IsA("Motor6D") then
-		neck.Transform = CFrame.Angles(pitch, sway * 0.25, 0)
-	end
-	if head and head:IsA("Motor6D") then
-		head.Transform = CFrame.Angles(-pitch * 0.5, math.sin(time * 1.1 + 0.7) * 0.07, 0)
-	end
-	if tail1 and tail1:IsA("Motor6D") then
-		tail1.Transform = CFrame.Angles(0, sway * 0.65, 0)
-	end
-	if tail2 and tail2:IsA("Motor6D") then
-		tail2.Transform = CFrame.Angles(0, sway, 0)
-	end
-	if tail3 and tail3:IsA("Motor6D") then
-		tail3.Transform = CFrame.Angles(0, sway * 1.35, 0)
+	local chest = if act then act.chest else 1
+	if chest ~= 1 or rig.swollen then
+		rig.swollen = chest ~= 1
+		for part, size in rig.chest do
+			part.Size = size * chest
+		end
 	end
 end
 

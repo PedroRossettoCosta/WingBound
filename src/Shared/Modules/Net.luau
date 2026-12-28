@@ -36,7 +36,7 @@ Net.FX = table.freeze({
 	Sheath = "Sheath", -- draw/sheathe animation started (model, nil, { draw = bool, t = server time })
 })
 
-local REMOTES = { "Action", "CombatFX" }
+local REMOTES = { "Action", "CombatFX", "SwordStyle" }
 
 local function getFolder(): Folder
 	if RunService:IsServer() then
@@ -44,12 +44,14 @@ local function getFolder(): Folder
 		if not folder then
 			folder = Instance.new("Folder")
 			folder.Name = FOLDER_NAME
-			for _, name in REMOTES do
+			folder.Parent = ReplicatedStorage
+		end
+		for _, name in REMOTES do
+			if not folder:FindFirstChild(name) then
 				local remote = Instance.new("RemoteEvent")
 				remote.Name = name
 				remote.Parent = folder
 			end
-			folder.Parent = ReplicatedStorage
 		end
 		return folder :: Folder
 	end

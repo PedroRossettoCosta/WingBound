@@ -10,6 +10,23 @@ local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 
 local PALETTE = ConfigWorld.Palette
 
+-- Models made with ForgeGUI live in the place (ServerStorage.WorldModels, one MeshPart each). A missing one falls
+-- back to the old plain parts, so the world always builds.
+local models = game:GetService("ServerStorage"):FindFirstChild("WorldModels")
+
+-- Real stone and ground photos (MaterialService in the place). The photos are darker than the built-in materials.
+local function dress(p: BasePart)
+	if p.Material == Enum.Material.Cobblestone then
+		local flat = p.Size.Y < math.min(p.Size.X, p.Size.Z)
+		p.MaterialVariant = if flat or p:IsA("WedgePart") then "WB_Flagstone" else "WB_CitadelStone"
+		p.Color = Color3.new(
+			math.min(p.Color.R * ConfigWorld.STONE_PHOTO_GAIN, 1),
+			math.min(p.Color.G * ConfigWorld.STONE_PHOTO_GAIN, 1),
+			math.min(p.Color.B * ConfigWorld.STONE_PHOTO_GAIN, 1)
+		)
+	end
+end
+
 local STONE = {
 	[Enum.Material.Cobblestone] = true,
 	[Enum.Material.Slate] = true,
@@ -65,6 +82,7 @@ function WorldParts.part(ctx: BuilderContext, spec: PartSpec): Part
 	if spec.shape then
 		p.Shape = spec.shape
 	end
+	dress(p)
 	p.Transparency = spec.transparency or 0
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
@@ -98,6 +116,7 @@ function WorldParts.wedge(
 	w.CFrame = cframe
 	w.Color = color
 	w.Material = material or Enum.Material.Slate
+	dress(w)
 	w.Anchored = true
 	w.TopSurface = Enum.SurfaceType.Smooth
 	w.BottomSurface = Enum.SurfaceType.Smooth
@@ -111,6 +130,33 @@ function WorldParts.wedge(
 	w.Parent = parent
 	ctx.partCount += 1
 	return w
+end
+
+-- One modelled prop standing on ground. `height` is its size in studs along Y. Returns nil when the model is missing.
+function WorldParts.prop(
+	ctx: BuilderContext,
+	parent: Instance,
+	name: string,
+	model: string,
+	ground: CFrame,
+	height: number,
+	solid: boolean?
+): MeshPart?
+	local template = models and models:FindFirstChild(model)
+	if not template or not template:IsA("MeshPart") then
+		return nil
+	end
+	local p = template:Clone()
+	p.Name = name
+	p.Size = template.Size * (height / template.Size.Y)
+	p.CFrame = ground * CFrame.new(0, height * 0.5, 0)
+	p.Anchored = true
+	p.CanCollide = solid == true
+	p.CanQuery = solid == true
+	p.CanTouch = false
+	p.Parent = parent
+	ctx.partCount += 1
+	return p
 end
 
 -- Place a rectangular block given its TOP-CENTER position so walkable floor elevations are exact.
@@ -221,7 +267,8 @@ function WorldParts.brazier(
 )
 	local s = scale or 1
 	local glow = flameColor or PALETTE.FlameAmber
-	WorldParts.part(ctx, {
+	local modelled = WorldParts.prop(ctx, parent, name .. "_Model", "Brazier", CFrame.new(groundPos), 4.1 * s)
+	local pedestal = WorldParts.part(ctx, {
 		name = name .. "_Pedestal",
 		size = Vector3.new(2.4 * s, 3.2 * s, 2.4 * s),
 		cframe = CFrame.new(groundPos + Vector3.new(0, 1.6 * s, 0)),
@@ -230,21 +277,26 @@ function WorldParts.brazier(
 		castShadow = false,
 		parent = parent,
 	})
-	WorldParts.part(ctx, {
-		name = name .. "_Bowl",
-		size = Vector3.new(3.2 * s, 1.1 * s, 3.2 * s),
-		cframe = CFrame.new(groundPos + Vector3.new(0, 3.65 * s, 0)),
-		color = PALETTE.IronDark,
-		material = Enum.Material.Metal,
-		castShadow = false,
-		parent = parent,
-	})
+	if modelled then
+		pedestal.Transparency = 1 -- still the solid part
+	else
+		WorldParts.part(ctx, {
+			name = name .. "_Bowl",
+			size = Vector3.new(3.2 * s, 1.1 * s, 3.2 * s),
+			cframe = CFrame.new(groundPos + Vector3.new(0, 3.65 * s, 0)),
+			color = PALETTE.IronDark,
+			material = Enum.Material.Metal,
+			castShadow = false,
+			parent = parent,
+		})
+	end
 	local flame = WorldParts.part(ctx, {
 		name = name .. "_Flame",
 		size = Vector3.new(0.9 * s, 0.6 * s, 0.9 * s),
 		cframe = CFrame.new(groundPos + Vector3.new(0, 4.4 * s, 0)) * CFrame.Angles(0, math.rad(45), 0),
 		color = glow:Lerp(Color3.fromRGB(255, 90, 20), 0.5),
 		material = Enum.Material.Neon,
+		transparency = if modelled then 1 else 0,
 		canCollide = false,
 		canQuery = false,
 		castShadow = false,
@@ -375,16 +427,24 @@ function WorldParts.pineTree(
 )
 	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	local trunkH = 9 * scale
+	local pine = WorldParts.prop(ctx, parent, name, "Pine", base, 27 * scale)
+	if pine then
+		pine.CastShadow = true
+	end
 	WorldParts.part(ctx, {
 		name = name .. "_Trunk",
 		size = Vector3.new(2.0 * scale, trunkH, 2.0 * scale),
 		cframe = base * CFrame.new(0, trunkH * 0.5, 0),
 		color = PALETTE.BarkBrown,
 		material = Enum.Material.Wood,
+		transparency = if pine then 1 else 0,
 		canCollide = true,
-		castShadow = true,
+		castShadow = not pine,
 		parent = parent,
 	})
+	if pine then
+		return
+	end
 
 	local tiers = {
 		{ y = trunkH * 0.95, w = 12 * scale, h = 11 * scale, rot = 0 },
@@ -424,6 +484,28 @@ function WorldParts.rockCluster(
 )
 	local base = CFrame.new(groundPos) * CFrame.Angles(0, math.rad(yawDeg), 0)
 	local col = color or PALETTE.BasaltCliff
+	local big = WorldParts.prop(ctx, parent, name .. "_A", "Boulder", base * CFrame.new(0, -0.5 * scale, 0), 5 * scale, canCollide)
+	if big then
+		local small = WorldParts.prop(
+			ctx,
+			parent,
+			name .. "_B",
+			"Boulder",
+			base * CFrame.new(3.2 * scale, -0.4 * scale, 1.6 * scale) * CFrame.Angles(0, math.rad(130), 0),
+			2.8 * scale,
+			canCollide
+		)
+		if col == PALETTE.ObsidianRock and small then
+			-- Burnt rock: the same shapes without the grey photo.
+			for _, rock in { big, small } do
+				rock:ClearAllChildren()
+				rock.TextureID = ""
+				rock.Material = Enum.Material.Basalt
+				rock.Color = col
+			end
+		end
+		return
+	end
 	WorldParts.part(ctx, {
 		name = name .. "_A",
 		size = Vector3.new(5.5 * scale, 4.2 * scale, 4.8 * scale),

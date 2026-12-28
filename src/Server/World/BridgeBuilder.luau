@@ -316,6 +316,21 @@ local function buildStartAndGatehouse(ctx: WorldParts.BuilderContext, parent: In
 	WorldParts.stoneArch(ctx, parent, "CitadelGateArch", Vector3.new(0, 32, 95), 0, 16, 19, 4.2, PALETTE.StoneDark, PALETTE.LimestoneCap)
 	WorldParts.brazier(ctx, parent, "GateBrazierL", Vector3.new(-11.5, 32, 104), PALETTE.FlameGold, 1.2, 36)
 	WorldParts.brazier(ctx, parent, "GateBrazierR", Vector3.new(11.5, 32, 104), PALETTE.FlameGold, 1.2, 36)
+	-- Two stone dragons on their own piers watch everyone who crosses.
+	for _, side in { -1, 1 } do
+		local suffix = if side < 0 then "L" else "R"
+		local foot = CFrame.new(side * 20, 32, 103) * CFrame.Angles(0, math.rad(180 - side * 12), 0)
+		if WorldParts.prop(ctx, parent, "GateGuardian_" .. suffix, "Guardian", foot, 20) then
+			WorldParts.part(ctx, {
+				name = "GateGuardianPier_" .. suffix,
+				size = Vector3.new(11, 34, 11),
+				cframe = CFrame.new(side * 20, 15, 103) * CFrame.Angles(0, math.rad(-side * 12), 0),
+				color = PALETTE.StoneDark,
+				material = Enum.Material.Cobblestone,
+				parent = parent,
+			})
+		end
+	end
 	WorldParts.registerMarker(ctx, "BridgeEnd", endPos, Vector3.new(0, 32, 0))
 
 	-- Wide monumental stone ramp descending from GatehousePlaza (Z = 90, Y = 32) to TrainingYard edge (Z = 34, Y = 0).
@@ -368,15 +383,15 @@ local function buildStartAndGatehouse(ctx: WorldParts.BuilderContext, parent: In
 end
 
 local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instance)
-	-- Multi-layered chasm mist planes hide any baseplate below and give a vivid sense of altitude.
-	local mistLayers = {
-		{ y = BRIDGE.MIST_Y, trans = 0.75, col = PALETTE.ChasmMist },
-		{ y = BRIDGE.MIST_Y - 5, trans = 0, col = PALETTE.ChasmDeep },
-	}
+	-- A solid bottom hides the baseplate; thin sheets above it fade cliffs and piers into the fog.
+	local mistLayers = { { y = BRIDGE.MIST_Y - 11, trans = 0, col = PALETTE.ChasmDeep } }
+	for i = 1, ConfigWorld.Fog.CHASM_LAYERS do
+		table.insert(mistLayers, { y = BRIDGE.MIST_Y - 8 + (i - 1) * ConfigWorld.Fog.LAYER_STEP, trans = 0.72, col = PALETTE.ChasmMist })
+	end
 	for i, layer in mistLayers do
 		WorldParts.part(ctx, {
 			name = `ChasmMist_{i}`,
-			size = Vector3.new(260, 1.5, 910),
+			size = Vector3.new(260, 0.2, 910),
 			cframe = CFrame.new(0, layer.y, 540),
 			color = layer.col,
 			material = Enum.Material.SmoothPlastic,
@@ -388,34 +403,12 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		})
 	end
 
-	-- Slow drifting fog: four wide emitters instead of dozens of small ones.
-	for i = 1, 4 do
-		local bank = WorldParts.part(ctx, {
-			name = `ChasmFog_{i}`,
-			size = Vector3.new(110, 2, 220),
-			cframe = CFrame.new(0, BRIDGE.MIST_Y + 1, 90 + i * 220 - 20),
-			color = PALETTE.ChasmMist,
-			transparency = 1,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
-		local fog = Instance.new("ParticleEmitter")
-		fog.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		fog.Size = NumberSequence.new(20, 28)
-		fog.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(0.3, 0.85),
-			NumberSequenceKeypoint.new(0.7, 0.85),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		fog.Color = ColorSequence.new(Color3.fromRGB(214, 218, 226))
-		fog.Rate = 1.5
-		fog.Lifetime = NumberRange.new(12)
-		fog.Speed = NumberRange.new(0, 0.3) -- stays low, so it never hides a jump edge
-		fog.RotSpeed = NumberRange.new(-4, 4)
-		fog.Parent = bank
+	-- Rolling fog along both cliff feet and down the middle. It tops out below the lowest jump edge (Y = 31).
+	local fog = ConfigWorld.Fog
+	for i = 1, fog.CHASM_BANKS do
+		local z = 90 + (i - 0.5) * 900 / fog.CHASM_BANKS
+		WorldTerrain.fogBank(parent, `ChasmFog_{i}`, Vector3.new(0, BRIDGE.MIST_Y - 2, z), Vector3.new(150, 2, 112), fog.CHASM_SIZE, fog.CHASM_RATE)
+		ctx.partCount += 1
 	end
 
 	-- Canyon cliffs on both sides of the chasm, shaped from Terrain. Solid: dragons can land on them.
@@ -437,6 +430,8 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 			{ seed = 200 + i, bulge = 10, rise = 8, grass = true }
 		)
 	end
+
+	WorldTerrain.snow(Vector3.new(-150, 40, 90), Vector3.new(150, 110, 1000), ConfigWorld.Snow.LINE)
 
 	-- Broken outer banner spires flanking the final Razor Spine for heroic framing.
 	for _, side in { -1, 1 } do

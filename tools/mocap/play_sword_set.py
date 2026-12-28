@@ -29,11 +29,18 @@ LIMBS = {"LeftUpperArm": (0.36, 0.53, 0.36), "LeftLowerArm": (0.34, 0.5, 0.34), 
 SOLID = {"UpperTorso": (0.95, 0.82, 0.48), "LowerTorso": (0.95, 0.22, 0.48), "Head": (0.55, 0.57, 0.55), **LIMBS, "RightLowerArm": (0.37, 0.55, 0.37)}
 CAMERA = np.array([2.2, 3.2, 11.0])  # the renderer's "game" view, behind and above
 
+# someone 3.2 studs ahead (LUNGE_STOP_DISTANCE), facing you: (centre, half size) of torso, legs, head and arms
+TARGET = [(np.array(c), np.array(h)) for c, h in (((0, 0, -3.2), (1, 1, 0.5)), ((0, -2, -3.2), (1, 1, 0.5)), ((0, 1.5, -3.2), (0.6, 0.6, 0.6)),
+                                                 ((1.5, 0, -3.2), (0.5, 1, 0.5)), ((-1.5, 0, -3.2), (0.5, 1, 0.5)))]
+STOP_FRAMES = 6  # the hit reaches the screen up to this many frames after contact, and hit stop then holds that pose
 
-def shown_from_behind(w, a, b):
-    """How long the blade looks from the game camera, in degrees of view, counting only what the body does not hide."""
+
+def shown_from_behind(w, a, b, target=False):
+    """How long the blade looks from the game camera, in degrees of view, counting only what the body (and the target) does not hide."""
     pts = [a + (b - a) * k for k in np.linspace(0, 1, 21)]
     ok = [not any(rt.seg_box_hits(CAMERA, p, w[n], np.array(h)) for n, h in SOLID.items()) for p in pts]
+    if target:
+        ok = [o and not any(rt.seg_box_hits(CAMERA, p, rt.CF(None, c), h) for c, h in TARGET) for o, p in zip(ok, pts)]
     d = [(p - CAMERA) / np.linalg.norm(p - CAMERA) for p in pts]
     return sum(np.degrees(np.arccos(np.clip(x @ y, -1, 1))) for x, y, i, j in zip(d, d[1:], ok, ok[1:]) if i and j)
 
@@ -62,7 +69,7 @@ def load_set(name):
 def clip_feet_config():
     t = open(os.path.join(rt.REPO, "src/Shared/Config.luau")).read()
     b = re.search(r"Config\.ClipFeet = table\.freeze\(\{(.*?)\n\}\)", t, re.S).group(1)
-    return {k: float(v) for k, v in re.findall(r"(\w+) = ([\d.]+)", b)}
+    return {k: float(v) for k, v in re.findall(r"(\w+) = (-?[\d.]+)", b)}
 
 
 def rot(x, z):
@@ -92,6 +99,7 @@ def turn(a, b, k):
 
 
 HOP = 0.22  # FootLock STEP_HEIGHT
+AIR = 0.12  # FootLock STEP_EDGE
 
 
 class Feet:
@@ -100,9 +108,9 @@ class Feet:
 
     def __init__(self):
         self.C = clip_feet_config()
-        self.leg = {s: dict(planted=None, prot=None, frm=None, frot=None, to=None, t=0.0, shown=None, pin=None, off=None, offt=0.0, lift=0.0, hop=False, srot=None, rfrom=None, rt=0.0) for s in self.SIDES}
-        self.sink, self.lean, self.swing, self.off = 0.0, np.zeros(3), None, True
-        self.mode, self.lt, self.look = "step", 0.0, None
+        self.leg = {s: dict(planted=None, prot=None, frm=None, frot=None, to=None, t=0.0, shown=None, pin=None, off=None, offt=0.0, lift=0.0, hop=None, hopt=0.0, srot=None, rfrom=None, rt=0.0) for s in self.SIDES}
+        self.sink, self.lean = 0.0, np.zeros(3)
+        self.mode, self.lt = "step", 0.0
         self.len = {s: (np.linalg.norm(rt.att(s + "UpperLeg", s + "Knee") - rt.att(s + "UpperLeg", s + "Hip")),
                         np.linalg.norm(rt.att(s + "LowerLeg", s + "Ankle") - rt.att(s + "LowerLeg", s + "Knee"))) for s in self.SIDES}
         rest = fk(np.array([0, 0, 0, 1.0] * 15 + [0, 0, 0]))
@@ -115,69 +123,58 @@ class Feet:
                         ul=w[s + "UpperLeg"].r, ll=w[s + "LowerLeg"].r, ft=w[s + "Foot"].r) for s in self.SIDES}, w["LowerTorso"].r
 
     def step(self, row, pos, vel, dt, clip, walking):
-        """clip = None or (swing id, error limit, "before" | "lunge" | "after")"""
+        """clip = None or (error limit, "before" | "lunge" | "after")"""
         speed = np.linalg.norm(vel)
         raw, _ = self.chain(row, pos)
-        if clip:
-            if clip[0] != self.swing:
-                self.swing, self.off = clip[0], False
-            if clip[2] != "lunge" and speed > self.C["WALK_SPEED"]:
-                self.off = True
-        use, follow, rots = clip is not None and not self.off, False, {}
-        if clip:
-            look = flat(-quat_to_mat(row[:4])[:, 2])
-            if np.linalg.norm(look) > 0.1:
-                look = unit(look)
-                if self.look is not None:
-                    follow = np.degrees(np.arccos(np.clip(look @ self.look, -1, 1))) / dt > self.C["SPIN_SPEED"]
-                self.look = look
-            follow = follow or min(raw[s]["ankle"][1] for s in self.SIDES) - pos[1] - self.rest > self.C["DOWN_HEIGHT"]
-            use = use or follow
-        target = {}
+        use, C, target, rots = clip is not None, self.C, {}, {}
         if use:
+            limit, phase = clip
+            walk = vel if phase != "lunge" and speed > C["WALK_SPEED"] else np.zeros(3)
             for s, g in self.leg.items():
-                c = raw[s]["ankle"]
+                c, ft, other = raw[s]["ankle"], raw[s]["ft"], self.leg["Right" if s == "Left" else "Left"]
                 if g["off"] is None:
-                    g["off"], g["offt"], g["pin"], g["hop"] = (g["shown"] - c if g["shown"] is not None else np.zeros(3)), 0.0, None, False
+                    g["off"], g["offt"], g["pin"], g["hop"] = (g["shown"] - c if g["shown"] is not None else np.zeros(3)), 0.0, None, None
                     g["rfrom"], g["rt"] = g["srot"], 0.0
-                ft = raw[s]["ft"]
                 if g["rfrom"] is not None:
                     g["rt"] += dt
-                    ft = turn(g["rfrom"], ft, smooth(g["rt"] / self.C["BLEND"]))
-                    if g["rt"] >= self.C["BLEND"]:
+                    ft = turn(g["rfrom"], ft, smooth(g["rt"] / C["BLEND"]))
+                    if g["rt"] >= C["BLEND"]:
                         g["rfrom"] = None
-                rots[s] = ft
                 g["offt"] += dt
-                if g["offt"] >= self.C["BLEND"]:
-                    g["hop"] = False
-                ease = 1 - smooth(g["offt"] / self.C["BLEND"])
-                if c[1] - pos[1] - self.rest < self.C["DOWN_HEIGHT"] and not g["hop"]:
+                left = g["off"] * (1 - smooth(g["offt"] / C["BLEND"]))
+                down = c[1] - pos[1] - self.rest < C["DOWN_HEIGHT"]
+                if g["hop"] is None and down:
                     if g["pin"] is None:
-                        g["pin"] = flat(c + g["off"] * ease)
-                        g["off"], g["offt"] = np.array([0, g["off"][1] * ease, 0]), 0.0
-                        ease = 1
-                    if np.linalg.norm(g["pin"] - flat(c)) > clip[1]:
-                        if clip[2] == "before" or follow:  # the clip moved the foot, not the body: take a quick step to it
-                            g["off"], g["offt"], g["hop"] = g["pin"] - flat(c) + np.array([0, g["off"][1] * ease, 0]), 0.0, True
-                            target[s] = c + g["off"]
-                            g["pin"] = None
-                        else:
-                            self.off = True
-                    if g["pin"] is not None:
-                        target[s] = g["pin"] + np.array([0, c[1] + g["off"][1] * ease, 0])
+                        g["pin"] = flat(c + left)
+                        left = np.array([0, left[1], 0])
+                        g["off"], g["offt"] = left, 0.0
+                    miss = np.linalg.norm(g["pin"] - flat(c))
+                    if miss > limit and (other["hop"] is None or miss > limit * C["BOTH_STEP"]):
+                        g["hop"], g["hopt"], g["aim"], g["pin"] = g["pin"], 0.0, None, None
+                if g["hop"] is not None:
+                    g["hopt"] += dt
+                    k = min(g["hopt"] / C["STEP_TIME"], 1)
+                    lead = unit(walk) * min(speed * C["LEAD_TIME"], limit * 0.8) if walk.any() else walk
+                    spot = flat(c) + lead + walk * C["STEP_TIME"] * (1 - k)
+                    # the landing spot settles while the foot comes down; the foot travels only while it is off the ground
+                    spot = g["aim"] = spot if g["aim"] is None else g["aim"] + (spot - g["aim"]) * (1 - k)
+                    e = smooth((k - AIR) / (1 - 2 * AIR))
+                    target[s] = g["hop"] * (1 - e) + spot * e + [0, c[1] + left[1] + HOP * np.sin(np.pi * k), 0]
+                    if k >= 1:
+                        g["hop"], g["pin"] = None, spot
+                elif down:
+                    target[s] = g["pin"] + [0, c[1] + left[1], 0]
                 else:
                     if g["pin"] is not None:
-                        g["off"] = g["pin"] - flat(c) + np.array([0, g["off"][1] * ease, 0])
-                        g["pin"], g["offt"], ease = None, 0.0, 1
-                    target[s] = c + g["off"] * ease
-                    if g["hop"]:
-                        target[s] = target[s] + [0, HOP * np.sin(np.pi * g["offt"] / self.C["BLEND"]), 0]
+                        left = g["pin"] - flat(c) + [0, left[1], 0]
+                        g["off"], g["offt"], g["pin"] = left, 0.0, None
+                    target[s] = c + left
+                rots[s] = ft
                 g["planted"], g["prot"] = flat(target[s]), ft
                 g["frm"] = g["to"] = g["frot"] = None
-        use = use and (follow or not self.off)
-        if not use:
+        else:
             for g in self.leg.values():
-                g["pin"] = g["off"] = g["rfrom"] = None
+                g["pin"] = g["off"] = g["rfrom"] = g["hop"] = None
         goal = 0 if use else min(speed / 6, 1) * 0.22
         self.sink += (goal - self.sink) * min(1, dt * 8)
         self.lean = self.lean + (np.array([vel[2], 0, -vel[0]]) * np.radians(6) / 7 - self.lean) * min(1, dt * 6)
@@ -192,13 +189,11 @@ class Feet:
         feet = {}
         if use:
             for s in self.SIDES:
-                feet[s] = (target[s], rots[s], f[s]["knee"])
+                feet[s] = (target[s], rots[s], self.knee_hint(f[s], target[s], rots[s]))
         else:
-            # a swing that gave up the clip's feet stands on the floor: no clip lift, no tilt from the lean
-            ground = pos[1] + self.rest if clip else None
-            feet = self.planted(f, vel, speed, dt, sink, walking, ground)
-        # changing between the three ways of standing eases the height, so the foot does not pop
-        mode = "clip" if use else "held" if clip else "step"
+            feet = self.planted(f, vel, speed, dt, {s: raw[s]["ankle"][1] for s in raw}, walking)
+        # changing between the two ways of standing eases the height, so the foot does not pop
+        mode = "clip" if use else "step"
         if mode != self.mode:
             for s, g in self.leg.items():
                 g["lift"] = g["shown"][1] - feet[s][0][1] if g["shown"] is not None else 0.0
@@ -217,7 +212,12 @@ class Feet:
             self.leg[s]["shown"], self.leg[s]["srot"] = ank, ft
         return row
 
-    def planted(self, f, vel, speed, dt, sink, walking, ground):
+    def knee_hint(self, a, target, ft):
+        """the clip's knee, turned toward the toes as far as the foot is held away from the clip's spot"""
+        w = min(np.linalg.norm(flat(target - a["ankle"])) / 0.4, 1)
+        return a["knee"] * (1 - w) + (a["hip"] + (a["knee"] - a["hip"]) * 0.5 + unit(flat(-ft[:, 2])) * 0.6) * w
+
+    def planted(self, f, vel, speed, dt, stand, walking):
         leg, time = self.leg, 0.3 - 0.09 * min(speed / 10, 1)
         dirn = vel / speed if speed > 0.5 else None
         stepping = any(g["to"] is not None for g in leg.values())
@@ -246,7 +246,7 @@ class Feet:
                 g["planted"] = a["ankle"]
             if g["prot"] is None:
                 g["prot"] = a["ft"]
-            y, ft = a["ankle"][1] + sink if ground is None else ground, g["prot"]
+            y, ft = stand[s], g["prot"]
             if g["to"] is not None:
                 g["t"] += dt / time
                 to = a["ankle"] + vel * time * 0.6 * (1 - min(g["t"], 1))
@@ -257,6 +257,8 @@ class Feet:
                     ahead = flat(a["ankle"] - f[o]["ankle"]) @ dirn
                     if g["lead"] is None or abs(ahead) > 0.35:
                         g["lead"] = ahead > 0
+                    if leg[o]["to"] is not None and leg[o]["lead"] == g["lead"]:
+                        g["lead"] = not g["lead"]
                     if g["lead"]:
                         to = to + dirn * max(0, 0.35 - gap)
                     else:
@@ -339,7 +341,7 @@ def play(S, rows, fps, attacks, guard, move=None):
     out, zs, ev = [], [], []
     shown, frm, fade0, dur, key = guard, guard, -9, 0.1, "idle"
     cur, prev_t, last, linger = None, 0.0, None, -9
-    pos, queue, swings = np.zeros(3), [np.zeros(3)] * int(move["lag"]), 0
+    pos, queue = np.zeros(3), [np.zeros(3)] * int(move["lag"])
     todo = list(attacks)
     memo, turn_from, spin, turn_spin, last_yaw, limit_spin = {}, None, 0, 0, None, clip_feet_config()["SPIN_SPEED"]
     for f in range(int(end * FPS)):
@@ -351,7 +353,6 @@ def play(S, rows, fps, attacks, guard, move=None):
             w, r, lunge = HEAVY if kind == "heavy" else LIGHT
             cur = dict(t0=t0, w=w, r=r, s=strike, start=prev_t if chained else None, lunge=lunge * (2 if kind == "light" and combo == 5 else 1), n=combo, hit=False)
             frm, fade0, dur, linger = shown, now, S["chain"] if chained else S["fade"], -9
-            swings += 1
         if cur and move["stop"] and now >= move["stop"]:  # cut off by a block, dash or stagger
             cur, linger = None, -9
         if cur and now - cur["t0"] > cur["w"] + cur["r"]:
@@ -392,7 +393,7 @@ def play(S, rows, fps, attacks, guard, move=None):
         queue.append(vel)
         vel = queue.pop(0)
         if feet:
-            clip = (swings, feet.C["MAX_ERROR"] + limit, phase) if S["clip_feet"] and key != "idle" else None
+            clip = (feet.C["MAX_ERROR"] + limit, phase) if S["clip_feet"] and key != "idle" else None
             shown = feet.step(shown, pos, vel, 1 / FPS, clip, key == "idle")
         out.append(shown)
         zs.append(pos)
@@ -419,6 +420,8 @@ def measure(rows, zs, ev, grip):
     for f, n in ev:
         print("  contact %s: tip %s, front foot %.2f ahead, blade seen from behind %.1f degrees" % (
             n, np.round(blade[f][1], 2), -W[f]["RightFoot"].p[2], shown_from_behind(W[f], *blade[f])))
+        print("    with a target 3.2 studs ahead, at contact and each frame after (hit stop holds one of these): %s" % (
+            " ".join("%.1f" % shown_from_behind(W[i], *blade[i], True) for i in range(f, min(f + STOP_FRAMES + 1, len(W))))))
     hips = np.array([np.degrees(np.arctan2(w["LowerTorso"].r[0, 2], w["LowerTorso"].r[2, 2])) for w in W])
     for (f, n), nxt in zip(ev, ev[1:]):
         v = np.maximum(np.abs(np.diff(hips[f:nxt[0]])), np.abs(np.diff(np.array(yaw)[f:nxt[0]])))
