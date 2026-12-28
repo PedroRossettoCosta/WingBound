@@ -105,8 +105,9 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ### 2026-12-28 (evening, Producer log) | Parapet step by step
 - Merged into feat/demo2: T-078 look sheet (Art Director, e7adb81), T-079 quiet balance meter (UI Designer, 69e4f5c), T-077 cinematic camera (Engineer, 80c4469; camera test rerun by the Producer, all 7 parts pass).
-- T-075 step rules and server (Developer, 904f16b, 3e14d3a on agent/developer): in review with the Engineer, not merged. Developer's offline result: 65 steps in 85.6 s without the stands, 3 leaps with 4 cues; held stick fails; the foot only lands inside `ConfigParapet.Safe` (0.45). Balance's numbers (T-080) are not in yet.
-- Still being made: T-076 walk animation (Lead Animator, Kestrel, Rook), T-078 build (3D Artist), T-080 numbers (Balance). Then T-081 Studio check with video (QA).
+- T-075 step rules and server (Developer): first review by the Engineer NOT YET (no cheat found; start zone could be missed, meter and body off with lag). Fixed in 1bedc28 on agent/developer together with Balance's rules: 19/15/15/15 steps, peak meter error 0.009 to 0.016 at 0 to 300 ms on stretch 2, held stick falls. The Developer's simple delayed bot fell on stretch 4. Second review running, not merged.
+- Merged: T-080 numbers (Balance, 780b487, 1256865): modelled new child 1.2 tries on stretch 1 and 2.9 on stretch 4, crossing 88 s for an adult and 104 to 110 s for children; tapping and held stick do not work. T-078 build (3D Artist, 3390c55): 236 parts by the 3D Artist's own check. Still to change there: CHECKPOINT_RADIUS 3.25, CHECKPOINT_MAX_SPEED 6, worn path 0.02 above the stone and gold lips above that.
+- Still being made: T-076 walk animation (Lead Animator, Rook; wiring by Kestrel e7788ce, picture test by Rook 0b824d0). Producer's notes: arms too level, leap too stiff, arm through the head in the near-fall. Then T-081 Studio check with video (QA).
 - New scripts that need an empty stub in the BASE place before building: `Shared/ConfigParapetCamera`, `Shared/Modules/ParapetStep`, `ParapetCamera`, `ParapetPoses`.
 
 ### 2026-12-28 (night, Producer log)
