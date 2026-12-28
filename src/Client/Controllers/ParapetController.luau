@@ -15,24 +15,94 @@ local Sound = require(script.Parent:WaitForChild("SoundController"))
 local player = Players.LocalPlayer
 local Controller = {}
 
-local function rainCloud()
-	local cloud = Instance.new("Part")
-	cloud.Name = "ParapetRain"
-	cloud.Size = Vector3.new(40,1,40)
-	cloud.Transparency, cloud.Anchored = 1, true
-	cloud.CanCollide, cloud.CanQuery, cloud.CanTouch, cloud.CastShadow = false,false,false,false
-	local rain = Instance.new("ParticleEmitter")
-	rain.Enabled = false
-	rain.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	rain.Color = ColorSequence.new(Color3.fromRGB(200,215,235))
-	rain.Transparency = NumberSequence.new(0.45)
-	rain.Size, rain.Squash = NumberSequence.new(0.18), NumberSequence.new(3)
+local R = C.Rain
+
+local function emitter(name: string, size: Vector3)
+	local part = Instance.new("Part")
+	part.Name, part.Size = name, size
+	part.Transparency, part.Anchored = 1, true
+	part.CanCollide, part.CanQuery, part.CanTouch, part.CastShadow = false,false,false,false
+	local drops = Instance.new("ParticleEmitter")
+	drops.Enabled = false -- manual batches only, no catch-up bursts on slow frames
+	drops.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	drops.Color = ColorSequence.new(Color3.fromRGB(220,239,255))
+	drops.LightEmission, drops.LightInfluence = 0.65, 0
+	drops.Parent = part
+	part.Parent = workspace
+	return part, drops
+end
+
+local function rainEffects(pg: Instance)
+	local cloud, rain = emitter("ParapetRain", Vector3.new(28,1,16))
+	rain.Transparency = NumberSequence.new(0.2)
+	rain.Size, rain.Squash = NumberSequence.new(0.36), NumberSequence.new(3)
 	rain.Orientation = Enum.ParticleOrientation.VelocityParallel
 	rain.EmissionDirection = Enum.NormalId.Bottom
-	rain.Speed, rain.Lifetime, rain.Rate = NumberRange.new(55), NumberRange.new(0.5), 220
-	rain.Parent = cloud
-	cloud.Parent = workspace
-	return cloud, rain
+	rain.Speed, rain.Lifetime = NumberRange.new(R.DropSpeed), NumberRange.new(R.DropLife)
+
+	local impact, spray = emitter("ParapetSpray", Vector3.one*0.08)
+	spray.Size, spray.Transparency = NumberSequence.new(0.24,0.08), NumberSequence.new(0.05,1)
+	spray.Speed, spray.Lifetime = NumberRange.new(3,5), NumberRange.new(R.SplashLife)
+	spray.Acceleration, spray.SpreadAngle = -Vector3.yAxis*48, Vector2.new(50,50)
+	local rng = Random.new()
+
+	-- A fixed pool keeps the downpour legible even at low particle quality.
+	-- Behind every HUD layer, with the middle of the camera left clear.
+	local layer = Instance.new("ScreenGui")
+	layer.Name, layer.ResetOnSpawn, layer.DisplayOrder = "ParapetDrops", false, -1
+	layer.ScreenInsets, layer.Enabled = Enum.ScreenInsets.None, false
+	local lines: {Frame} = {}
+	for j = 1,R.EdgeStreaks do
+		local line = Instance.new("Frame")
+		line.BorderSizePixel, line.AnchorPoint = 0, Vector2.new(0.5,0.5)
+		line.BackgroundColor3 = Color3.fromRGB(223,244,255)
+		line.Size = UDim2.new(0,if j%3 == 0 then 2 else 1,0.055+0.012*(j%4),0)
+		line.Parent = layer
+		lines[j] = line
+	end
+	layer.Parent = pg
+
+	local weight, slant, elapsed, nextDrop, nextSplash = 0,0,0,0,0
+	return function(dt: number, pose: CFrame, wet: boolean, side: number)
+		if not wet and weight == 0 then return end
+		weight = math.clamp(weight + (if wet then dt/C.WetTime else -dt/C.DryTime),0,1)
+		layer.Enabled = weight > 0
+		if weight == 0 then return end
+		elapsed += dt
+		slant += (side*R.Slant-slant)*(1-math.exp(-dt/C.Fade))
+		local size = layer.AbsoluteSize
+		local aspect = size.Y/math.max(1,size.X)
+		local angle = math.deg(math.atan(slant))
+		for j,line in lines do
+			local cycle = elapsed*(2.2+0.23*(j%5))+j*0.618
+			local y = (cycle%1)*1.12-0.06
+			local lane = (j*0.381+math.floor(cycle)*0.73)%1
+			local x = (if j%2 == 0 then 0.13 else 0.87)+(lane-0.5)*0.2
+			line.Position = UDim2.fromScale(x-slant*(y-0.5)*aspect,y)
+			line.Rotation = angle
+			line.BackgroundTransparency = 1-weight*(0.5+0.08*(j%4))
+		end
+
+		if elapsed >= nextDrop then
+			nextDrop = elapsed + 1/R.DropHz
+			cloud.CFrame = pose*CFrame.new(0,14,-10)
+			rain.Acceleration = pose.RightVector*(-side*R.WindAccel)
+			local count = math.round(weight*R.DropBatch)
+			if count > 0 then rain:Emit(count) end
+		end
+		if elapsed >= nextSplash then
+			nextSplash = elapsed + 1/R.SplashHz
+			local count = math.round(weight*R.SplashBatch)
+			if count == 0 then return end
+			-- A short probe ahead of the feet skips gaps, lamps and unloaded stones.
+			local probe = pose:PointToWorldSpace(Vector3.new(rng:NextNumber(-0.85,0.85),2,-rng:NextNumber(1,9)))
+			local hit = workspace:Raycast(probe,-Vector3.yAxis*12)
+			if hit and Tags:HasTag(hit.Instance,"ParapetDeck") then
+				impact.Position = hit.Position + hit.Normal*0.05
+				spray:Emit(count)
+			end
+		end
+	end
 end
 
 local function streaks(gui: ScreenGui)
@@ -68,7 +138,8 @@ function Controller:Start()
 	gui.Name, gui.ResetOnSpawn = "Parapet", false
 	gui.Parent = pg
 	local gauge, ring = Gauge.new(gui), Ring.new(gui)
-	local cloud, rain = rainCloud()
+	local drawRain = rainEffects(pg)
+	local slippery = false -- server state changes immediately, independent of the visual fade
 	local tint = Instance.new("ColorCorrectionEffect")
 	tint.Parent = game:GetService("Lighting")
 	local message = Instance.new("TextLabel")
@@ -90,31 +161,32 @@ function Controller:Start()
 	message.Text = "Rain! Slippery stone"
 	message.Parent = gui
 	local changeWind, drawWind = streaks(gui)
-	local dry: {[BasePart]: Color3} = {}
+	local dry: {[BasePart]: {color: Color3, shine: number}} = {}
 	local function stone(part: Instance)
 		if not part:IsA("BasePart") then return end
-		local color = dry[part] or part.Color
-		dry[part] = color
-		Tween:Create(part,TweenInfo.new(if rain.Enabled then C.WetTime else C.DryTime),{
-			Color = if rain.Enabled then color:Lerp(Color3.new(),0.4) else color,
-			Reflectance = if rain.Enabled then 0.18 else 0,
+		local original = dry[part] or {color = part.Color, shine = part.Reflectance}
+		dry[part] = original
+		Tween:Create(part,TweenInfo.new(if slippery then C.WetTime else C.DryTime),{
+			Color = if slippery then original.color:Lerp(Color3.new(),R.Darken) else original.color,
+			Reflectance = if slippery then R.Shine else original.shine,
 		}):Play()
 	end
 	Tags:GetInstanceAddedSignal("ParapetDeck"):Connect(function(part)
-		if rain.Enabled then stone(part) end
+		if slippery then stone(part) end
 	end)
 	Tags:GetInstanceRemovedSignal("ParapetDeck"):Connect(function(part)
 		if part:IsA("BasePart") then dry[part] = nil end
 	end)
 	local function shower(on: boolean)
-		if rain.Enabled == on then return end
+		if slippery == on then return end
 		Sound.setRain(on)
-		rain.Enabled = on
+		slippery = on
 		if on then placeWarning() end
 		message.Visible = on
 		if on then task.delay(C.MessageTime,function() message.Visible = false end) end
 		for _,part in Tags:GetTagged("ParapetDeck") do stone(part) end
 		Tween:Create(tint,TweenInfo.new(if on then C.WetTime else C.DryTime),{
+			Brightness = if on then R.Brightness else 0,
 			Saturation = if on then -0.15 else 0,
 			TintColor = if on then Color3.fromRGB(220,228,240) else Color3.new(1,1,1),
 		}):Play()
@@ -138,7 +210,7 @@ function Controller:Start()
 				if sample.at > start then
 					local step = math.min(sample.dt,sample.at-start)
 					predicted, lean = Path.integrate(span,predicted,lean,drift,sample.axis,
-						rain.Enabled,if pushing then gust else 0,step,factor)
+						slippery,if pushing then gust else 0,step,factor)
 				end
 			end
 			correction = balance-predicted
@@ -244,6 +316,7 @@ function Controller:Start()
 	end)
 
 	Run:BindToRenderStep("ParapetChase",Enum.RenderPriority.Camera.Value+2,function(dt)
+		drawRain(dt,pose,slippery,gust)
 		if not active then return end
 		if message.Visible then placeWarning() end
 		local char, camera = player.Character, workspace.CurrentCamera
@@ -262,21 +335,19 @@ function Controller:Start()
 			end
 			table.insert(history,{at=now,axis=axis,dt=step})
 			predicted, lean = Path.integrate(span,predicted,lean,drift,axis,
-				rain.Enabled,if pushing then gust else 0,step,factor)
+				slippery,if pushing then gust else 0,step,factor)
 			correction *= math.exp(-step/C.ReconcileTime)
 		end
 		balance = math.clamp(predicted+correction,-1,1)
 		if root.Anchored then root.CFrame = pose end
 		char:SetAttribute("Balance",balance)
-		gauge:set(balance,gust,rain.Enabled)
+		gauge:set(balance,gust,slippery)
 		if os.clock()-sent >= C.ReplicateInterval then
 			sent = os.clock()
 			remote:FireServer("Move",hum.MoveDirection)
 		end
 		camera.CFrame = CFrame.lookAt(pose:PointToWorldSpace(Vector3.new(0,C.CameraUp,C.CameraBack)),
 			pose.Position+pose.LookVector*C.LookAhead)*CFrame.Angles(0,0,-balance*C.Roll)
-		cloud.Position = camera.CFrame.Position+Vector3.yAxis*18
-		rain.Acceleration = pose.RightVector*(-gust*40)
 		if gust ~= 0 then drawWind(gust) end
 	end)
 end
