@@ -18,6 +18,7 @@ local Path = require(script.Parent:WaitForChild("ParapetPath"))
 
 export type Attributes = { Balance: number?, ParapetStep: number?, ParapetPose: string?, ParapetPhase: number? }
 export type Pose = { [string]: CFrame }
+export type Walker = { pose: (self: Walker, attributes: Attributes, rootCFrame: CFrame, dt: number) -> Pose }
 
 local STEP = C.StepLength or 1.6 -- studs from one foot to the other
 local HALF_STONE = (C.StoneWidth or 1.2) / 2
@@ -25,7 +26,7 @@ local MARGIN = 0.03 -- studs a foot keeps from the edge of the stone
 local LEG = 1.93 -- leg length of a normal avatar: distances marked "leg" below are for this size
 local STRETCH = 0.985 -- a leg never gets straighter than this
 
-local PEEL = 0.2 -- part of Reach where the heel comes up and the toe is still down
+local PEEL = 0.16 -- part of Reach where the heel comes up and the toe is still down
 local CONTACT = 0.3 -- part of Plant where the toe touches
 local HEEL_DOWN = 0.55 -- part of Plant where the heel is down
 local HOVER_HEIGHT = 0.13 -- toe above the stone while it feels for it
@@ -97,7 +98,7 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-function Poses.new(model: Model)
+function Poses.new(model: Model): Walker?
 	local frames: { [string]: CFrame } = {}
 	for _, item in model:GetDescendants() do
 		if item:IsA("Attachment") and item.Parent then
@@ -138,18 +139,16 @@ function Poses.new(model: Model)
 		r0 = r0, r1 = r1, root = root, humanoid = humanoid, legs = legs,
 		length = length, scale = length / LEG,
 		clock = 0, floor = 0, look = Vector3.new(0, 0, -1),
-		pose = "", step = 0, phase = 0, held = 0, start = Vector3.zero,
+		now = "", step = 0, held = 0, start = Vector3.zero,
 		ready = false,
 		hips = s(0), chest = s(0), arms = s(0), nextKick = 0, kicks = 0,
 		near = 0, side = 1, wheel = 0, worst = 0, relief = RELIEF,
-		px = s(0), py = s(0), pz = s(0),
+		over = s(0), px = s(0), py = s(0), pz = s(0),
 		pitch = s(-6), yaw = s(0), roll = s(0), bend = s(-10), twist = s(0), nod = s(-20), turn = s(0),
 		up = { Left = s(75), Right = s(75) }, ahead = { Left = s(5), Right = s(5) }, elbow = { Left = s(25), Right = s(25) },
 	}
-	return setmetatable(self, Poses)
+	return setmetatable(self, Poses) :: any
 end
-
-export type Walker = typeof(assert(Poses.new(nil :: any)))
 
 -- Middle of the stone next to a point, or nil away from the parapet.
 local function stone(p: Vector3): Vector3?
@@ -177,13 +176,19 @@ local function spot(self: any, leg: Leg, from: Vector3, ahead: number, yaw: numb
 	return ankle - turned * level + Vector3.new(0, at.Y, 0)
 end
 
+-- Turned out as far as the stone has room for.
+local function toesOut(leg: Leg, degrees: number): number
+	local room = math.max(0, HALF_STONE - MARGIN - leg.width / 2 - leg.side * 0.5)
+	return -leg.sign * math.min(degrees, math.deg(math.asin(math.min(1, room * 2 / leg.long))))
+end
+
 local function ankleOf(self: any, leg: Leg, toe: Vector3, yaw: number, pitch: number): CFrame
 	local r = self.facing * CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(-pitch), 0, 0)
 	return CFrame.new(toe + r * leg.ankle) * r
 end
 
 local function stand(self: any, leg: Leg, from: Vector3, ahead: number)
-	leg.yaw = -leg.sign * 5
+	leg.yaw = toesOut(leg, 5)
 	leg.toe = spot(self, leg, from, ahead, leg.yaw)
 	leg.base, leg.pitch, leg.down = leg.toe, 0, true
 end
@@ -262,7 +267,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		stand(self, back, ground, -STEP / 2)
 		self.start = ground
 	end
-	if pose ~= self.pose or step ~= self.step then
+	if pose ~= self.now or step ~= self.step then
 		if step ~= self.step or pose == "Set" then self.start = ground end
 		for _, leg in self.legs do
 			leg.from, leg.fromYaw, leg.fromPitch = if pose == "Hover" then leg.base else leg.toe, leg.yaw, leg.pitch
@@ -278,7 +283,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 			self.hips.v += 1.4 * -standing.sign
 		end
 		self.held = 0
-		self.pose, self.step = pose, step
+		self.now, self.step = pose, step
 	end
 	self.held += dt
 	local held: number = self.held
@@ -308,22 +313,22 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	local busy = math.clamp(math.abs(self.hips.v) * 0.12 + math.abs(balance) * 0.6, 0, 1)
 
 	-- ===== the foot that moves =====
-	local landYaw = -moving.sign * (5 + 4 * vary(step, 3))
+	local landYaw = toesOut(moving, 5 + 4 * vary(step, 3))
 	local land = spot(self, moving, self.start, STEP * 1.5, landYaw)
 	local over = land - self.look * (0.1 * S) + Vector3.new(0, HOVER_HEIGHT * S, 0)
 	local swinging = 0 -- how free the foot is, for the near-fall
 	local lateral = Vector3.new(-self.look.Z, 0, self.look.X)
 	if pose == "Reach" then
 		local peel = smooth(0, PEEL, u)
-		local s = smooth(PEEL * 0.8, 1, u)
+		local s = smooth(0.25, 1, u) -- forward, after it has moved out to the side
 		moving.down = u < PEEL * 0.8
 		if moving.down then
 			moving.base, moving.pitch = moving.from, mix(moving.fromPitch, 42, peel)
 		else
 			-- round the standing leg, not through it, and close to the side of the stone
 			local clear = (moving.width + standing.width) / 2 + 0.05 + 0.05 * S * (1 + vary(step, 4))
-			local out = hill(0, 0.26, 0.72, 0.98, s) * (clear - moving.side - standing.side)
-			local lift = math.sin(math.pi * s) * (LIFT + 0.1 * vary(step, 5)) * S
+			local out = smooth(PEEL * 0.8, 0.36, u) * (1 - smooth(0.76, 1, s)) * (clear - moving.side - standing.side)
+			local lift = math.max(math.sin(math.pi * s), 0.5 * hill(PEEL * 0.8, 0.4, 0.5, 0.7, u)) * (LIFT + 0.1 * vary(step, 5)) * S
 			moving.base = moving.from:Lerp(over, s) + lateral * (moving.sign * out) + Vector3.new(0, lift, 0)
 			moving.pitch = mix(mix(mix(moving.fromPitch, 42, peel), 4, smooth(0.1, 0.5, s)), 20 + 7 * vary(step, 6), smooth(0.55, 1, s))
 			moving.yaw = mix(moving.fromYaw, landYaw, s)
@@ -358,9 +363,9 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		-- the free leg flies out against the fall; on the falling side it kicks up in front instead of crossing over
 		local w = near * swinging * S
 		local away = moving.sign ~= self.side
-		moving.toe += lateral * (moving.sign * w * (if away then 0.95 else 0.4))
+		moving.toe += lateral * (moving.sign * w * (if away then 1.2 else 0.45))
 			+ self.look * (w * (if away then -0.45 else -0.1))
-			+ Vector3.new(0, w * (if away then 0.5 else 0.42) + 0.1 * w * math.sin(t * 9), 0)
+			+ Vector3.new(0, w * (if away then 0.62 else 0.45) + 0.1 * w * math.sin(t * 9), 0)
 	end
 
 	-- ===== where the weight is =====
@@ -384,28 +389,30 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	if pose == "Set" then
 		along, over1 = mix((As + Am) / 2, As, 0.35 * smooth(0, 1, u)), standing.sign * 0.5 * smooth(0, 1, u)
 		sink, heel = 0.27 - 0.05 * u, 14
-		bend, nod = -8, mix(-9, -24, smooth(0.3, 1, u))
+		bend, nod = -5, mix(-9, -24, smooth(0.3, 1, u))
 		open, elbow = 76, 28
 	elseif pose == "Reach" then
 		local rest = mix((As + ahead(moving, moving.from)) / 2, As, 0.35) -- where Set left her
 		along = mix(mix(rest, As + 0.06 * S, smooth(0, 0.5, u)), As + lean, smooth(0.45, 1, u))
 		sink = mix(0.2, 0.36, smooth(0.5, 1, u)) - 0.03 * hill(0.25, 0.45, 0.55, 0.75, u)
 		yaw = moving.sign * mix(-7, 9, smooth(0.2, 1, u))
-		pitch, bend = -6, mix(-9, -17, smooth(0.4, 1, u))
+		pitch, bend = -6, mix(-6, -13, smooth(0.4, 1, u))
 		nod = -33 + 4 * vary(step, 9)
 		open = 84 + 6 * hill(0.2, 0.45, 0.6, 1, u)
 	elseif pose == "Hover" then
 		along, sink = As + lean, 0.36 + 0.03 * math.sin(held * 5)
-		yaw, pitch, bend = moving.sign * 9, -7, -18
+		yaw, pitch, bend = moving.sign * 9, -7, -14
 		nod = -36 + 4 * vary(step, 9)
-		open, elbow = 88, 20
+		open, elbow = 88 + 5 * math.sin(held * 3.1 + step), 22 + 9 * math.sin(held * 2.3 + step)
+		reach = 6 + 9 * math.sin(held * 2.7 + 2 * step)
+		over1 *= 1 + 0.6 * math.sin(held * 3.6)
 	elseif pose == "Plant" then
 		local w = smooth(CONTACT * 0.8, 1, u)
 		along = mix(As + lean, (As + Al) / 2 + 0.05 * S, w)
 		over1 = mix(standing.sign, 0, w)
 		sink = 0.36 - 0.08 * w + 0.07 * hill(CONTACT, 0.45, 0.5, 0.85, u)
 		yaw, pitch = moving.sign * mix(9, 6, w), -6
-		bend, nod = mix(-17, -8, w), mix(-34, -7 + 3 * vary(step, 10), smooth(0.45, 0.95, u)) -- then she looks up
+		bend, nod = mix(-13, -4, w), mix(-34, -7 + 3 * vary(step, 10), smooth(0.45, 0.95, u)) -- then she looks up
 		heel = 20 * smooth(0.5, 1, u)
 		open, elbow = 82 - 6 * hill(CONTACT, 0.45, 0.6, 0.9, u), 25
 	elseif pose == "Edge" then
@@ -413,8 +420,8 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local crouch = smooth(0.5, 0.95, u)
 		over1 = 0
 		along = mix((As + Am) / 2, Am, 0.3 * smooth(0, 0.3, u) - 0.15 * crouch)
-		sink = mix(0.26, 0.72, crouch) + 0.015 * math.sin(t * 5)
-		pitch, bend = mix(-6, -20, crouch), mix(mix(-10, -24, hill(0, 0.15, 0.25, 0.42, u)), -42, crouch)
+		sink = mix(0.26, 0.76, crouch) + 0.015 * math.sin(t * 5)
+		pitch, bend = mix(-6, -20, crouch), mix(mix(-10, -24, hill(0, 0.15, 0.25, 0.42, u)), -46, crouch)
 		nod = mix(mix(-12, -46, hill(0, 0.14, 0.26, 0.42, u)), -3, smooth(0.35, 0.55, u))
 		heel = mix(12, 30, crouch)
 		open, reach, elbow = mix(72, 48, crouch), mix(6, -62, crouch), mix(24, 14, crouch)
@@ -422,17 +429,17 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local push = smooth(0, TAKEOFF * 1.3, u)
 		local fold = smooth(0.62, 0.95, u)
 		over1, along = 0, mix(mix((As + Am) / 2, 0.35 * S, push), 0, smooth(TAKEOFF, 0.4, u))
-		sink = mix(mix(0.7, -0.02, push), 0.3, fold)
+		sink = mix(mix(0.76, -0.02, push), 0.3, fold)
 		pitch, bend = mix(-14, -8, push) - 8 * fold, mix(mix(-34, -4, push), -20, fold)
 		nod = mix(-4, -26, smooth(0.45, 0.8, u))
 		yaw = moving.sign * 10 * push * (1 - fold)
 		open = mix(mix(50, 112, push), 96, smooth(0.3, 0.9, u))
 		reach, elbow = mix(mix(-60, 30, push), 4, smooth(0.25, 0.7, u)), 16
 	else -- Land
-		local drop = smooth(0, 0.16, u) * (1 - smooth(0.42, 0.98, u))
+		local drop = smooth(-0.05, 0.13, u) * (1 - smooth(0.42, 0.98, u))
 		over1, along = 0, mix((As + Am) / 2, Am, 0.16)
-		sink = 0.27 + 0.58 * drop
-		pitch, bend = -6 - 14 * drop, -9 - 32 * drop
+		sink = 0.27 + 0.6 * drop
+		pitch, bend = -6 - 14 * drop, -7 - 42 * drop
 		nod = mix(mix(-26, -34, drop), -6, smooth(0.45, 0.8, u))
 		heel = 12 + 22 * drop
 		open, reach, elbow = 80 + 8 * drop - 10 * hill(0.5, 0.7, 0.8, 1, u), 6 + 12 * drop, 24 - 8 * drop
@@ -443,16 +450,16 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	bend += -20 * near + 11 * gasp - 9 * sigh
 	pitch -= 8 * near
 	nod += 14 * near + 20 * gasp - 12 * sigh
-	open += 16 * near + 8 * gasp - 34 * sigh
+	open += 5 * near + 8 * gasp - 34 * sigh
 	elbow += -8 * near + 26 * sigh
 	reach += 8 * sigh
 
 	-- ===== hips =====
 	local roll = -7 * hips
 	local x = (if pose == "Leap" then 0 else (across(standing) + across(moving) * (if moving.down then 1 else 0)) / (if moving.down then 2 else 1))
-		+ over1 * 0.07 * S + hips * 0.3 * S
+		+ over1 * 0.17 * S + hips * 0.3 * S
 	-- the free hip hangs a little, then hitches up to pass the foot
-	roll += over1 * (3 - (if pose == "Reach" then 8 * hill(0.15, 0.4, 0.6, 0.9, u) else 0))
+	roll += over1 * (5 - (if pose == "Reach" then 8 * hill(0.15, 0.4, 0.6, 0.9, u) else 0))
 	local first = not self.ready
 	local function follow(s: Spring, target: number, speed: number, damping: number): number
 		if first then s.x, s.v = target, 0 end
@@ -490,13 +497,13 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 				local L = leg.length
 				local air = smooth(TAKEOFF * 0.6, 0.36, u)
 				local down2 = smooth(0.6, 1, u)
-				local stride = if lead then Vector3.new(leg.sign * 0.02 * L, -0.56 * L, -0.5 * L) else Vector3.new(leg.sign * 0.03 * L, -0.66 * L, 0.62 * L)
+				local stride = if lead then Vector3.new(leg.sign * 0.02 * L, -0.28 * L, -0.66 * L) else Vector3.new(leg.sign * 0.03 * L, -0.36 * L, 0.87 * L)
 				local at = leg.from:Lerp(stride, air)
 				local ends = Vector3.new(leg.sign * leg.side, leg.ankle.Y - height, if lead then -STEP / 2 else STEP / 2) - hip
 				at = at:Lerp(ends, down2)
 				if at.Magnitude > L * STRETCH then at = at.Unit * (L * STRETCH) end
 				leg.pitch = mix(mix(leg.fromPitch, if lead then 12 else 62, air), if lead then 6 else 24, down2)
-				leg.yaw = mix(leg.yaw, -leg.sign * 5, air)
+				leg.yaw = mix(leg.yaw, toesOut(leg, 5), air)
 				local r = CFrame.Angles(0, math.rad(leg.yaw), 0) * CFrame.Angles(math.rad(-leg.pitch), 0, 0)
 				feet[side] = CFrame.new(hip + at) * r
 				local world = rootCFrame * feet[side]
@@ -535,15 +542,16 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	end
 
 	local out: Pose = {}
-	local wide = if gap then 0.3 else 0.16
 	for side, leg in self.legs do
+		-- the hip opens to bring the knee round the other leg
+		local wide = if gap then 0.35 elseif leg == moving and pose == "Reach" then 0.16 + 0.75 * hill(0, 0.22, 0.6, 0.95, u) else 0.16
 		solveLeg(out, side, leg, torso, feet[side], Vector3.new(leg.sign * wide, 0, -1))
 	end
 	out.Root = self.r0:Inverse() * torso * self.r1
 
 	-- ===== chest and head: turned in root space, so the head stays calm on a busy body =====
 	local side: number = self.side
-	local chestRoll = -13 * chest - 7 * near * side + 1.5 * drift(t, 3)
+	local chestRoll = -13 * chest - 7 * near * side - 2.5 * follow(self.over, over1, 8, 0.7) + 2.5 * drift(t, 3)
 	local chestRot = rot(
 		follow(self.bend, bend + 1.5 * drift(t * 0.7, 4), if gap then 20 else 12, 0.75),
 		follow(self.twist, -0.7 * yaw - 7 * chest + 3 * vary(step, 11), 9, 0.65),
@@ -564,19 +572,19 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local n = if sign > 0 then 10 else 20
 		local alive = (if gap then 0.45 else 1) * (0.7 + 0.6 * busy)
 		-- the line of the arms tips with the body, more than the body: the high arm is the counterweight
-		local lift = open - sign * 24 * arms + alive * 7 * drift(t * 0.9, n) + 6 * vary(step, n)
-		local swing = reach + alive * 10 * drift(t * 0.75, n + 1) + 7 * vary(step, n + 1) - sign * 8 * chest
-		local crook = elbow + alive * 7 * drift(t * 1.1, n + 2) + 6 * vary(step, n + 2)
+		local lift = open - sign * 24 * arms + alive * 11 * drift(t * 0.9, n) + 10 * vary(step, n)
+		local swing = reach + alive * 13 * drift(t * 0.75, n + 1) + 10 * vary(step, n + 1) - sign * 8 * chest
+		local crook = elbow + alive * 10 * drift(t * 1.1, n + 2) + 9 * vary(step, n + 2)
 		local a = follow(self.up[name], lift, if gap then 17 else 10, 0.6)
 		local f = follow(self.ahead[name], swing, if gap then 17 else 9, 0.65)
 		local e = follow(self.elbow[name], crook, if gap then 17 else 10, 0.7)
 		-- near-fall: big circles, one arm half a turn behind the other
 		local wheel = self.wheel + (if sign > 0 then 0 else 2.6)
-		a += 50 * near * math.cos(wheel)
-		f += 52 * near * math.sin(wheel)
+		a += 42 * near * math.cos(wheel)
+		f += near * (44 * math.sin(wheel) - 8)
 		-- hands trail the arms
 		local wrist = hand + 0.05 * -self.up[name].v + 6 * drift(t * 1.3, n + 3)
-		solveArm(out, name, sign, math.clamp(a, 12, 165), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
+		solveArm(out, name, sign, math.clamp(a, 12, 148), math.clamp(f, -75, 80), math.clamp(e, 4, 95), math.clamp(wrist, -30, 45))
 	end
 	self.ready = true
 	return out
