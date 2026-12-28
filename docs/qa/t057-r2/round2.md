@@ -35,3 +35,7 @@ White **pass** for stones. Replayed both 5/5 sequences at server times 179843376
 
 **Five falls pass** fresh Play, held full right on span 1 for five slips. All respawned at z960 with Cross the bridge 0/3. Meter hid within 0.02 s of each stop and returned on every entry. Attempts 1–6 returned factors 1/1/0.9/0.8/0.7/0.6 and windows 0.72/0.72/0.82/0.92/1/1 s. Span 1 has no jump so the wider window is telemetry only.
 
+Black **pass**. Scales 7/7, fire 10/10, stones with fire 6/6 at server time 1798434091.94, chains 7/7. Three hearts left at BondReady. BeginBond changed QuestStep to Fly with DragonId Black. Of 38 Strike events 30 got Good including the two practice defenses. All eight canceled feints gave Fake! and no press. Example at 1798434118.19 Dash windup → 4119.02 Stop → 4119.03 Fake! → 4119.53 Block windup. No early, wrong or late results. Big cue and ring were both visible on 9 of 11,128 sampled frames, zero intersecting rectangles. Observed Blue Block / Orange Dash. Movement via Humanoid steering toward visible scales, numbered stones and safe floor, actions via timed gameplay remotes. No quest result attributes edited.
+
+T-060 checkpoint reset confirmed. Span 2 returned to factor 1 and 0.72 s after recovering from five falls and completing span 1.
+
