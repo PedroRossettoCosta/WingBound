@@ -1,6 +1,6 @@
 # Demo 3 numbers: trial timing (T-049) and parapet (T-048)
 
-Balance, checked against the code on `origin/feat/demo2` at `c2ff900`. Nothing in `src/` was changed.
+Balance, checked against the code on `origin/feat/demo2` at `ec43ce5` (with T-051 and T-058). Nothing in `src/` was changed.
 Script: `python docs/balance/demo3_sim.py`. **All player values are assumptions**, and no device or playtest was used.
 
 ## Changes to make
