@@ -57,7 +57,7 @@ def load_clip(name):
         if name in sword_paths.paths():  # as MocapPlayer.luau: blade straight, then the path, then the recorded hand's roll
             straight = [quat_to_mat(r[WRIST:WRIST + 4]) @ between(np.array([0, 0, -1.0]), blade) for r in rows]
             rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in straight]
-            rows = sword_paths.apply(name, rows, fps, ARMS, quat_to_mat, mat_to_quat)
+            rows = sword_paths.apply(name, rows, fps, CLIP_ARMS, quat_to_mat, mat_to_quat)
             rolled = [quat_to_mat(r[WRIST:WRIST + 4]) @ s.T @ m for r, s, m in zip(rows, straight, rolled)]
         rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in rolled]
     return rows, fps
@@ -114,6 +114,7 @@ def arm(side):
 
 
 ARMS = {"Right": arm("Right"), "Left": arm("Left")}
+CLIP_ARMS = {side: dict(a) for side, a in ARMS.items()}  # the size the clips were made for; body() changes ARMS
 
 
 def arm_reach(a, bend):
