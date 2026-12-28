@@ -3,7 +3,8 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-28, 04:10)
+## Current state (updated 2026-12-28, evening)
+- **In progress (wins over the lines below): the parapet walked step by step, cinematic** (Pedro, 2026-12-28). Plan and contract: `docs/parapet-steps-plan.md`. Goes into a new place file, `WingBound_DEMO4.rbxl`; DEMO3 stays as it is. Nothing of it has been seen in Studio yet.
 - **Newest (wins over the lines below): Demo 3.** Branch `feat/demo2`, build 3ce0bfd, place `WingBound-dev/WingBound_DEMO3.rbxl`. Pedro has not played it yet.
 - **Parapet:** a balance run over four spans with meter, gusts, rain, three jumps with timing rings, a real walk; eases after repeated falls. **Trials:** bigger cues, practice until right, blue = Block, orange = Dash, difficulty in the picker, longer windows. **Dragon flight** before landing is new. **Sword:** new grip, two-handed block, a carry per style, blade around the head; a block held through your own swing starts when the swing ends.
 - **QA in Studio (T-057, reports on agent/qa a5ca51b in `docs/qa/`):** final PASS: start on desktop and emulated phone, full first path to the trials, flights of all six, Brown and Black trials to the bond, White stones, sword, rain at 60 fps on Pedro's PC.
@@ -101,6 +102,12 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - Verified by automated playtest 2026-11-28: parry, block, missed tap = hit, no press = hit, light combo + finisher, heavy, posture break = 2x damage, sprint speed/stamina, dash dodges unparryable sweep, block can't stop the sweep. No console errors.
 
 ## Log
+
+### 2026-12-28 (evening, Producer log) | Parapet step by step
+- Merged into feat/demo2: T-078 look sheet (Art Director, e7adb81), T-079 quiet balance meter (UI Designer, 69e4f5c), T-077 cinematic camera (Engineer, 80c4469; camera test rerun by the Producer, all 7 parts pass).
+- T-075 step rules and server (Developer, 904f16b, 3e14d3a on agent/developer): in review with the Engineer, not merged. Developer's offline result: 65 steps in 85.6 s without the stands, 3 leaps with 4 cues; held stick fails; the foot only lands inside `ConfigParapet.Safe` (0.45). Balance's numbers (T-080) are not in yet.
+- Still being made: T-076 walk animation (Lead Animator, Kestrel, Rook), T-078 build (3D Artist), T-080 numbers (Balance). Then T-081 Studio check with video (QA).
+- New scripts that need an empty stub in the BASE place before building: `Shared/ConfigParapetCamera`, `Shared/Modules/ParapetStep`, `ParapetCamera`, `ParapetPoses`.
 
 ### 2026-12-28 (night, Producer log)
 Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says so:

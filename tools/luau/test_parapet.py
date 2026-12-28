@@ -7,7 +7,8 @@
     python tools/luau/test_parapet.py --case fall --at 1.2 1.4 1.6      one large picture row per moment (seconds)
 
 Without ParapetPoses.luau it runs parapet_standin.luau. Plan and interface: docs/animation/parapet-walk.md.
-Not the game: no blend in or out, no Animator, no camera, no physics. The path is the real ParapetPath.luau on the planned
+The GAME view is the real ParapetCamera.luau (place, direction, field of view), past the opening shot of the stretch.
+Not the game: no blend in or out, no Animator, no physics. The path is the real ParapetPath.luau on the planned
 sizes (30 studs, bend 1.5, 1 stud up per stretch), because the configs still have the old ones.
 """
 import argparse
@@ -125,7 +126,7 @@ def jump():
     s.jump()
     s.step(tip(0.3))
     s.step(tip(-0.25))
-    at = (("Edge", 0.2), ("Edge", 0.5), ("Edge", 0.96), ("Leap", 0.04), ("Leap", 0.2), ("Leap", 0.45), ("Leap", 0.7), ("Leap", 0.96),
+    at = (("Edge", 0.2), ("Edge", 0.5), ("Edge", 0.96), ("Leap", 0.1), ("Leap", 0.3), ("Leap", 0.5), ("Leap", 0.7), ("Leap", 0.9),
           ("Land", 0.08), ("Land", 0.3), ("Land", 0.65), ("Land", 0.98))
     return s, [s.find(p, 2, k) for p, k in at]
 
@@ -197,15 +198,15 @@ class Walk(T.Game):
         sword.set("Parent", None)
         self.model.attr["HasSword"] = False
         self.up = -self.floor()  # root centre above the ground: HipHeight + half the root
-        self.clock, self.line = 0.0, None
-        self.path, self.poses = self.modules(module)
+        self.clock, self.line, self.camera = 0.0, None, None
+        self.path, self.poses, self.cameras = self.modules(module)
         self.walker = self.poses["new"](self.model)
         if self.walker is None:
             raise RuntimeError("ParapetPoses.new gave nil for a complete R15 figure")
 
     def modules(self, module):
         any_ = T.Any()
-        ends = [Table(name="P%d" % i, topCenter=V3(0, 32 + i, 200 - 39 * i), size=V3(9, 6, 9)) for i in range(5)]
+        ends = self.ends = [Table(name="P%d" % i, topCenter=V3(0, 32 + i, 200 - 39 * i), size=V3(9, 6, 9)) for i in range(5)]
         old = open(os.path.join(ROOT, "src/Shared/ConfigParapet.luau"), encoding="utf-8").read()
         req, _ = mini.world({})
         base = next(c.cell_contents for c in req.__closure__ if isinstance(c.cell_contents, dict) and "CFrame" in c.cell_contents)
@@ -221,7 +222,8 @@ class Walk(T.Game):
             if name not in cache:
                 cache[name] = T.load(n.path + ".luau", glob(n.path))
             return cache[name]
-        services = {"ReplicatedStorage": Node(os.path.join(ROOT, "src"))}
+        services = {"ReplicatedStorage": Node(os.path.join(ROOT, "src")), "GuiService": Table(ReducedMotionEnabled=False),
+                    "Players": Table(LocalPlayer=Table(CameraMinZoomDistance=0.5, CameraMaxZoomDistance=128))}
         base.update(require=require, warn=print, game=Table(GetService=lambda s, n: services.get(n, any_)), setmetatable=set_meta,
                     os=Table(clock=lambda: self.clock), tonumber=float, pairs=lambda t: t, ipairs=lambda t: Table(t.seq()))
         base["typeof"] = lambda v: "CFrame" if isinstance(v, CF) else "Vector3" if isinstance(v, V3) else "Instance" if isinstance(v, Inst) else base["type"](v)
@@ -238,9 +240,26 @@ class Walk(T.Game):
         if "Bend = {12," in old:  # the planned sizes until the Developer's are in
             config.update(Bend=Table({1: 1.5, 2: -1.5, 3: 1.5, 4: -1.5}), Width=WIDTH, Gap=GAP)
         cache["ConfigParapet"] = config
-        for n in "Color3 UDim2 Enum RaycastParams RunService".split():
+        for n in "NumberSequence NumberSequenceKeypoint ColorSequence NumberRange Color3 UDim2 RaycastParams RunService".split():
             base[n] = any_
-        return require(Node(os.path.join(MODULES, "ParapetPath"))), require(Node(module[:-5]))
+        base["Enum"] = Table(RenderPriority=Table(Camera=Table(Value=200)), CameraType=Table(Custom="Custom"))
+        base["table"]["clear"] = lambda t: t.clear()
+        return [require(Node(q)) for q in (os.path.join(MODULES, "ParapetPath"), module[:-5], os.path.join(MODULES, "ParapetCamera"))]
+
+    def film(self, dt, root, s):
+        """the game camera for this frame: rotation, place, field of view"""
+        state = lambda: Table(span=STRETCH, step=s["step"], pose=s["pose"], phase=s["phase"], balance=s["balance"], lean=0, distance=s["d"],
+                              height=s["lift"], gust=0, pushing=False, wet=False)
+        if self.camera is None:
+            behind = CF(None, root.p + root.r @ np.array([0, 3, 11]))
+            self.camera = Table(CFrame=mini.look_at(V3(behind.p), V3(root.p)), FieldOfView=70, CameraType="Custom")
+            self.shots = self.cameras["new"](self.camera)
+            for _ in range(80):  # she has stood here for 4 s: the way in and the opening shot of the stretch are over
+                self.shots["update"](self.shots, 0.05, root, state())
+        else:
+            self.shots["update"](self.shots, dt, root, state())
+        c = self.camera["CFrame"]
+        return c.r, c.p, float(self.camera["FieldOfView"])
 
     def frame_at(self, d):
         return self.path["frame"](STRETCH, d)
@@ -277,7 +296,7 @@ class Walk(T.Game):
                 t = tf[j] = pose.get(j) or CF()
                 w[b] = w[a] * rt.CF(None, rt.att(a, j)) * rt.CF(t.r, t.p) * rt.CF(None, -rt.att(b, j))
                 self.parts[b].p.update(CFrame=CF(w[b].r, w[b].p), Position=V3(w[b].p))
-            out.append(dict(s, w=w, tf=tf, lost=lost, extra=extra, bad=bad))
+            out.append(dict(s, w=w, tf=tf, lost=lost, extra=extra, bad=bad, camera=self.film(1 / fps, root, s)))
         return out
 
 
@@ -403,7 +422,7 @@ for _s, _c in (("Right", ((0.90, 0.47, 0.30), (0.96, 0.62, 0.42), (0.99, 0.82, 0
         COLOR[_s + _n + "Leg"] = COLOR[_s + _n + "Arm"] = _c[_i]
     COLOR[_s + "Hand"] = COLOR[_s + "Foot"] = _c[2]
 SUN = np.array([0.55, 0.78, -0.30]) / np.linalg.norm([0.55, 0.78, -0.30])  # from the front right
-VIEWS = (("FRONT", 0.72, 0.16), ("SIDE", 1.5708, 0.02), ("BEHIND", 3.14159, 0.22))  # turn round the figure (its right side), height
+VIEWS = (("FRONT", 0.72, 0.16), ("SIDE", 1.5708, 0.02), ("BEHIND", 3.14159, 0.22), ("GAME", 0, 0))  # turn round the figure (its right side), height
 
 
 def write(img, x, y, text, size=2, color=TEXT):
@@ -447,11 +466,12 @@ def figure(g, f):
     return out
 
 
-def stones(g, show, d):
-    out, z = [], d - 9
+def stones(g, show, d, back=9, ahead=13):
+    out, z = [], d - back
     z = math.floor(z / 2) * 2
-    while z < d + 13:
-        a, b = max(z, 0.0), z + 1.92
+    long = g.path["length"](STRETCH)
+    while z < min(d + ahead, long):
+        a, b = max(z, 0.0), min(z + 1.92, long)
         for lo, hi in show.holes:
             if a < hi and b > lo:
                 a, b = (hi, b) if b > hi else (a, lo)
@@ -476,23 +496,22 @@ def slab(p, d, h):
     return np.where((t0 <= t1) & (t0 > 1e-3), t0, np.inf), ax
 
 
-def picture(boxes, casters, eye, target, tall, res, up=(0, 1, 0), over=2):
-    """tall: studs from top to bottom at the target. A long lens, so sizes stay true."""
+def picture(boxes, casters, axes, eye, tall, res, over=2):
+    """axes: right, up and back of the camera; tall: height of the view one stud ahead"""
     F, tiny = np.float32, 1e-7  # tiny: no ray is exactly along a side
     W, H = res[0] * over, res[1] * over
-    z = (eye - target) / np.linalg.norm(eye - target)
-    x = np.cross(up, z)
-    x /= np.linalg.norm(x)
-    y, scale = np.cross(z, x), tall / np.linalg.norm(eye - target) / H
+    (x, y, z), scale = axes, tall / H
     px, py = ((np.arange(W) + 0.5 - W / 2) * scale).astype(F), ((H / 2 - np.arange(H) - 0.5) * scale).astype(F)
     dist, who, side = np.full((H, W), np.inf, F), np.full((H, W), -1, np.int16), np.zeros((H, W), np.int8)
     for n, (r, c, h, _) in enumerate(boxes):
         k = c + np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)]) * h @ r.T - eye
         depth = -k @ z
-        if depth.min() <= 0.1:
+        if depth.max() <= 0.1:
             continue
-        u, v = k @ x / depth / scale + W / 2, H / 2 - k @ y / depth / scale
-        x0, x1, y0, y1 = max(int(u.min()) - 1, 0), min(int(u.max()) + 2, W), max(int(v.min()) - 1, 0), min(int(v.max()) + 2, H)
+        x0, x1, y0, y1 = 0, W, 0, H
+        if depth.min() > 0.1:  # else it is partly behind the camera: look everywhere
+            u, v = k @ x / depth / scale + W / 2, H / 2 - k @ y / depth / scale
+            x0, x1, y0, y1 = max(int(u.min()) - 1, 0), min(int(u.max()) + 2, W), max(int(v.min()) - 1, 0), min(int(v.max()) + 2, H)
         if x0 >= x1 or y0 >= y1:
             continue
         rx, ry, rz = x @ r, y @ r, z @ r
@@ -532,20 +551,33 @@ def picture(boxes, casters, eye, target, tall, res, up=(0, 1, 0), over=2):
     return img.reshape(res[1], over, res[0], over, 3).mean((1, 3))
 
 
+def stands(g):
+    """the checkpoint stands at both ends of the stretch"""
+    return [(np.eye(3), p["topCenter"].v - np.array([0, 3, 0]), p["size"].v / 2, np.array([0.55, 0.54, 0.53])) for p in g.ends[STRETCH - 1:STRETCH + 1]]
+
+
 def scene(g, show, f):
     """all a picture needs, without Luau functions, so that it can go to another process"""
     root = f["w"]["HumanoidRootPart"]
     focus = root.p - np.array([0, 0.45 + (0.35 * f["lift"] if f["pose"] == "Leap" else 0), 0])
-    return dict({k: f[k] for k in ("t", "step", "pose", "phase", "balance")}, body=figure(g, f), stones=stones(g, show, f["d"]), turn=root.r, focus=focus)
+    return dict({k: f[k] for k in ("t", "step", "pose", "phase", "balance")}, body=figure(g, f), stones=stones(g, show, f["d"]), turn=root.r, focus=focus,
+                camera=f["camera"], world=stones(g, show, f["d"], 14, 40) + stands(g))
 
 
 def cell(a):
-    f, view, tall, res = a
+    f, view, tall, res, head = a
     name, turn, high = VIEWS[view]
-    d = f["turn"] @ np.array([math.sin(turn) * math.cos(high), math.sin(high), -math.cos(turn) * math.cos(high)])
-    img = picture(f["body"] + f["stones"], f["body"][:15], f["focus"] + d * 26, f["focus"], tall, res)
+    if name == "GAME":  # the field of view is the height of the picture, as in Roblox
+        r, eye, fov = f["camera"]
+        img = picture(f["body"] + f["world"], f["body"][:15], r.T, eye, 2 * math.tan(math.radians(fov) / 2), res)
+        name += " %.0f DEG" % fov
+    else:  # a long lens from far away, so sizes stay true
+        z = f["turn"] @ np.array([math.sin(turn) * math.cos(high), math.sin(high), -math.cos(turn) * math.cos(high)])
+        x = np.cross([0, 1, 0], z)
+        x /= np.linalg.norm(x)
+        img = picture(f["body"] + f["stones"], f["body"][:15], (x, np.cross(z, x), z), f["focus"] + z * 26, tall / 26, res)
     write(img, 8, res[1] - 22, name, 2)
-    if view:
+    if not head:
         return img
     top = np.ones((96, res[0], 3))
     write(top, 8, 6, "%s %.2f" % (f["pose"], f["phase"]), 4)
@@ -562,7 +594,7 @@ def cell(a):
 
 def sheet(pool, name, scenes, tall, res, out):
     """starts the pictures; the function it returns waits for them and writes the file"""
-    jobs = [[pool.submit(cell, (f, v, tall, res)) for v in range(3)] for f in scenes]
+    jobs = [[pool.submit(cell, (f, v, tall, res if v < 3 else (res[0], res[0] * 9 // 16), v == 0)) for v in range(4)] for f in scenes]
 
     def finish():
         cols = [np.pad(np.vstack([j.result() for j in c]), ((2, 8), (2, 2), (0, 0)), constant_values=1.0) for c in jobs]
@@ -575,11 +607,11 @@ def sheet(pool, name, scenes, tall, res, out):
 
 
 def clip_frames(a):
-    """small three-quarter pictures for the moving picture"""
-    scenes, tall = a
+    """small pictures from the game camera for the moving picture"""
+    scenes = a
     out = []
     for f in scenes:
-        img = cell((f, 0, tall, (320, 320)))
+        img = cell((f, 3, 0, (480, 270), True))
         out.append((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8))
     return np.array(out)
 
@@ -647,9 +679,9 @@ def squeeze(a):
     return out
 
 
-def clip(pool, name, scenes, tall, out):
+def clip(pool, name, scenes, out):
     """starts a GIF in real time (30 pictures a second); the function it returns waits for it"""
-    jobs = [pool.submit(clip_frames, (scenes[i:i + 12], tall)) for i in range(0, len(scenes), 12)]
+    jobs = [pool.submit(clip_frames, scenes[i:i + 12]) for i in range(0, len(scenes), 12)]
 
     def finish():
         parts = [j.result() for j in jobs]
@@ -698,7 +730,7 @@ def main():
             films = {c: pool.submit(job, (c, a.sheet_body, 60, module, "all")) for c in a.case}
             for c, film in films.items():
                 if film.result()[3]:
-                    sheets.append(clip(pool, "%s_%s" % (c, a.sheet_body.replace(" ", "_")), film.result()[3], 9.4 if c == "jump" else 7.4, a.out))
+                    sheets.append(clip(pool, "%s_%s" % (c, a.sheet_body.replace(" ", "_")), film.result()[3], a.out))
         worst = {}
         for c, b, f in sorted(runs, key=lambda w: (list(CASES).index(w[0]), list(G.BODIES).index(w[1]), -w[2])):
             m, took = runs[(c, b, f)].result()[1:3]

@@ -12,6 +12,40 @@ local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 local PALETTE = ConfigWorld.Palette
 local BRIDGE = ConfigWorld.Bridge
 
+-- T-078 small parapet look constants (docs/art/parapet-look.md).
+local BEAM_WIDTH = 1.2
+local BEAM_THICKNESS = 1.4
+local STONE_TARGET_LENGTH = 2.25
+local STONE_MIN_LENGTH = 2.0
+local STONE_MAX_LENGTH = 2.6
+local STONE_JOINT = 0.08
+local WORN_WIDTH = 0.55
+local WORN_THICKNESS = 0.05
+local WORN_MARGIN = 0.2
+local GAP_LAMP_OFFSET = 6.0
+local GAP_FLAME_ABOVE = 0.5
+local EDGE_CHIP_COUNTS = { 2, 5, 8, 9 } -- 24 total: calmest stretch 1, more ruined on 3 and 4
+local MOSS_PER_STRETCH = 3 -- 12 total
+local CHECKPOINT_PILLAR_HEIGHTS = {
+	{ 6.4, 4.3 },
+	{ 4.6, 6.8 },
+	{ 5.8, 4.1 },
+}
+local RUIN_STUMPS = {
+	{ x = -14, z = 248, w = 4.6, d = 4.2, topY = 18 },
+	{ x = 22, z = 236, w = 5.4, d = 4.8, topY = 15 },
+	{ x = -26, z = 226, w = 5.8, d = 5.2, topY = 21 },
+	{ x = 11, z = 206, w = 3.6, d = 3.4, topY = 16 },
+	{ x = -18, z = 196, w = 4.8, d = 4.4, topY = 20 },
+	{ x = 28, z = 188, w = 5.6, d = 5.0, topY = 13 },
+	{ x = -11, z = 168, w = 3.4, d = 3.2, topY = 17 },
+	{ x = 19, z = 160, w = 4.4, d = 4.6, topY = 22 },
+	{ x = -24, z = 150, w = 5.2, d = 4.8, topY = 14 },
+	{ x = 13, z = 132, w = 3.8, d = 3.6, topY = 19 },
+	{ x = -16, z = 122, w = 4.2, d = 4.0, topY = 15 },
+	{ x = 25, z = 114, w = 5.0, d = 4.6, topY = 21 },
+}
+
 local BridgeBuilder = {}
 
 local function buildSupportPier(
@@ -106,8 +140,9 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 	buildUnderDeckStructure(ctx, parent, def)
 
 	if def.style == "Checkpoint" and def.checkpointIndex then
-		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, 12)
-		-- Glowing inlaid checkpoint pad + archway + twin braziers so checkpoints feel unmistakable.
+		local idx = def.checkpointIndex
+		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, 7.2)
+		-- Glowing inlaid checkpoint pad in the clear middle lane.
 		WorldParts.topBlock(
 			ctx,
 			parent,
@@ -119,48 +154,156 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 			false,
 			false
 		)
-		WorldParts.stoneArch(
-			ctx,
-			parent,
-			def.name .. "_Arch",
-			def.topCenter + Vector3.new(0, 0, -def.size.Z * 0.35),
-			0,
-			9.5,
-			12,
-			2.4,
-			PALETTE.StoneDark,
-			PALETTE.LimestoneCap
-		)
-		WorldParts.brazier(ctx, parent, def.name .. "_BrazierL", def.topCenter + Vector3.new(-7.2, 0, 5.2), PALETTE.FlameGold, 0.9, 28)
-		WorldParts.brazier(ctx, parent, def.name .. "_BrazierR", def.topCenter + Vector3.new(7.2, 0, 5.2), PALETTE.FlameGold, 0.9, 28)
 
-		local markerName = `BridgeCheckpoint{def.checkpointIndex}`
+		-- Two broken uneven pillars at the back (north) corners, one with a LimestoneCap top.
+		-- Keeps the middle 6+ studs clear front to back.
+		local heights = CHECKPOINT_PILLAR_HEIGHTS[idx] or { 5.8, 4.4 }
+		local capSide = if heights[1] >= heights[2] then -1 else 1
+		for pIdx, side in { -1, 1 } do
+			local suffix = if side < 0 then "L" else "R"
+			local h = heights[pIdx]
+			local pillarPos = def.topCenter + Vector3.new(side * 3.7, h * 0.5, -3.2)
+			WorldParts.part(ctx, {
+				name = def.name .. "_Pillar" .. suffix,
+				size = Vector3.new(1.2, h, 1.2),
+				cframe = CFrame.new(pillarPos),
+				color = PALETTE.StoneDark,
+				material = Enum.Material.Cobblestone,
+				canCollide = false,
+				canQuery = false,
+				canTouch = false,
+				castShadow = false,
+				parent = parent,
+			})
+			if side == capSide then
+				WorldParts.part(ctx, {
+					name = def.name .. "_PillarCap",
+					size = Vector3.new(1.5, 0.55, 1.5),
+					cframe = CFrame.new(def.topCenter + Vector3.new(side * 3.7, h + 0.275, -3.2)),
+					color = PALETTE.LimestoneCap,
+					material = Enum.Material.Slate,
+					canCollide = false,
+					canQuery = false,
+					canTouch = false,
+					castShadow = false,
+					parent = parent,
+				})
+			end
+		end
+
+		-- One small FlameGold brazier and one torn BannerBlue banner at opposite front (south) corners.
+		local brazierSide = if idx % 2 == 1 then -1 else 1
+		local brazierBase = def.topCenter + Vector3.new(brazierSide * 3.55, 0, 2.95)
+		WorldParts.part(ctx, {
+			name = def.name .. "_BrazierBase",
+			size = Vector3.new(1.2, 1.8, 1.2),
+			cframe = CFrame.new(brazierBase + Vector3.new(0, 0.9, 0)),
+			color = PALETTE.StoneDark,
+			material = Enum.Material.Cobblestone,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		WorldParts.part(ctx, {
+			name = def.name .. "_BrazierBowl",
+			size = Vector3.new(1.6, 0.55, 1.6),
+			cframe = CFrame.new(brazierBase + Vector3.new(0, 2.05, 0)),
+			color = PALETTE.IronDark,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		local flame = WorldParts.part(ctx, {
+			name = def.name .. "_BrazierFlame",
+			size = Vector3.new(0.65, 0.5, 0.65),
+			cframe = CFrame.new(brazierBase + Vector3.new(0, 2.55, 0)) * CFrame.Angles(0, math.rad(45), 0),
+			color = PALETTE.FlameGold,
+			material = Enum.Material.Neon,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		WorldParts.fire(flame, PALETTE.FlameGold, 0.65)
+		local light = Instance.new("PointLight")
+		light.Color = PALETTE.FlameGold
+		light.Brightness = 1.3
+		light.Range = 20
+		light.Shadows = false
+		light.Parent = flame
+
+		local bannerSide = -brazierSide
+		local bannerBase = def.topCenter + Vector3.new(bannerSide * 3.75, 0, 3.05)
+		WorldParts.part(ctx, {
+			name = def.name .. "_BannerPole",
+			size = Vector3.new(0.5, 9.2, 0.5),
+			cframe = CFrame.new(bannerBase + Vector3.new(0, 4.6, 0)),
+			color = PALETTE.IronDark,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		WorldParts.part(ctx, {
+			name = def.name .. "_BannerBar",
+			size = Vector3.new(2.4, 0.35, 0.35),
+			cframe = CFrame.new(bannerBase + Vector3.new(bannerSide * 1.1, 8.6, 0)),
+			color = PALETTE.BannerGold,
+			material = Enum.Material.Metal,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+		WorldParts.part(ctx, {
+			name = def.name .. "_BannerCloth",
+			size = Vector3.new(2.0, 3.8, 0.2),
+			cframe = CFrame.new(bannerBase + Vector3.new(bannerSide * 1.15, 6.5, 0))
+				* CFrame.Angles(0, 0, math.rad(bannerSide * 8)),
+			color = PALETTE.BannerBlue,
+			material = Enum.Material.Fabric,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+
+		local markerName = "BridgeCheckpoint" .. tostring(idx)
 		WorldParts.registerMarker(ctx, markerName, def.topCenter, def.topCenter + Vector3.new(0, 0, -40))
 	elseif def.style == "Terrace" then
 		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, 18)
-	end
-
-	if def.hasBanners then
-		local bx = def.size.X * 0.5 - 1.6
-		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerL", def.topCenter + Vector3.new(-bx, 0, 0), 90, PALETTE.BannerBlue, 12)
-		WorldParts.bannerPole(ctx, parent, def.name .. "_BannerR", def.topCenter + Vector3.new(bx, 0, 0), -90, PALETTE.BannerBlue, 12)
+		if def.hasBanners then
+			local bx = def.size.X * 0.5 - 1.6
+			WorldParts.bannerPole(ctx, parent, def.name .. "_BannerL", def.topCenter + Vector3.new(-bx, 0, 0), 90, PALETTE.BannerBlue, 12)
+			WorldParts.bannerPole(ctx, parent, def.name .. "_BannerR", def.topCenter + Vector3.new(bx, 0, 0), -90, PALETTE.BannerBlue, 12)
+		end
 	end
 end
 
 local function buildStartAndGatehouse(ctx: WorldParts.BuilderContext, parent: Instance)
-	-- Start Terrace arrival arch + warm guiding braziers + rear safety stone wall.
+	-- Start Terrace arrival arch + warm guiding braziers + rear safety stone wall (T-078 layout, Z = 262).
 	local startPos = BRIDGE.START_MARKER_POS
 	WorldParts.part(ctx, {
 		name = "StartBackWall",
 		size = Vector3.new(22, 4.5, 2.2),
-		cframe = CFrame.new(0, startPos.Y + 2.25, 965.2),
+		cframe = CFrame.new(0, startPos.Y + 2.25, 271.2),
 		color = PALETTE.StoneDark,
 		material = Enum.Material.Cobblestone,
 		parent = parent,
 	})
-	WorldParts.stoneArch(ctx, parent, "StartEntryArch", Vector3.new(0, 32, 947), 0, 12, 14, 2.8, PALETTE.StoneDark, PALETTE.LimestoneCap)
-	WorldParts.brazier(ctx, parent, "StartBrazierL", Vector3.new(-8.5, 32, 950), PALETTE.FlameAmber, 1.0, 30)
-	WorldParts.brazier(ctx, parent, "StartBrazierR", Vector3.new(8.5, 32, 950), PALETTE.FlameAmber, 1.0, 30)
+	WorldParts.stoneArch(ctx, parent, "StartEntryArch", Vector3.new(0, 32, 253), 0, 12, 14, 2.8, PALETTE.StoneDark, PALETTE.LimestoneCap)
+	WorldParts.brazier(ctx, parent, "StartBrazierL", Vector3.new(-8.5, 32, 256), PALETTE.FlameAmber, 1.0, 30)
+	WorldParts.brazier(ctx, parent, "StartBrazierR", Vector3.new(8.5, 32, 256), PALETTE.FlameAmber, 1.0, 30)
 	WorldParts.registerMarker(ctx, "BridgeStart", startPos, startPos + Vector3.new(0, 0, -60))
 
 	-- Citadel Gatehouse monumental archway at BridgeEnd (Z = 98, Y = 32).
@@ -243,8 +386,8 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 	for i, layer in mistLayers do
 		WorldParts.part(ctx, {
 			name = `ChasmMist_{i}`,
-			size = Vector3.new(260, 0.2, 910),
-			cframe = CFrame.new(0, layer.y, 540),
+			size = Vector3.new(260, 0.2, 320),
+			cframe = CFrame.new(0, layer.y, 245),
 			color = layer.col,
 			material = Enum.Material.SmoothPlastic,
 			transparency = layer.trans,
@@ -255,21 +398,22 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		})
 	end
 
-	-- Rolling fog along both cliff feet and down the middle. It tops out below the lowest jump edge (Y = 31).
+	-- Rolling fog between Z 110 and 250. Tops stay under Y 28 so the beam stands clear against it.
 	local fog = ConfigWorld.Fog
-	for i = 1, fog.CHASM_BANKS do
-		local z = 90 + (i - 0.5) * 900 / fog.CHASM_BANKS
-		WorldTerrain.fogBank(parent, `ChasmFog_{i}`, Vector3.new(0, BRIDGE.MIST_Y - 2, z), Vector3.new(150, 2, 112), fog.CHASM_SIZE, fog.CHASM_RATE)
+	local fogZ = { 133, 180, 227 }
+	for i, z in fogZ do
+		WorldTerrain.fogBank(parent, `ChasmFog_{i}`, Vector3.new(0, BRIDGE.MIST_Y - 2, z), Vector3.new(120, 2, 56), fog.CHASM_SIZE, fog.CHASM_RATE)
 		ctx.partCount += 1
 	end
 
-	-- Canyon cliffs on both sides of the chasm, shaped from Terrain. Solid: dragons can land on them.
-	local cliffZ = { 920, 810, 700, 590, 480, 370, 260, 160 }
+	-- Canyon cliffs on both sides of the shorter chasm, shaped from Terrain. Solid: dragons can land on them.
+	-- Inner rock edges stay well outside the 8-stud camera-safe space along every stretch.
+	local cliffZ = { 340, 240, 150 }
 	for i, z in cliffZ do
 		local heightL = 56 + ((i * 17) % 34)
 		local heightR = 60 + ((i * 23) % 30)
-		local offsetL = -82 - ((i * 11) % 18)
-		local offsetR = 82 + ((i * 13) % 18)
+		local offsetL = -78 - ((i * 11) % 14)
+		local offsetR = 78 + ((i * 13) % 14)
 
 		WorldTerrain.cliff(
 			CFrame.new(offsetL, heightL * 0.5 - 10, z) * CFrame.Angles(0, math.rad((i % 3 - 1) * 7), 0),
@@ -283,12 +427,30 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 		)
 	end
 
-	WorldTerrain.snow(Vector3.new(-150, 40, 90), Vector3.new(150, 110, 1000), ConfigWorld.Snow.LINE)
+	WorldTerrain.snow(Vector3.new(-150, 40, 90), Vector3.new(150, 110, 420), ConfigWorld.Snow.LINE)
 
-	-- Broken outer banner spires flanking the final Razor Spine for heroic framing.
+	-- 12 dark ruin stumps poking out of the golden mist for chasm depth (all tops Y 12-22, 8-30 studs to the sides).
+	local stumpBottom = BRIDGE.MIST_Y - 12
+	for i, stump in RUIN_STUMPS do
+		local h = math.max(4, stump.topY - stumpBottom)
+		WorldParts.part(ctx, {
+			name = "RuinStump_" .. tostring(i),
+			size = Vector3.new(stump.w, h, stump.d),
+			cframe = CFrame.new(stump.x, stumpBottom + h * 0.5, stump.z) * CFrame.Angles(0, math.rad((i * 29) % 360), 0),
+			color = PALETTE.CliffSlate,
+			material = Enum.Material.Slate,
+			canCollide = false,
+			canQuery = false,
+			canTouch = false,
+			castShadow = false,
+			parent = parent,
+		})
+	end
+
+	-- Broken outer banner spires framing the final stretch, kept well outside the 8-stud camera-safe space.
 	for _, side in { -1, 1 } do
 		local suffix = if side < 0 then "L" else "R"
-		local basePos = Vector3.new(side * 16, 32, 146)
+		local basePos = Vector3.new(side * 22, 32, 123)
 		WorldParts.part(ctx, {
 			name = "SpineSpire_" .. suffix,
 			size = Vector3.new(5.5, 44, 5.5),
@@ -300,83 +462,245 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 			castShadow = false,
 			parent = parent,
 		})
-		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 90 else -90, PALETTE.BannerBlue, 14)
+		WorldParts.bannerPole(ctx, parent, "SpineBanner_" .. suffix, Vector3.new(basePos.X, basePos.Y + 10, basePos.Z), if side < 0 then 180 else 0, PALETTE.BannerBlue, 14)
 	end
 end
 
 local C = require(ReplicatedStorage.Shared.ConfigParapet)
 local Path = require(ReplicatedStorage.Shared.Modules.ParapetPath)
 
+-- Map u in (0, 1) onto solid deck distance along stretch i, skipping any gap and end margins.
+local function solidDistance(length: number, gap: number, gapLen: number, u: number): number?
+	local margin = 1.0
+	if gap >= length then
+		local usable = length - 2 * margin
+		if usable <= 0 then
+			return nil
+		end
+		return margin + math.clamp(u, 0, 1) * usable
+	end
+	local a0, a1 = margin, gap - 0.9
+	local b0, b1 = gap + gapLen + 0.9, length - margin
+	local lenA = math.max(0, a1 - a0)
+	local lenB = math.max(0, b1 - b0)
+	local total = lenA + lenB
+	if total <= 0 then
+		return nil
+	end
+	local pick = math.clamp(u, 0, 1) * total
+	if pick <= lenA then
+		return a0 + pick
+	end
+	return b0 + (pick - lenA)
+end
+
 local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
-	local lights = 0
+	local rng = Random.new(20261228)
 	local dark = PALETTE.StoneDark
-	local function block(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
+
+	local function part(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material, isDeck: boolean): Part
 		return WorldParts.part(ctx, {
-			name = name, parent = parent, size = size, cframe = cf,
-			color = color, material = mat, canCollide = name == "Deck",
+			name = name,
+			parent = parent,
+			size = size,
+			cframe = cf,
+			color = color,
+			material = mat,
+			canCollide = isDeck,
+			canQuery = isDeck,
+			canTouch = false,
+			castShadow = isDeck,
 		})
 	end
-	local function lamp(cf: CFrame)
-		block("Bracket",Vector3.new(2.4,0.4,0.5),cf*CFrame.new(1.6,-1.9,0),PALETTE.IronDark,Enum.Material.Metal)
-		block("Post", Vector3.new(0.4,4,0.4), cf*CFrame.new(2.5,0,0), PALETTE.IronDark, Enum.Material.Metal)
-		local flame = block("Lamp", Vector3.one*0.9, cf*CFrame.new(2.5,2.4,0), PALETTE.FlameGold, Enum.Material.Neon)
-		block("Cap", Vector3.new(1,0.2,1), cf*CFrame.new(2.5,2.95,0), PALETTE.IronDark, Enum.Material.Metal)
-		if lights < C.LightLimit then
-			local light = Instance.new("PointLight")
-			light.Color, light.Range, light.Brightness = flame.Color, 16, 1.2
-			light.Parent = flame
-			lights += 1
+
+	local function buildDeckSpan(stretchIdx: number, first: number, last: number)
+		local spanLen = last - first
+		if spanLen <= 0.2 then
+			return
+		end
+		local n = math.max(1, math.round(spanLen / STONE_TARGET_LENGTH))
+		local avg = spanLen / n
+		-- Pair-shift adjacent lengths so sum == spanLen exactly and every stone stays inside [2.0, 2.6] when feasible.
+		local maxDelta = math.max(0, math.min(avg - (STONE_MIN_LENGTH + STONE_JOINT), (STONE_MAX_LENGTH + STONE_JOINT) - avg))
+			* (if stretchIdx == 1 then 0.35 else 0.85)
+		local segLens: { number } = table.create(n, avg)
+		for j = 1, n - 1, 2 do
+			local delta = rng:NextNumber(-maxDelta, maxDelta)
+			segLens[j] = avg + delta
+			segLens[j + 1] = avg - delta
+		end
+
+		local yawMaxDeg = if stretchIdx == 1 then 0.6 else 2.0
+		local dropMax = if stretchIdx == 1 then 0.12 else 0.40
+		local cursor = first
+		for j = 1, n do
+			local segLen = segLens[j]
+			local a = Path.frame(stretchIdx, cursor).Position
+			local b = Path.frame(stretchIdx, cursor + segLen).Position
+			cursor += segLen
+
+			local cf = CFrame.lookAt((a + b) * 0.5, b)
+			local chord = (b - a).Magnitude
+			local stoneLen = math.max(0.4, chord - STONE_JOINT)
+			-- Lower faces vary by up to 0.4; yaw is around local Y so all tops sit coplanar on the path line.
+			local thick = BEAM_THICKNESS - rng:NextNumber(0, dropMax)
+			local yaw = math.rad(rng:NextNumber(-yawMaxDeg, yawMaxDeg))
+			local deckCf = cf * CFrame.Angles(0, yaw, 0) * CFrame.new(0, -thick * 0.5, 0)
+			local deck = part("Deck", Vector3.new(BEAM_WIDTH, thick, stoneLen), deckCf, PALETTE.StoneMid, Enum.Material.Slate, true)
+			deck:AddTag("ParapetDeck")
+
+			local wornLen = math.max(0.2, stoneLen - WORN_MARGIN)
+			local worn = part(
+				"WornPath",
+				Vector3.new(WORN_WIDTH, WORN_THICKNESS, wornLen),
+				cf * CFrame.new(0, -WORN_THICKNESS * 0.5 + 0.01, 0),
+				PALETTE.StoneLight,
+				Enum.Material.Slate,
+				false
+			)
+			worn:AddTag("ParapetDeck")
 		end
 	end
+
+	local function buildOpenArch(stretchIdx: number, length: number, gap: number, gapLen: number)
+		-- Thin open arch (1.0 wide, never wider than the 1.2 deck), 2 wedges at each end + 1 keystone, no middle pier, no arch under a gap.
+		local hasGap = gap < length
+		local lenS = if hasGap then math.min(8, math.max(2.5, gap - 0.5)) else 8
+		local lenN = if hasGap then math.min(8, math.max(2.2, length - (gap + gapLen) - 0.2)) else 8
+
+		-- South haunch springing from stand i (local +Z tall back, local -Z thin tip -> Rz(pi)).
+		local cfS1 = Path.frame(stretchIdx, lenS * 0.5)
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenS),
+			cfS1 * CFrame.new(0, -BEAM_THICKNESS - 2.5, 0) * CFrame.Angles(0, 0, math.pi),
+			dark, Enum.Material.Cobblestone, false, false)
+		local lenS2 = lenS * 0.55
+		local cfS2 = Path.frame(stretchIdx, lenS2 * 0.5)
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenS2),
+			cfS2 * CFrame.new(0, -BEAM_THICKNESS - 6.8, 0) * CFrame.Angles(0, 0, math.pi),
+			dark, Enum.Material.Cobblestone, false, false)
+
+		-- North haunch springing from stand i + 1 (local -Z tall back, local +Z thin tip -> Rx(pi)).
+		local cfN1 = Path.frame(stretchIdx, length - lenN * 0.5)
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenN),
+			cfN1 * CFrame.new(0, -BEAM_THICKNESS - 2.5, 0) * CFrame.Angles(math.pi, 0, 0),
+			dark, Enum.Material.Cobblestone, false, false)
+		local lenN2 = lenN * 0.55
+		local cfN2 = Path.frame(stretchIdx, length - lenN2 * 0.5)
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenN2),
+			cfN2 * CFrame.new(0, -BEAM_THICKNESS - 6.8, 0) * CFrame.Angles(math.pi, 0, 0),
+			dark, Enum.Material.Cobblestone, false, false)
+
+		-- Keystone centered under solid deck (never under a gap).
+		local keyD = if hasGap then math.min(gap - 2.0, 9.0) else length * 0.5
+		local cfK = Path.frame(stretchIdx, keyD)
+		part("ArchKeystone", Vector3.new(1.0, 1.2, 2.0),
+			cfK * CFrame.new(0, -BEAM_THICKNESS - 0.6, 0), dark, Enum.Material.Cobblestone, false)
+	end
+
+	local function buildGapDetails(stretchIdx: number, gap: number, gapLen: number)
+		local cfSouth = Path.frame(stretchIdx, gap)
+		local cfNorth = Path.frame(stretchIdx, gap + gapLen)
+
+		-- Two flush gold lips (1.2 x 0.15 x 0.4) marking the jump break.
+		part("Lip", Vector3.new(BEAM_WIDTH, 0.15, 0.4),
+			cfSouth * CFrame.new(0, -0.06, 0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
+		part("Lip", Vector3.new(BEAM_WIDTH, 0.15, 0.4),
+			cfNorth * CFrame.new(0, -0.06, -0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
+
+		-- One downward-biting rock wedge (1.2 x 2 x 1.5) per break side, strictly below deck height.
+		WorldParts.wedge(ctx, parent, "Break", Vector3.new(BEAM_WIDTH, 2.0, 1.5),
+			cfSouth * CFrame.new(0, -BEAM_THICKNESS - 1.0, 0.35) * CFrame.Angles(0, 0, math.pi),
+			dark, Enum.Material.Rock, false, false)
+		WorldParts.wedge(ctx, parent, "Break", Vector3.new(BEAM_WIDTH, 2.0, 1.5),
+			cfNorth * CFrame.new(0, -BEAM_THICKNESS - 1.0, -0.35) * CFrame.Angles(math.pi, 0, 0),
+			dark, Enum.Material.Rock, false, false)
+
+		-- Three tilted rock shards (0.5 x 1.2 x 0.8) hanging 2 to 5 studs below the break, shared between sides.
+		part("Shard", Vector3.new(0.5, 1.2, 0.8),
+			cfSouth * CFrame.new(-0.32, -2.6, 0.25) * CFrame.Angles(math.rad(14), math.rad(-10), math.rad(18)),
+			dark, Enum.Material.Rock, false)
+		part("Shard", Vector3.new(0.5, 1.2, 0.8),
+			cfSouth * CFrame.new(0.28, -4.2, -0.15) * CFrame.Angles(math.rad(-16), math.rad(12), math.rad(-22)),
+			dark, Enum.Material.Rock, false)
+		part("Shard", Vector3.new(0.5, 1.2, 0.8),
+			cfNorth * CFrame.new(-0.18, -3.3, -0.20) * CFrame.Angles(math.rad(18), math.rad(8), math.rad(-15)),
+			dark, Enum.Material.Rock, false)
+
+		-- One lamp per gap on a broken column 6 studs to the side, flame top 0.5 above deck height (4 parts, 1 PointLight).
+		local lampSide = if stretchIdx % 2 == 0 then 1 else -1
+		local edgePos = Path.frame(stretchIdx, math.max(0.5, gap - 0.6)).Position
+		local deckY = edgePos.Y
+		local colX = edgePos.X + lampSide * GAP_LAMP_OFFSET
+		local colZ = edgePos.Z
+		local colBottom = BRIDGE.MIST_Y - 12
+		local colTop = deckY - 0.9
+		local colH = math.max(6, colTop - colBottom)
+		part("GapColumn", Vector3.new(1.5, colH, 1.5),
+			CFrame.new(colX, colBottom + colH * 0.5, colZ), dark, Enum.Material.Cobblestone, false)
+		part("GapColumnCap", Vector3.new(1.8, 0.35, 1.8),
+			CFrame.new(colX, colTop - 0.15, colZ), PALETTE.LimestoneCap, Enum.Material.Slate, false)
+		part("GapLampBase", Vector3.new(0.5, 0.8, 0.5),
+			CFrame.new(colX, colTop + 0.4, colZ), PALETTE.IronDark, Enum.Material.Metal, false)
+		local flame = part("GapLampFlame", Vector3.new(0.65, 0.65, 0.65),
+			CFrame.new(colX, deckY + GAP_FLAME_ABOVE - 0.325, colZ) * CFrame.Angles(0, math.rad(45), 0),
+			PALETTE.FlameGold, Enum.Material.Neon, false)
+		local light = Instance.new("PointLight")
+		light.Color = PALETTE.FlameGold
+		light.Range = 20
+		light.Brightness = 1.4
+		light.Shadows = false
+		light.Parent = flame
+	end
+
+	local function buildEdgeChipsAndMoss(stretchIdx: number, length: number, gap: number, gapLen: number)
+		local chipCount = EDGE_CHIP_COUNTS[stretchIdx] or 6
+		for c = 1, chipCount do
+			local u = (c - 0.5 + rng:NextNumber(-0.3, 0.3)) / chipCount
+			local d = solidDistance(length, gap, gapLen, u)
+			if not d then
+				continue
+			end
+			local side = if (c + stretchIdx) % 2 == 0 then 1 else -1
+			local cw = rng:NextNumber(0.25, 0.45)
+			local ch = rng:NextNumber(0.4, 0.9)
+			local cl = rng:NextNumber(0.6, 1.4)
+			local topDrop = rng:NextNumber(0.15, 0.50)
+			local cf = Path.frame(stretchIdx, d)
+			WorldParts.wedge(ctx, parent, "EdgeChip", Vector3.new(cw, ch, cl),
+				cf * CFrame.new(side * (BEAM_WIDTH * 0.5 + cw * 0.22), -(topDrop + ch * 0.5), 0)
+					* CFrame.Angles(math.pi, if side == 1 then 0 else math.pi, 0),
+				dark, Enum.Material.Rock, false, false)
+		end
+
+		for m = 1, MOSS_PER_STRETCH do
+			local u = (m - 0.5 + rng:NextNumber(-0.25, 0.25)) / MOSS_PER_STRETCH
+			local d = solidDistance(length, gap, gapLen, u)
+			if not d then
+				continue
+			end
+			local side = if (m + stretchIdx) % 2 == 1 then 1 else -1
+			local mh = rng:NextNumber(0.5, 1.0)
+			local ml = rng:NextNumber(1.0, 2.0)
+			local topDrop = rng:NextNumber(0.14, 0.35)
+			local cf = Path.frame(stretchIdx, d)
+			part("Moss", Vector3.new(0.1, mh, ml),
+				cf * CFrame.new(side * (BEAM_WIDTH * 0.5 + 0.04), -(topDrop + mh * 0.5), 0),
+				PALETTE.ForestMoss, Enum.Material.Grass, false)
+		end
+	end
+
 	for i = 1, #C.Bend do
 		local length, gap = Path.length(i), Path.gap(i)
-		local function span(first: number, last: number)
-			local n = math.ceil((last-first)/C.StoneLength)
-			local step = (last-first)/n
-			for j = 1, n do
-				local a = Path.frame(i, first+(j-1)*step).Position
-				local b = Path.frame(i, first+j*step).Position
-				local cf = CFrame.lookAt((a+b)/2,b)
-				local depth = (a-b).Magnitude+C.Overlap
-				local deck = block("Deck", Vector3.new(C.Width,C.Thickness,depth),
-					cf*CFrame.new(0,-C.Thickness/2,0), PALETTE.StoneMid, Enum.Material.Slate)
-				deck:AddTag("ParapetDeck")
-				if j == 1 or j == n then
-					block("Course", Vector3.new(1.8,1,depth), cf*CFrame.new(0,-C.Thickness-0.5,0), dark, Enum.Material.Cobblestone)
-				end
-			end
-			local arches = math.max(1,math.round((last-first)/C.ArchSpacing))
-			for j = 1, arches do
-				local cf = Path.frame(i, first+(j-0.5)*(last-first)/arches)
-				local h = cf.Y-BRIDGE.MIST_Y+12-C.Thickness
-				block("Pier", Vector3.new(3,h,3), cf*CFrame.new(0,-h/2-C.Thickness,0), dark, Enum.Material.Cobblestone)
-				for _, side in {-1,1} do
-					WorldParts.wedge(ctx,parent,"Arch",Vector3.new(2,7,8),
-						cf*CFrame.new(0,-5,side*5)*CFrame.Angles(math.pi,if side == 1 then 0 else math.pi,0),
-						dark,Enum.Material.Cobblestone,false,false)
-				end
-				if first == 0 and j == math.ceil(arches/2) then lamp(cf) end
-			end
-		end
-		lamp(Path.frame(i,1))
+		local gapLen = C.Gap
 		if i == 1 then
-			span(0,length)
-			continue
+			buildDeckSpan(i, 0, length)
+		else
+			buildDeckSpan(i, 0, gap)
+			buildDeckSpan(i, gap + gapLen, length)
+			buildGapDetails(i, gap, gapLen)
 		end
-		span(0,gap)
-		span(gap+C.Gap,length)
-		lamp(Path.frame(i,gap-C.Approach))
-		for _, side in {-1,1} do
-			local cf = Path.frame(i,if side == 1 then gap else gap+C.Gap)
-			block("Lip",Vector3.new(C.Width,0.2,0.6),cf*CFrame.new(0,0,side*0.3),PALETTE.CheckpointGlow,Enum.Material.Neon)
-			for j = -1,1 do
-				block("Shards",Vector3.new(0.7,2,1),cf*CFrame.new(j*0.75,-3-j,side)*CFrame.Angles(0,0,j*0.25),dark,Enum.Material.Rock)
-				if j ~= 0 then
-					WorldParts.wedge(ctx,parent,"Break",Vector3.new(1,3,3),cf*CFrame.new(j*0.55,-2,side*1.5)
-						*CFrame.Angles(math.pi,if side == 1 then math.pi else 0,0),dark,Enum.Material.Rock,false,false)
-				end
-			end
-		end
+		buildOpenArch(i, length, gap, gapLen)
+		buildEdgeChipsAndMoss(i, length, gap, gapLen)
 	end
 end
 

@@ -63,24 +63,35 @@ return {
 		Face = Color3.fromRGB(62, 82, 112),
 		Primary = Color3.fromRGB(232, 170, 60),
 	},
-	-- Balance meter over the head on the parapet (pixels).
+	-- Balance meter over the head on the parapet (pixels at scale 1 = a 375 px phone).
+	-- Small and faint when steady; it grows and brightens as the fall gets closer.
 	Gauge = {
-		Width = 200, Height = 81, -- the box ends at the needle's foot, which sits just above the head
-		CenterY = 119, NeedleFoot = 38, -- pivot of the arc, and how far above it the needle ends
-		Scale = 1.3,
+		Width = 220, Height = 76, -- the bottom of the box sits just above the head
+		Radius = 74, Span = 55, -- degrees each side of straight up
+		Segments = 17, Thickness = 8, ArcTop = 14, -- y of the arc's highest point inside the box
+		Bead = 16,
+		-- the safe middle and the near-fall come from ConfigParapet (Safe, Danger)
+		CalmScale = 0.85, DangerScale = 1.2,
 		-- bigger screens: scale grows with height / GrowFrom, up to MaxGrow
 		GrowFrom = 600, MaxGrow = 1.6,
-		Radius = 80, Span = 65, -- degrees each side of straight up
-		Segments = 27, Thickness = 14,
-		Yellow = 0.45, Red = 0.75, -- |balance| where the colour changes
-		Shake = 4,
-		HeadGap = 0.25, -- studs above the top of the head
-		TopLimit = 8, -- never closer than this to the top of the screen (the parapet screen already starts under the top bar)
-		Text = 16,
+		CalmOpacity = 0.45, -- the arc while steady
+		WindAttention = 0.6, -- at least this clear while wind is warned or blowing
+		QuietBelow = 0.25, -- |balance| under this stays fully quiet
+		Rise = 14, Settle = 3, -- how fast it gets louder and quieter (per second)
+		Follow = 12, -- how tightly it follows the head (per second); lower is calmer on camera
+		AboveRoot = 3, -- studs above the root: clear of the head
+		TopLimit = 8, -- never closer than this to the top of the screen
+		Shake = 2,
+		FootHigh = 44, FootLow = 60, Ground = 70, -- y inside the box: foot waiting, foot landing, the stone
+		CleanHover = 0.35, -- a step that waited less than this (seconds) lands "clean"
+		CleanTime = 0.6, -- how long the soft ring lasts
+		ChevronSpeed = 1.6, -- wind arrows, trips per second
 		Green = Color3.fromRGB(80, 220, 110),
 		Amber = Color3.fromRGB(255, 205, 60),
 		Danger = Color3.fromRGB(255, 70, 60),
+		Rail = Color3.fromRGB(225, 232, 245),
 		Water = Color3.fromRGB(90, 180, 255),
+		Wind = Color3.fromRGB(190, 230, 255),
 	},
 	-- Closing ring for quick-time presses (pixels).
 	Ring = {
