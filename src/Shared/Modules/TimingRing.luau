@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local ConfigUI = require(script.Parent.Parent:WaitForChild("ConfigUI"))
 local UISkin = require(script.Parent:WaitForChild("UISkin"))
+local TouchLayout = require(script.Parent:WaitForChild("TouchLayout"))
 local R = ConfigUI.Ring
 
 export type Kind = "Jump" | "Block" | "Dash"
@@ -114,15 +115,53 @@ function TimingRing.new(parent: Instance): Ring
 		end
 	end
 
-	-- beside the player: left on touch (the buttons are on the right), right otherwise
+	local startSize, targetSize = R.Start, R.Target
+
+	local function touching(): boolean
+		return UserInputService.PreferredInput == Enum.PreferredInput.Touch and parent:IsA("GuiBase2d")
+	end
+
+	-- Touch: around the real button, where the thumb must go. Mouse and gamepad: beside the player.
 	local function place(kind: Kind)
 		local screen = if parent:IsA("GuiBase2d") then parent.AbsoluteSize else Vector2.new(667, 375)
-		local scale = UISkin.cueScale(screen.Y)
-		grow.Scale = scale
-		local side = if UserInputService.PreferredInput == Enum.PreferredInput.Touch then -1 else 1
-		local offset = (if kind == "Jump" then R.JumpSide else R.Side) * scale
-		offset = math.min(offset, math.max(0, screen.X / 2 - R.Start * scale / 2 - 8))
-		root.Position = UDim2.new(0.5, side * offset, R.PositionY, 0)
+		if touching() then
+			local middle, size, jumpScale = TouchLayout.spot(parent :: GuiBase2d, kind)
+			local scale = math.clamp(jumpScale, 1, R.TouchMaxScale)
+			targetSize = math.max(size + R.TouchMargin, R.TouchMinTarget)
+			startSize = targetSize * R.TouchStart
+			grow.Scale = 1
+			root.Position = UDim2.fromOffset(middle.X, middle.Y)
+			-- the button itself shows through, with its own picture
+			icon.Visible = false
+			disc.BackgroundTransparency = 0.7
+			-- the word and the verdict go above the ring at its widest, kept on screen
+			local textSize = math.round(R.TouchText * scale)
+			local function across(width: number): number
+				local half = width / 2
+				return math.clamp(middle.X, half + 4, math.max(half + 4, screen.X - half - 4)) - middle.X
+			end
+			local y = -(startSize / 2 + R.TouchGap)
+			key.TextSize = textSize
+			key.Size = UDim2.fromOffset(R.TouchWordWidth, textSize + 4)
+			key.Position = UDim2.new(0.5, across(R.TouchWordWidth), 0.5, y)
+			verdict.Position = UDim2.new(0.5, across(R.ResultWidth), 0.5, y - textSize - 10)
+		else
+			local scale = UISkin.cueScale(screen.Y)
+			targetSize, startSize = R.Target, R.Start
+			grow.Scale = scale
+			local offset = (if kind == "Jump" then R.JumpSide else R.Side) * scale
+			offset = math.min(offset, math.max(0, screen.X / 2 - R.Start * scale / 2 - 8))
+			root.Position = UDim2.new(0.5, offset, R.PositionY, 0)
+			local picture = icon.Image ~= ""
+			icon.Visible = true
+			disc.BackgroundTransparency = 0.2
+			key.TextSize = R.KeyText
+			key.Size = UDim2.fromScale(1, 0.3)
+			key.Position = UDim2.fromScale(0.5, if picture then 0.76 else 0.5)
+			verdict.Position = UDim2.new(0.5, 0, 0, -24)
+		end
+		root.Size = UDim2.fromOffset(targetSize, targetSize)
+		disc.Size = root.Size
 	end
 	local lastKind: Kind = "Block"
 
@@ -150,9 +189,9 @@ function TimingRing.new(parent: Instance): Ring
 			return
 		end
 		local share = math.clamp(left / math.max(current.lead, 0.05), 0, 1)
-		local diameter = R.Target + (R.Start - R.Target) * share
-		closing.Size = UDim2.fromOffset(diameter, diameter)
 		place(current.kind)
+		local diameter = targetSize + (startSize - targetSize) * share
+		closing.Size = UDim2.fromOffset(diameter, diameter)
 		local open = left <= current.window and left >= 0
 		paint(if open then R.Go else (R :: any)[current.kind])
 		disc.BackgroundColor3 = if open then R.Go else ConfigUI.Colors.Slate
@@ -174,7 +213,6 @@ function TimingRing.new(parent: Instance): Ring
 		lastKind = newCue.kind
 		local image = ConfigUI.Images[newCue.kind] -- there is no jump picture: the word fills the disc
 		icon.Image = image or ""
-		key.Position = UDim2.fromScale(0.5, if image then 0.76 else 0.5)
 		verdict.Text = ""
 		closing.Visible = true
 		root.Visible = true
