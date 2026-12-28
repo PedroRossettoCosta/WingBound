@@ -42,6 +42,18 @@ This assumes the wrist joints have no rotation of their own.
 
 ## T-051 Wild dragon in the air (Rook)
 
+### Verdict on `5c4685e`: pass
+Judged from the code, Rook's new stills of the Black and my own offline runs on the Black, Navy, Green and White, landing from other dive starts than Rook used. Not run in Roblox, not seen in Studio.
+
+- **Head:** goes down with the body and rises once, on all four models.
+- **Ground:** no wing tip below ground at any landing. The Black's tail sinks 0.34 studs in the push instead of 1.03.
+- **Early dive:** starts at 1.5 s, no snap.
+- Normal dives are unchanged: 132 deg/s in the middle case, 180.6 at worst, over 192 dives.
+
+**Accepted:** the Black's right wing tip dips 0.44 studs on the first downstroke (keep the beat); hind claws sink up to 0.40 studs in the crouch; rare early dives turn at up to 262 deg/s.
+
+**Look for in Studio:** the leap and the touch-down of the Black, its wing tips against the real trees at its landing spot, and picking a dragon and leaving at once.
+
 ### Verdict on `8a39c54`: fix, three small corrections
 The flight itself is approved: do not rework the path, the dive or the wing beat. Judged from Rook's stills, the code, Rook's checker and my own offline runs, with extra stills of the Black. Not run in Roblox, not seen in Studio.
 
