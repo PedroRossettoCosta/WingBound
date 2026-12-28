@@ -48,3 +48,17 @@ Each route from Pick through ~28 s orbit, south approach and landing. Each entry
 
 Studio only, scripted steering and staged trial. No physical phone, actual thumb occlusion, gamepad, alternate avatar sizes or full trial reruns. No fixes, no pictures saved. Play stopped, simulator restored to default, DEMO3 confirmed Edit.
 
+## Final regression · 3ce0bfd · T-073 and T-074
+
+**PASS on all four requested checks.** This supersedes the held-Block failure above for this build only. No game changes or pictures.
+
+1. **Startup pass.** Desktop 2229×586 and Studio iPhone 7 landscape 667×375 (666×374 rendered, Touch). Both started 8 services and 14 controllers with no errors or warnings. Desktop repeat clean.
+2. **Held Block pass on both inputs.** Began at z960 with real F or a held emulated touch on Block (525,266). Entered span 1, deliberately slipped, released after respawn, pressed again at z960 and crossed with the same press held to pier 1. Released and pressed again at z735. All three presses on each input raised Defending in about 66 ms. Server Heartbeat changed directly from guarding to balancing with defense off on both entries per device. Zero simultaneous balancing and defense frames on client (884 desktop, 879 phone). No reactivation on landing at pier or after fall until the new press. Rendered hand separation averaged 0.55 studs in guard and 5.78 on the beam after 0.2 s. Hands opened past 4 studs within 16–31 ms on phone and 65 ms in a desktop pose retest.
+3. **Sword guard pass.** Tempest, desktop, real F. Timings from local input and CombatFX to rendered left-hand movement toward grip.
+   - Normal F moved in 19 ms, hand within 0.1 stud of grip at 116 ms.
+   - F 69 ms after own R Swing moved in 17 ms, seated at 50 ms.
+   - Two light inputs (ButtonR2), then F 15 and 16 ms before second Windup reached the client. In both runs no early two-hand guard or flicker. Replicated defense on 2 ms after second Swing, first closing motion +19 ms and seated +119/+118 ms. A third run pressed F after second Windup and also raised guard on impact.
+   - Six R presses while already guarding produced zero Windups. Released, then fresh F from idle moved in 16 ms and seated in 116 ms. Also passed a shorter release interval.
+4. **Quest and parry pass.** Desktop followed the opening Bridge objective from spawn, including the deliberate slip and retry. Earned checkpoints 1–3 in order, all four gap inputs accepted, reached Yard at z104.44. Walked to Instructor Bram, acknowledged dialogue, took sword at rack with E, kept style, approached the sparring partner and used F. CombatFX confirmed player Parry at 23.079, 24.296 and 25.513 s from the sparring probe start. YardDefenses reached 3, next step Trial / Talk to Keeper Linnet.
+
+Scripted Humanoid steering and gameplay jump inputs, no quest skips, teleports or result writes. Studio local latency only, no physical device or high-ping claim. Play stopped, simulator restored to default and WingBound_DEMO3.rbxl verified in Edit.
