@@ -21,31 +21,7 @@ export type ArmSpec = { dir: { number }, reach: number, blade: { number }, pole:
 export type Pose = { body: { [string]: { number } }?, R: ArmSpec?, L: string? }
 export type AttackPoses = { antic: Pose, coil: Pose, contact: Pose, follow: Pose, settle: Pose }
 
--- T-053. Positive balance tips right. Opposite shoulder circles widen near the edge.
-local function balance(lean: number, phase: number): { [string]: CFrame }
-	local roll = math.rad(-10 * lean)
-	local radius = math.rad(44) * math.clamp((math.abs(lean) - 0.65) / 0.35, 0, 1)
-	local swing = radius * math.sin(phase)
-	local lift = radius * math.cos(phase)
-	local angles = CFrame.Angles
-	local hip = angles(math.rad(9), 0, -roll)
-	local knee = angles(math.rad(-18), 0, 0)
-	local ankle = angles(math.rad(9), 0, 0)
-	local elbow = angles(math.rad(12), 0, 0)
-	return {
-		Root = CFrame.new(0.09 * lean, -0.06, 0) * angles(0, 0, roll),
-		Waist = angles(math.rad(-6), 0, 1.6 * roll),
-		Neck = angles(math.rad(5), 0, -1.8 * roll),
-		RightShoulder = angles(0, swing, math.rad(82) + lift - roll),
-		LeftShoulder = angles(0, swing, math.rad(-82) + lift - roll),
-		RightElbow = elbow, LeftElbow = elbow,
-		RightHip = hip, LeftHip = hip,
-		RightKnee = knee, LeftKnee = knee,
-		RightAnkle = ankle, LeftAnkle = ankle,
-	}
-end
-
-local Poses = { balance = balance }
+local Poses = {}
 
 -- Body joints the poses may drive (the sword arm is driven by IK separately).
 Poses.BODY_JOINTS = table.freeze({
