@@ -37,7 +37,7 @@ local _dashReadyAt = 0
 local combat = Config.Combat
 local pressId = 0
 local held, predicting = false, false
-local swingUntil, staggerUntil, parryReady = 0, 0, 0
+local swingUntil, recoveryUntil, staggerUntil, parryReady = 0, 0, 0, 0
 local guardConnections: {RBXScriptConnection} = {}
 
 local function guardLocked(character: Model): boolean
@@ -47,6 +47,7 @@ end
 
 local function refreshGuard()
 	local character = _player.Character
+	if _player:GetAttribute("Mounted") or _player:GetAttribute("Balancing") then held = false end
 	if not held or not character or guardLocked(character) then
 		predicting, InputController.isDefending = false, false
 		return
@@ -62,8 +63,11 @@ local function watchGuard(character: Model?)
 	for _, connection in guardConnections do connection:Disconnect() end
 	table.clear(guardConnections)
 	held, predicting, InputController.isDefending = false, false, false
-	swingUntil, staggerUntil, parryReady = 0, 0, 0
+	swingUntil, recoveryUntil, staggerUntil, parryReady = 0, 0, 0, 0
 	if not character then return end
+	for _, name in {"Mounted", "Balancing"} do
+		table.insert(guardConnections, _player:GetAttributeChangedSignal(name):Connect(refreshGuard))
+	end
 	for _, name in {"Defending", "GuardReply", "Stunned", "Broken", "SheathBusy"} do
 		table.insert(guardConnections, character:GetAttributeChangedSignal(name):Connect(refreshGuard))
 	end
@@ -74,7 +78,8 @@ local function guardFX(kind: string, actor: Model?, _other: Model?, extra: any)
 	local t = Workspace:GetServerTimeNow()
 	if kind == Net.FX.Windup then
 		local attack = (Config.Attacks :: any)[extra.attack]
-		swingUntil = extra.t + attack.windup + attack.recovery
+		swingUntil = extra.t + attack.windup
+		recoveryUntil = swingUntil + attack.recovery
 		if predicting and t < swingUntil then
 			predicting = false
 			refreshGuard()
@@ -124,11 +129,18 @@ local function send(action: string)
 		pressGuard()
 		return
 	elseif action == A.Light or action == A.Heavy then
-		-- Cover the interval before our authoritative Windup reaches the client.
+		-- A refused or buffered attack must not extend the current swing.
+		-- Recovery allows instant block. A new Windup replaces this estimate.
 		local character = _player.Character
-		local weapon = if character and character:GetAttribute("HasSword") then "Player" else "Fist"
-		local attack = (Config.Attacks :: any)[weapon .. action]
-		swingUntil = Workspace:GetServerTimeNow() + attack.windup + attack.recovery
+		local t = Workspace:GetServerTimeNow()
+		if character and not held and not guardLocked(character) and not character:GetAttribute("Defending")
+			and not character:GetAttribute("AttackLocked") and t >= math.max(swingUntil,recoveryUntil,staggerUntil) then
+			local weapon = if character:GetAttribute("HasSword") then "Player" else "Fist"
+			local attack = (Config.Attacks :: any)[weapon .. action]
+			if (character:GetAttribute("Stamina") or 0) >= (attack.stamina or 0) then
+				swingUntil = t + math.min(attack.windup, combat.WINDUP_CONFIRM_TIMEOUT + _player:GetNetworkPing())
+			end
+		end
 	end
 	_remote:FireServer(action)
 end

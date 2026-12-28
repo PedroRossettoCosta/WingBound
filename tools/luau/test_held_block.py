@@ -307,7 +307,8 @@ def connect(delay):
     model, signals = character()
     original, watchers = model, signals
     local = obj(Character=model, CharacterAdded=Signal(), CharacterRemoving=Signal(),
-                GetNetworkPing=lambda _: delay)
+                GetNetworkPing=lambda _: delay,
+                GetAttributeChangedSignal=lambda o, k: o.setdefault(k+"Changed", Signal()))
     controller = Table(isDefending=False)
     observed, drop, fx = [], False, Signal()
 
@@ -335,7 +336,7 @@ def connect(delay):
                   A=wire["Actions"], Net=Table(FX=wire["FX"], get=lambda _: Table(OnClientEvent=fx)),
                   table=Table(clear=Table.clear, insert=lambda t, v: t.update({len(t)+1: v})),
                   task=Table(delay=lambda dt, fn: timers.append((time + dt, fn))),
-                  math=Table(max=max), _remote=Table(FireServer=transmit))
+                  math=Table(max=max, min=min), _remote=Table(FireServer=transmit))
     Run("client", inputs).block(binding, Env())
 
 
@@ -443,4 +444,60 @@ for delay in (0, .100, .250):
     signals["Defending"].fire()
     check(.8, True)
 
-    print(f"{delay*1000:.0f} ms: normal, windup, tap, spam, hit, respawn, timeout and refusal passed")
+    # Refused heavy presses cannot suppress a subsequent instant guard.
+    for gate in ("AttackLocked", "Stunned", "Broken", "Defending", "Stamina"):
+        connect(delay)
+        drop = True
+        model["Stamina"] = 100
+        for _ in range(4):
+            model[gate] = 0 if gate == "Stamina" else True
+            controller["send"]("Heavy")
+            advance(.025)
+        model[gate] = 100 if gate == "Stamina" else False
+        button("Begin", True)
+
+    connect(delay)
+    drop = True
+    model["Stamina"] = 100
+    controller["send"]("Heavy")
+    advance(.151 + delay)
+    button("Begin", True)
+
+    # Confirmed heavy: another attack in windup must not move its end.
+    connect(delay)
+    model["Stamina"] = 100
+    controller["send"]("Heavy")
+    advance(delay)
+    fx.fire("Windup", model, None, Table(attack="PlayerHeavy", t=10 + delay/2))
+    advance(.62 - delay/2)
+    controller["send"]("Light")
+    advance(.011)
+    assert hero["phase"] == "Recovery"
+    button("Begin", True)
+    check(delay+.001, True)
+    assert hero["defending"] and hero.get("defendPressAt") is not None
+
+    # Hidden button: no End event. Neither an active nor a queued hold may survive.
+    for mode in ("Mounted", "Balancing"):
+        for pending in (False, True):
+            connect(delay)
+            if pending:
+                controller["send"]("Light")
+            button("Begin", not pending)
+            advance(delay+.001 if not pending else delay/2+.001)
+            assert hero["guardHeld"]
+            player[mode] = local[mode] = True
+            local[mode+"Changed"].fire()
+            check(0, False)
+            assert not hero["guardHeld"] and not hero["defending"]
+            assert not hero["model"]["Defending"] and hero.get("defendPressAt") is None
+            assert hero.get("lessonPressAt") is None
+            player[mode] = local[mode] = False
+            local[mode+"Changed"].fire()
+            check(1.1, False)
+            assert not hero["defending"]
+            button("Begin", True)
+            check(delay+.001, True)
+            assert hero["defending"]
+
+    print(f"{delay*1000:.0f} ms: normal, windup, tap, spam, hit, respawn, timeout, refusal, attack spam, recovery, mount and balance passed")

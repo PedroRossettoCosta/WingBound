@@ -124,6 +124,7 @@ Config.Combat = table.freeze({
 	HITBOX_HEIGHT = 6,
 	-- One button: press opens the parry window, holding past it = block.
 	GUARD_REQUEST_MAX = 2147483647, -- positive press IDs, sign reserved for replies
+	WINDUP_CONFIRM_TIMEOUT = 0.15, -- plus ping, until Windup confirms the attack
 	GUARD_CONFIRM_TIMEOUT = 0.4, -- plus ping, visual prediction only
 	PARRY_WINDOW = 0.30, -- seconds, vs NPCs. Was 0.38; user asked for 20% harder (2026-11-28)
 	PARRY_COOLDOWN = 0.7, -- from a missed press
