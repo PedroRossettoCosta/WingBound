@@ -177,11 +177,14 @@ function Controller:Start()
 	-- Keep one outstanding lookup per action until a new button appears.
 	local pending: {[string]: number} = {}
 	local generation = 0
+	local function combatHidden(): boolean
+		return player:GetAttribute("Mounted") == true or player:GetAttribute("Balancing") == true
+	end
 	local function hideCombatButton(name: string, revision: number)
 		local ok, button = pcall(function() return CAS:GetButton("WB_"..name) end)
 		if pending[name] ~= revision then return end
 		pending[name] = nil
-		if not ok or not player:GetAttribute("Mounted") or not UIS.TouchEnabled then return end
+		if not ok or not combatHidden() or not UIS.TouchEnabled then return end
 		if button and button:IsA("GuiButton") and button.Visible then
 			hidden[button] = true
 			button.Visible = false
@@ -203,6 +206,8 @@ function Controller:Start()
 			player.CameraMinZoomDistance = savedMin
 			player.CameraMaxZoomDistance = savedMax
 			savedMin = nil
+		end
+		if not combatHidden() then
 			for button, visible in hidden do button.Visible = visible end
 			table.clear(hidden)
 		end
@@ -228,7 +233,7 @@ function Controller:Start()
 			touch("Up", "Up")
 			touch("Down", "Down")
 			touch("Fly", "Fly")
-			if mounted then
+			if combatHidden() then
 				for _, name in {"Light","Heavy","Sprint","Dash","Defend","Sheath"} do
 					if not pending[name] then
 						pending[name] = generation
@@ -239,9 +244,10 @@ function Controller:Start()
 		end
 	end
 	UIS.WindowFocusReleased:Connect(function() table.clear(held) end)
-	for _, attr in {"Mounted","FlightMode","DragonId","BreathReadyAt","QuestModal"} do
+	for _, attr in {"Mounted","Balancing","FlightMode","DragonId","BreathReadyAt","QuestModal"} do
 		player:GetAttributeChangedSignal(attr):Connect(refresh)
 	end
+	player.CharacterAdded:Connect(refresh)
 	UIS.LastInputTypeChanged:Connect(refresh)
 	UIS:GetPropertyChangedSignal("TouchEnabled"):Connect(refresh)
 	-- Rotation or resize moves Jump; follow it once Roblox has placed it again.
