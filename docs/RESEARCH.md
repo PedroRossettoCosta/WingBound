@@ -40,3 +40,9 @@ Reported by the Developer, not re-checked by the Producer. The lessons taken wer
 - [VV Ultimatum](https://allthings.how/vv-ultimatum-on-roblox-factions-combat-and-leveling-explained/) combines timing with limited onboarding. Have Orla teach green and the second press explicitly.
 
 No comparable balance timings verified. The 0.72 s green window is a WingBound playtest value.
+
+### Dragon flight: how birds take off, turn and land  (2026-12-28, Rook)
+- Source: https://pmc.ncbi.nlm.nih.gov/articles/PMC6877630 (perching birds), https://www.animationmentor.com/blog/tutorial-how-to-animate-birds-in-flight/, https://souhad.itch.io/dragon-flight/devlog/121703/making-flight-fun
+- What they do: birds of prey brake with a quick pitch-up and wide wings at the end of a glide. The body rises as the wings push down. Flying animals do not turn like airplanes.
+- Numbers: unknown
+- What we take for WingBound: the wild dragon spirals in, folds its wings in the dive, then flares with the chest up and legs reaching (T-051, `LandingPath`, `ConfigDragon.Landing`). The Roblox reference games were not checked for this.

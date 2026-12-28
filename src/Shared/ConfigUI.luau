@@ -84,10 +84,9 @@ return {
 	},
 	-- Closing ring for quick-time presses (pixels).
 	Ring = {
-		PositionY = 0.63, -- share of the screen height
+		PositionY = 0.67, -- share of the screen height
 		-- pixels left (touch) or right (mouse, gamepad) of the middle, so it never covers the player
 		Side = 150, JumpSide = 220, -- Jump also clears the balance meter and outstretched arms
-		GrowFrom = 600, MaxGrow = 1.6,
 		ResultWidth = 240,
 		Target = 88, Start = 176, Thickness = 7,
 		LateGrace = 0.6, ResultTime = 0.7,
@@ -98,6 +97,8 @@ return {
 		Go = Color3.fromRGB(70, 235, 100),
 		Bad = Color3.fromRGB(255, 70, 60),
 	},
+	-- Trial cues (ring, card, hearts row, big words) grow with screen height: 1 on a 375 px phone.
+	Cue = { BaseHeight = 375, MaxScale = 2.4, WordsY = 180, WordsHeight = 44 },
 	-- Trial screen: hearts and progress row, and the short card that shows what to do.
 	Trial = {
 		RowY = 72, RowHeight = 30, HeartSize = 26, PipSize = 14,

@@ -1,10 +1,11 @@
 --!strict
 return table.freeze({
 	Bend = {12, -16, 18, -14},
+	EaseAfter = 2, EaseStep = 0.1, EaseMin = 0.6, EaseWindow = 0.1, EaseWindowMax = 1.0,
 	Tip = {0.64, 0.68, 0.72, 0.76},
 	Danger = 0.65, Safe = 0.45, Slip = 0.5, AudioCooldown = 0.6,
 	Drift = 0.055, Correction = 1.65, Response = 12,
-	WetTip = 1.13, WetResponse = 5,
+	WetTip = 1.08, WetResponse = 8,
 	Speed = 15, SpeedRange = 4, EntryWidth = 3, EntryDepth = 6, EntryHeight = 7,
 	ExitInset = 4, FallSide = 15, FallDown = 8, FallOffset = 3,
 	MaxStep = 0.1, InputInterval = 1/30, InputTimeout = 0.5, ReplicateInterval = 1/20,

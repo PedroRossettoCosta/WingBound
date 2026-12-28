@@ -315,7 +315,7 @@ class Parser:
 
 
 def truth(v):
-    return v is not None and v is not False
+    return v is not None and v is not False and not (isinstance(v, np.bool_) and not v)
 
 
 class Env:
@@ -527,6 +527,9 @@ class V3:
             return float(np.linalg.norm(self.v))
         if k == "Unit":
             return V3(self.v / np.linalg.norm(self.v))
+        if k in ("Cross", "Dot", "Lerp", "Max", "Min"):
+            return {"Cross": lambda o: V3(np.cross(self.v, o.v)), "Dot": lambda o: float(self.v @ o.v), "Lerp": lambda o, a: V3(self.v + (o.v - self.v) * a),
+                    "Max": lambda o: V3(np.maximum(self.v, o.v)), "Min": lambda o: V3(np.minimum(self.v, o.v))}[k]
         raise AttributeError(k)
 
     def __add__(self, o): return V3(self.v + o.v)
@@ -535,6 +538,15 @@ class V3:
     __rmul__ = __mul__
     def __truediv__(self, o): return V3(self.v / o)
     def __neg__(self): return V3(-self.v)
+
+
+class V2(V3):
+    def get(self, k):
+        return float(self.v["XY".index(k)])
+
+    def __add__(self, o): return V2(self.v + o.v)
+    def __sub__(self, o): return V2(self.v - o.v)
+    def __mul__(self, o): return V2(self.v * o)
 
 
 def axis(i, a):
@@ -552,7 +564,9 @@ class CF:
 
     def get(self, k):
         return {"Rotation": lambda: CF(self.r), "Position": lambda: V3(self.p), "Inverse": lambda: (lambda: CF(self.r.T, -self.r.T @ self.p)),
-                "PointToObjectSpace": lambda: (lambda v: V3(self.r.T @ (v.v - self.p))), "Lerp": lambda: self.lerp}[k]()
+                "PointToObjectSpace": lambda: (lambda v: V3(self.r.T @ (v.v - self.p))), "Lerp": lambda: self.lerp,
+                "VectorToWorldSpace": lambda: (lambda v: V3(self.r @ v.v)), "VectorToObjectSpace": lambda: (lambda v: V3(self.r.T @ v.v)),
+                "LookVector": lambda: V3(-self.r[:, 2]), "RightVector": lambda: V3(self.r[:, 0]), "UpVector": lambda: V3(self.r[:, 1])}[k]()
 
     def __mul__(self, o):
         return V3(self.r @ o.v + self.p) if isinstance(o, V3) else CF(self.r @ o.r, self.r @ o.p + self.p)
@@ -579,6 +593,13 @@ def cf_new(*a):
     return CF(None, a[0].v if len(a) == 1 else a if a else None)
 
 
+def look_at(a, b):
+    z = (a.v - b.v) / np.linalg.norm(a.v - b.v)
+    x = np.cross([0, 1, 0], z)
+    x = x / np.linalg.norm(x)
+    return CF(np.stack([x, np.cross(z, x), z], 1), a.v)
+
+
 CLASSES = {"Bone": ("Attachment",), "Part": ("BasePart",), "MeshPart": ("BasePart",)}
 
 
@@ -588,6 +609,8 @@ class Inst:
         self.kids, self.attr = [], {}
 
     def get(self, k):
+        if k == "Position" and "CFrame" in self.p:
+            return self.p["CFrame"].get("Position")
         m = getattr(self, "m_" + k, None)
         return m if m else self.p.get(k)
 
@@ -649,10 +672,11 @@ def world(files):
     G = {"script": Script(), "require": require, "Enum": Any("Enum"),
          "game": type("Game", (), {"get": lambda s, k: lambda n: service})(),
          "Instance": Table(new=lambda c: Inst(c)),
-         "Vector3": Table(new=lambda *a: V3(*(a or (0, 0, 0))), one=V3(1, 1, 1), zero=V3(0, 0, 0)),
+         "Vector3": Table(new=lambda *a: V3(*(a or (0, 0, 0))), one=V3(1, 1, 1), zero=V3(0, 0, 0), yAxis=V3(0, 1, 0)),
+         "Vector2": Table(new=lambda *a: V2(*a)),
          "Color3": Table(new=lambda *a: Table(zip("RGB", a or (0, 0, 0))), fromRGB=lambda *a: Table(zip("RGB", (x / 255 for x in a)))),
-         "CFrame": Table(new=cf_new, identity=CF(), Angles=lambda x, y, z: CF(axis(0, x) @ axis(1, y) @ axis(2, z))),
-         "math": Table({n: getattr(math, n) for n in "sin cos tan asin acos atan2 floor sqrt exp pi".split()}, huge=math.inf, rad=math.radians, deg=math.degrees,
+         "CFrame": Table(new=cf_new, lookAt=look_at, identity=CF(), Angles=lambda x, y, z: CF(axis(0, x) @ axis(1, y) @ axis(2, z))),
+         "math": Table({n: getattr(math, n) for n in "sin cos tan asin acos atan2 floor sqrt exp pi atan".split()}, huge=math.inf, rad=math.radians, deg=math.degrees,
                        abs=abs, min=min, max=max, clamp=lambda v, a, b: max(a, min(b, v)), sign=lambda v: (v > 0) - (v < 0)),
          "table": Table(insert=lambda t, v: t.__setitem__(sum(1 for _ in t.seq()) + 1, v), clone=lambda t: Table(t), freeze=lambda t: t),
          "string": Table(find=luafind, sub=lambda s, a, b=None: s[a - 1:b]),

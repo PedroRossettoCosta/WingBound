@@ -95,6 +95,16 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 
+### 2026-12-28 (night, Producer log)
+Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says so:
+- T-053b walk on the parapet, leap and landing poses (Animator, e30e3b6). T-048 follow-up: gusts and rain spread out, HUD hidden while balancing, steering prediction (Developer, 1009734).
+- T-054b bigger, higher meter, ring beside the player (UI Designer, 919e05f). T-059 trial cues grow with the screen (e405137).
+- T-048c rain message clear of the meter (Developer, 8f67ab2). T-060 parapet eases after repeated falls on a part, server decides; 54 offline cases passed (Developer, 854df7c). Respawn, network and HUD need QA.
+- T-056 Director's five changes accepted: `docs/T-056-rules-check.md` on agent/director.
+- T-058 practice repeats until right (max 3), blue = Block, orange = Dash, difficulty in the picker (Engineer, c5623c8). T-051 wild dragon flight, passed by the Lead Animator offline (Rook, 5c4685e).
+- T-049 numbers from Balance (93e928e, `docs/balance/demo3-numbers.md`). T-062 wet stone: WetResponse 8, WetTip 1.08; after 100 ms a lean reaches 55% wet vs 70% dry, and wet keeps sliding longer (Developer, 1ff01a5).
+In progress: T-057 round 1 (QA, Studio turn, build 402efea), T-061 trial windows (Engineer; Black 0.38 to 0.42). Then build DEMO3 again for QA round 2. Pedro: stop at 05:00.
+
 ### 2026-12-27 | T-048 weather, visibility and steering follow-up (agent/developer)
 Producer confirmed the first version in Studio with a 250 ms reaction bot, including falls and retries. This revision spaces randomized gusts on each side of the gap and can start rain after landing. Part 1 stays calm. Short sections cap speed to fit full warnings, two quiet seconds between gusts and 2.5 seconds clear of the ring. Orla's complete line appears at spawn. Balancing hides speech, bars and Studio buttons. Local balance prediction replays steering against server snapshots. Local Python model passed 30,000 forecasts and 120 steering cases at 150 ms RTT plus 250 ms reaction. Pending Producer Studio checks for pace (especially part 4), HUD restoration, audio and real latency. No new stubs.
 

@@ -30,24 +30,38 @@ return {
 	InputTimeout = 0.45,
 	-- How a wild dragon's body answers to its flight (DragonRig). Angles in radians.
 	Air = table.freeze({
-		Beat = 4.2, HoverBeat = 2.2, -- wing beat speed, and how much faster it works while hovering
+		Beat = 4.2, HoverBeat = 2.2, -- wing beat speed, and how much faster it works while hovering or braking
 		FlapTime = 3.2, GlideTime = 1.9, -- beats this long, then sails
-		GlideUp = 0.14, Flap = 0.5, ClimbFlap = 0.16,
-		FoldFrom = 0.3, FoldBack = 0.7, FoldTip = 0.55, -- diving steeper than this pulls the wings in
-		Heave = 0.55, BodyPitch = -0.16, Neck = -0.5, Head = 0.42, -- stretched out: long neck, level head
-		NeckTurn = 0.42, HeadTurn = 0.3, TailTurn = 0.16, TailWave = 0.09,
+		GlideUp = 0.14, Flap = 0.5, ClimbFlap = 0.16, BrakeFlap = 0.2,
+		FoldFrom = 0.16, FoldBack = 1.15, FoldTip = 0.5, FoldDrop = 0.8, -- diving steeper than this pulls the wings in
+		SpreadForward = 0.3, -- braking: the wings reach forward
+		Heave = 0.55, BodyPitch = -0.16,
+		NeckUp = -0.08, BrakeNeckUp = 0.45, HeadShare = 0.55, BrakeHead = -0.2, -- neck above the back; the head looks where it goes
+		NeckTurn = 0.42, HeadTurn = 0.3,
+		TailLag = 7, TailBend = 0.4, TailWave = 0.09, BrakeTail = -0.2, -- the tail follows the way the body went
+		LegBack = -1.35, ForeLegBack = -1.4, -- legs along the belly
+		LegReach = 0.35, ForeLegReach = 0.35, ReachFrom = 1.2, ReachTime = 0.6, -- before the touch-down they reach for the ground
+		LowFrom = 0.75, LowTime = 0.3, LowUp = 0.12, -- seconds before the touch-down from which the wings stay above the ground
+		LeapTail = 0.15, LeapTailUp = -0.45, -- the tail while it leaps
+		HeadHold = 0.16, HeadRise = 0.45, -- after the touch-down
 	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
 	Landing = table.freeze({
-		Radius = 62, Height = 58, Speed = 34, -- the circle: studs, studs, studs per second
-		HeightWave = 13, SpeedWave = 0.3, RadiusWave = 0.12, -- sinks and speeds up, climbs and slows down
-		Rise = 4.6, TurnOutAfter = 0.5, TurnOut = 5, -- take-off: seconds to full height, before turning out, to the full circle
-		Bank = math.rad(42), BankGravity = 30, MaxPitch = math.rad(38),
-		Dive = 3.4, -- seconds from the start of the dive to the feet on the ground
-		Drop = 0.42, Hover = 8, Flare = math.rad(20), Brake = 1.7, -- the last fall, and how hard it brakes before
-		ApproachBack = 34, ApproachHeight = 34, -- comes over this point behind the clearing
-		LegsOut = 0.4, ShadowTime = 1.8,
+		Crouch = 0.55, LeapEase = 0.32, LeapTurn = 0.95, -- take-off: it gathers itself, then the legs throw it forward and up
+		ClimbRadius = 23, ClimbOut = 1.35, ClimbTurn = 1.7, ClimbTurnTime = 2, -- the climbing turn inside the clearing
+		Rise = 3, WidenAfter = 3.4, Widen = 5, -- climbs slower and slower, then out to the wide circle
+		Radius = 56, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
+		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, -- sinks and speeds up, climbs and slows down
+		Bank = math.rad(48), BankGravity = 30, MaxPitch = math.rad(50), PitchShare = 0.85,
+		DiveFrom = 1.5, -- a dive asked for sooner after the take-off starts here, and is shorter
+		Dive = 4.6, FlareTime = 1.35, FlareTurn = 0.85, -- seconds from the circle to the feet on the ground, and the last part of it
+		ApproachBack = 20, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, PullUp = 8, -- where the flare begins
+		Sides = 24, SpiralStep = math.rad(25), DiveSpeed = 45, -- approaches it chooses from
+		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
+		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
+		TouchSpeed = 3, TouchSink = 9,
+		LegsOut = 0.2, ShadowTime = 1.8,
 		RoarAt = 1.5, Settle = 3.2, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
 		DustCount = 70, Stones = 12,
 		-- camera of the scene

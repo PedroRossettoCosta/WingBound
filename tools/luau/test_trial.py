@@ -1,7 +1,7 @@
 """Plays the bonding trials offline: the real TrialService, ConfigQuest, TrialController and the press rules of CombatService,
 with stand-ins for Roblox and a bot as the player. Finds crashes, unfair rules and wrong messages; shows nothing about looks.
 
-python -I tools/luau/test_trial.py [seeds] [dragon ...]   (start one per dragon to go faster)
+python -I tools/luau/test_trial.py [seeds] [dragon ...] [mode ...]   (start one per dragon and mode to go faster)
 """
 import collections
 import math
@@ -197,7 +197,9 @@ class Game:
         shared = lambda n, **k: load("src/Shared/%s.luau" % n, g, **k)
         self.C = shared("ConfigQuest")
         self.dragons = shared("ConfigDragon")
-        self.modules.update(ConfigQuest=self.C, ConfigDragon=self.dragons, Net=tab(get=lambda n: tab(FireAllClients=lambda *a: None), FX=tab(Hit="Hit", Dodge="Dodge", Parry="Parry")))
+        self.modules.update(ConfigQuest=self.C, ConfigDragon=self.dragons, Net=tab(get=lambda n: tab(FireAllClients=lambda q, kind, *a: self.fx.append((self.t, kind))), FX=tab(Hit="Hit", Dodge="Dodge", Parry="Parry")))
+        self.lags = {}
+        self.fx, self.rootmoves, self.strikes = [], [], []
         self.combat()
         self.player = Part("Player")
         self.player.watch = {}
@@ -217,6 +219,9 @@ class Game:
     def spawn(self, id_, spot):
         d, r = Part("Model"), Part("Part")
         d.p["PrimaryPart"] = r
+        self.bodies.append(r)
+        r.set("Parent", d)  # without a parent the game thinks the dragon is gone and skips its lunge, slashes and fireballs
+        d.set("Parent", self.workspace)
         d.m_PivotTo(spot)
         return d
 
@@ -243,7 +248,7 @@ class Game:
 
     def globals(self):
         s = self
-        self.modules = {}
+        self.modules, self.labels, self.bodies = {}, [], []
         self.workspace = Part("Workspace")
         self.workspace.m_GetServerTimeNow = lambda: s.t + 5000
         self.workspace.m_Raycast = lambda o, d, p=None: tab(Position=V3(o.v[0], 0, o.v[2]), Normal=V3(0, 1, 0))
@@ -253,11 +258,11 @@ class Game:
                 if k in ("WaitForChild", "FindFirstChild"): return lambda n: Path(n)
                 return Path(k)
         class Tw:
-            def get(p, k): return lambda o, info, goal: tab(Play=lambda self_: [o.set(a, b) for a, b in goal.items()])
+            def get(p, k): return lambda o, info, goal: tab(Play=lambda self_: [s.rootmoves.append(s.t) if o in s.bodies else None] + [o.set(a, b) for a, b in goal.items()])
         class Remote(Part):
             def m_FireAllClients(r, *a): s.event(*a)
             def m_FireClient(r, _, *a): s.event(*a)
-        services = {"HttpService": tab(JSONEncode=lambda self_, t: "[]"), "RunService": tab(IsStudio=lambda x: True, RenderStepped=Signal(self.render)),
+        services = {"HttpService": tab(JSONEncode=lambda self_, t: s.labels.append([v for _, v in t.seq()]) or "[]"), "RunService": tab(IsStudio=lambda x: True, RenderStepped=Signal(self.render)),
                     "TweenService": Tw(), "Debris": tab(AddItem=lambda *a: None), "CollectionService": tab(GetTagged=lambda *a: Table()),
                     "Players": Pl(self), "ReplicatedStorage": RS(self, Path), "Workspace": self.workspace}
         vec = tab(new=lambda *a: V3(*(list(a) + [0, 0, 0])[:3]), zero=V3(0, 0, 0), one=V3(1, 1, 1), xAxis=V3(1, 0, 0), yAxis=V3(0, 1, 0), zAxis=V3(0, 0, 1))
@@ -295,20 +300,46 @@ class Game:
     def typeof(v):
         return "nil" if v is None else "boolean" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "string" if isinstance(v, str) else "table" if isinstance(v, dict) else "Instance"
 
+    def check_timing(self):
+        """Every blow is decided at most SwipeDelay + one quest tick after the claw lands, before the next attack starts,
+        and nothing of an old strike moves the dragon while the next one winds up."""
+        late, frame = self.C["SwipeDelay"], 1 / 60 + 1e-6
+        real = [s for s in self.strikes if s[3] is None]
+        for start, hit, window, _ in real:
+            nexts = [s[0] for s in self.strikes if s[0] > start]
+            end = min(nexts + [hit + 9])
+            got = [(t, k) for t, k in self.fx if hit - frame <= t <= min(end, hit + 0.6)]
+            if got: self.lags.setdefault("miss" if got[0][1] == "Hit" else "good", []).append(got[0][0] - hit)
+            if hit > self.t - 0.5: continue
+            assert end >= hit + late - frame, ("next attack before this one was decided", start, hit, end)
+            lunge = min(0.18, (hit - start) * 0.3)
+            stray = [t - start for t in self.rootmoves if start + frame < t < hit - lunge - frame]
+            assert not stray, ("an old strike moved the dragon", start, hit, stray)
+        for k, v in self.lags.items(): assert max(v) <= late + 0.08 + 2 * frame, (k, max(v))
+
     # ---- what the client gets
     def event(self, owner, kind, data=None):
+        if kind == "Strike": self.strikes.append([self.t, data["at"] - 5000, data["window"], None])
+        if kind == "Stop": self.strikes[-1][3] = self.t
         self.bot.event(self, kind, data)
         if hasattr(self, "client"):
             self.client(owner, kind, data)
 
     def start_client(self):
         noop = lambda *a: None
-        self.modules["TimingRing"] = tab(new=lambda g: tab(show=lambda r, c: self.log.append(("ring", self.t, c["kind"])), hide=noop,
-                                                         result=lambda r, o, txt=None: self.log.append(("ringresult", self.t, o, txt))))
+        self.ring_until, self.words = 0, None
+        def ring(_, c):
+            self.ring_until = c["at"] - 5000 + 0.6
+            self.log.append(("ring", self.t, c["kind"]))
+        def verdict(_, o, txt=None):
+            self.ring_until = self.t + 0.7
+            self.log.append(("ringresult", self.t, o, txt))
+        self.modules["TimingRing"] = tab(new=lambda g: tab(show=ring, hide=lambda r: setattr(self, "ring_until", 0), result=verdict))
         def words(card, icon, text):
             assert len(text.split()) <= 6, text
             self.log.append(("card", self.t, text))
-        self.modules["UISkin"] = tab(trialRow=lambda g: tab(show=noop, set=noop), taskCard=lambda g: tab(show=words, hide=noop))
+        self.modules["UISkin"] = tab(trialRow=lambda g: tab(show=noop, set=noop), taskCard=lambda g: tab(show=words, hide=noop),
+                                      placeCue=lambda label, g: setattr(self, "words", label))
         self.modules["SoundController"] = tab(play=lambda n, src=None: self.log.append(("sound", self.t, n)))
         self.modules["ConfigUI"] = tab(Colors=tab(Outline=0))
         ctl = load("src/Client/Controllers/TrialController.luau", self.g)
@@ -324,6 +355,8 @@ class Game:
         for x in sorted(due, key=lambda x: x[:2]): x[2](*x[3])
         self.root.set("CFrame", CF(None, self.pos + [0, 3, 0]))
         for f in list(self.render): f(dt)
+        if hasattr(self, "client") and self.words.p.get("Visible") is True:
+            assert self.t >= self.ring_until, "words over the ring: %s" % self.words.p["Text"]
 
     def play(self, limit=300):
         T = self.Trial
@@ -346,6 +379,7 @@ class Game:
                 if self.attr("BondReady"): out = "Passed"
                 if out: break
         hearts = self.attr("TrialHearts")
+        self.check_timing()
         T["clear"](self.player)
         left = [k.p["Name"] for k in self.workspace.kids if k.p["Name"] in ("TrialMark", "Beam")]
         self.tick(); self.tick()
@@ -381,13 +415,13 @@ class Bot:
         self.r = np.random.default_rng(seed + 999)
         self.strike = self.fires = self.goal = None
         self.fires, self.cue, self.cue_at, self.order, self.lit, self.results = [], None, 0, [], "", []
-        self.practice_loss = False
+        self.again, self.lessons, self.practising = 0, [], False
         self.nextmash = 0
 
     def event(self, g, kind, d):
         if kind == "Strike":
             self.strike = dict(d, hit=d["at"] - 5000, dash=d["dash"])
-            self.strike["press"] = self.strike["hit"] - self.aim + float(self.r.normal(0, 0.1 / self.skill))
+            self.strike["press"] = self.strike["hit"] - self.aim + (float(self.r.normal(0, 0.1 / self.skill)) if self.mode != "late" else 0)
         elif kind == "Stop": self.strike = None
         elif kind == "Fire": self.fires.append((g.t + self.react, d["at"] - 5000 + g.C["FireDelay"], [p.v for _, p in d["points"].seq()]))
         elif kind == "Result": self.results.append((g.t, d["result"], d.get("text"), bool(g.attr("TrialPractice"))))
@@ -399,7 +433,16 @@ class Bot:
 
     def move(self, g):
         cue = g.attr("TrialCue")
+        practising = g.attr("TrialPractice") is True
+        if practising and not self.practising: self.again = 0
+        if cue == "Again" and self.cue != "Again":
+            assert practising
+            self.again += 1
+        if self.practising and not practising: self.lessons.append(self.again)
+        self.practising = practising
         if cue != self.cue: self.cue, self.cue_at = cue, g.t
+        # "learn" does everything wrong in practice until it was told to try again
+        clumsy = self.mode == "learn" and practising and self.again == 0
         if self.mode == "idle": return
         if self.mode == "mash":
             if g.t >= self.nextmash:
@@ -408,9 +451,13 @@ class Bot:
             return
         s = self.strike
         if s and g.t >= s["press"]:
-            dash = s["dash"] if self.mode != "wrong" else not s["dash"]
+            dash = s["dash"] if self.mode != "wrong" and not clumsy else not s["dash"]
             g.Combat["press"](g.ent, g.t + 0.04, dash)
             self.strike = None
+        if clumsy and cue == "Freeze":
+            self.walk(g, g.pos + np.array([5.0, 0, 0]))
+            return
+        if clumsy and cue == "Run": return
         beams = [k for k in g.workspace.kids if k.p["Name"] == "Beam"]
         self.fires = [f for f in self.fires if f[1] > g.t - 0.1]
         R = g.C["FireRadius"] + 1
@@ -435,7 +482,7 @@ class Bot:
                 n = max([int(t) for t in text if t] + [getattr(self, "n", 0) if not getattr(self, "fresh", True) else 0])
                 self.fresh, self.n = False, n
                 if n < len(self.order): target = stones[self.order[n]].p["Position"].v
-                if self.mode == "wrong": target = stones[(self.order[0] + 1) % 5].p["Position"].v
+                if self.mode == "wrong" or clumsy: target = stones[(self.order[0] + 1) % 5].p["Position"].v
             if cue != "Walk": self.fresh = True
         elif g.t > 0 and not burning and np.linalg.norm(g.pos - g.center) > 12:
             target = g.center + (g.pos - g.center) * 0.5
@@ -457,19 +504,37 @@ def one(index, seed, client=False, **bot):
 
 def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-    names = ["Brown", "Green", "Navy", "Red", "White", "Black"]
+    names, modes = ["Brown", "Green", "Navy", "Red", "White", "Black"], ("good", "late", "learn", "idle", "mash", "wrong")
+    picked, only = [a for a in sys.argv[2:] if a in names], [a for a in sys.argv[2:] if a in modes]
     for i, name in enumerate(names, 1):
-        if len(sys.argv) > 2 and name not in sys.argv[2:]:
+        if picked and name not in picked:
             continue
-        for mode in ("good", "idle", "mash", "wrong"):
+        for mode in only or modes:
             n = seeds if mode == "good" else 1
-            runs = [one(i, s, client=s == 0 and mode in ("good", "idle"), mode=mode) for s in range(n)]
+            runs = [one(i, s, client=s == 0 and mode in ("good", "learn", "idle"), mode=mode, aim=-0.12 if mode == "late" else 0.2) for s in range(n)]
+            for g, b, r in runs:
+                level = ["Easy", "Easy", "Medium", "Medium", "Hard", "Very hard"][i - 1]
+                assert "%s / %s" % (name, level) in g.labels[-1], g.labels[-1]
+                entries = 2 if name not in ("Brown", "Green") else 1
+                assert all(x <= 2 * entries for x in b.lessons), b.lessons
+                if mode == "late": assert r[0] == "Passed", r  # presses 0.12 s after zero, 0.04 s on the way
+                if mode == "learn": assert r[0] == "Passed" and b.lessons and set(b.lessons) == {1}, (r, b.lessons)
             res = collections.Counter(r[2][0] for r in runs)
             lost = collections.Counter(x[2] for r in runs for x in r[1].results if x[1] != "Good" and not x[3])
             prac = collections.Counter(x[1] for r in runs for x in r[1].results if x[3])
-            print("%-6s %-5s %s  hearts %s  %3.0f s  practice %s  misses %s" % (name, mode, dict(res), [r[2][1] for r in runs], np.mean([r[2][2] for r in runs]), dict(prac), dict(lost)), flush=True)
+            print("%-6s %-5s %s  hearts %s  %3.0f s  try again %s  practice %s  misses %s  lag %s" % (name, mode, dict(res), [r[2][1] for r in runs], np.mean([r[2][2] for r in runs]), [r[1].lessons for r in runs], dict(prac), dict(lost), {k: "%.2f-%.2f" % (min(v), max(v)) for k, v in sorted(collections.ChainMap(*[r[0].lags for r in runs]).items())}), flush=True)
 
 
-t = threading.Thread(target=main)
+def guarded():
+    try:
+        main()
+    except BaseException:
+        import traceback
+        traceback.print_exc()
+        sys.stdout.flush()
+        os._exit(1)
+
+
+t = threading.Thread(target=guarded)
 t.start()
 t.join()

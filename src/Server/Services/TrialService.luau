@@ -2,8 +2,8 @@
 -- The bonding trial. Every dragon has its own list of tasks (ConfigQuest.Trials). A task runs as a
 -- coroutine that Trial.step resumes once per quest tick, so a task can simply wait for something.
 -- The dragon shows what comes: attributes Act / ActAt / ActFor drive its pose (DragonRig), its glow is
--- white for "block" and orange for "dash". A mistake costs a heart, no hearts = failed.
--- Each new kind of task starts with a card and a slow practice try that costs nothing.
+-- blue for "block" and orange for "dash". A mistake costs a heart, no hearts = failed.
+-- Each new kind of task starts with a card and slow practice that costs nothing, again until it went right once.
 -- What the player sees (rings, ground marks, hearts, cards) is drawn by TrialController from the remote TrialShow and
 -- the player attributes TrialHearts, TrialDone, TrialGoal, TrialCard, TrialPractice and TrialCue. Only this script decides.
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -27,10 +27,13 @@ type Task = {
 type Attempt = {
 	index: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
-	failed: boolean, practice: boolean, props: {Instance}, glow: Highlight,
+	failed: boolean, practice: boolean, missed: number?, -- when the practice try went wrong
+	props: {Instance}, glow: Highlight,
+	strikeAt: number?, -- server time of the newest hit
 	landAt: number?, roared: boolean, -- server time of the touchdown; nil while it circles
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
+local BLUE = Color3.fromRGB(90, 170, 255) -- Block, same as ConfigUI.Ring
 local ORANGE = Color3.fromRGB(255, 150, 0)
 local YELLOW = Color3.fromRGB(255, 220, 60)
 local GREEN = Color3.fromRGB(90, 255, 140)
@@ -61,7 +64,7 @@ local function refreshLabels()
 		local trial = (C.Trials :: any)[dragon.id]
 		choices[index] = if not wild[index] then ""
 			elseif busy[index] then dragon.id .. " / busy"
-			else dragon.id .. " / " .. trial.title
+			else dragon.id .. " / " .. trial.level
 	end
 	labels = Http:JSONEncode(choices)
 end
@@ -212,7 +215,10 @@ end
 
 local function hurt(p: Player, a: Attempt, why: string?)
 	if why then tell(p, "Wrong", why, false) end
-	if a.practice then return end
+	if a.practice then
+		a.missed = os.clock()
+		return
+	end
 	a.hearts -= 1
 	p:SetAttribute("TrialHearts", a.hearts)
 	effect(Net.FX.Hit, a, {attack = "NpcHeavy", strong = true, side = 1})
@@ -288,11 +294,12 @@ end
 local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, window: number, stopped: () -> boolean)
 	local root = a.dragon.PrimaryPart
 	if not root then return end
-	local color = if dash then ORANGE else WHITE
+	local color = if dash then ORANGE else BLUE
 	local at = workspace:GetServerTimeNow() + windup
 	local flat = (a.position - a.center) * FLAT
 	local reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
 	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
+	a.strikeAt = at
 	showRemote:FireAllClients(owner, "Strike", {
 		at = at, lead = windup, window = window, dash = dash, from = a.center, to = a.position,
 	})
@@ -332,12 +339,13 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 			for i = -1, 1 do
 				local slash = effectPart(Vector3.new(0.28, 0.4, 0.12), view * CFrame.new(i * 1.3 + 1.4, 2.2, 0) * CFrame.Angles(0, 0, math.rad(32)), color)
 				tween(slash, 0.12, {Size = Vector3.new(0.34, 6.4, 0.12), CFrame = view * CFrame.new(i * 1.3, 0, 0) * CFrame.Angles(0, 0, math.rad(32))})
-				task.delay(0.14, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
+				task.delay(0.06 + C.SwipeDelay, tween, slash, 0.22, {Transparency = 1, Size = Vector3.new(0.05, 7, 0.05)})
 			end
 		end
 	end)
-	task.delay(windup + 0.16, function()
-		if root.Parent and not stopped() then tween(root, 0.25, {CFrame = rest}) end
+	-- it stays on the player until the hit is decided; in a chain the next strike pulls it back instead
+	task.delay(windup + C.SwipeDelay + 0.04, function()
+		if root.Parent and not stopped() and a.strikeAt == at then tween(root, 0.25, {CFrame = rest}) end
 	end)
 end
 
@@ -348,7 +356,7 @@ local function fireball(a: Attempt, target: Vector3, windup: number)
 		local head = a.dragon:FindFirstChild("Head", true)
 		if not a.dragon.Parent or not stillActive(a) then return end
 		local from = if head and head:IsA("BasePart") then head.Position elseif head and head:IsA("Bone") then head.WorldPosition else a.dragon:GetPivot().Position + Vector3.yAxis * 5
-		local ball = effectPart(Vector3.one * 2.4, CFrame.new(from), Color3.fromRGB(255, 120, 20))
+		local ball = effectPart(Vector3.one * 2.4, CFrame.new(from), Color3.fromRGB(255, 70, 0))
 		ball.Shape = Enum.PartType.Ball
 		local flame = Instance.new("Fire")
 		flame.Size, flame.Heat = 8, 0
@@ -363,7 +371,7 @@ end
 local function attack(p: Player, a: Attempt, dash: boolean, windup: number, window: number, feint: boolean, fooled: boolean): boolean
 	local impact = os.clock() + windup
 	act(a.dragon, if dash then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
-	glow(a, if dash then ORANGE else WHITE)
+	glow(a, if dash then ORANGE else BLUE)
 	local cancelled = false
 	strike(p, a, dash, windup, window, function() return cancelled or not stillActive(a) end)
 	local character = a.character
@@ -384,7 +392,7 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	end
 	local deadline = impact + C.SwipeDelay
 	if character then Combat.armTrialSwipe(character, deadline, window + C.SwipeDelay, dash) end
-	local wrong = if dash then "Orange means Dash!" else "White means Block!"
+	local wrong = if dash then "Orange means Dash!" else "Blue means Block!"
 	local seen = 0
 	local press: string? = nil
 	local function look()
@@ -395,8 +403,14 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 			tell(p, last, if last == "Early" then "Too early!" elseif last == "Wrong" then wrong else nil, true)
 		end
 	end
+	local shown = false
 	while true do
 		look()
+		-- a good press shows with the blow, it does not wait for late ones
+		if press == "Good" and not shown and os.clock() >= impact then
+			shown = true
+			effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
+		end
 		if os.clock() >= deadline then break end
 		coroutine.yield()
 	end
@@ -408,7 +422,6 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 		else tell(p, "Late", "Too late!", true) end
 		return false
 	end
-	effect(if dash then Net.FX.Dodge else Net.FX.Parry, a)
 	return true
 end
 
@@ -437,7 +450,7 @@ end
 
 local tasks: {[string]: (Player, Attempt, Task) -> ()} = {}
 
--- Chains of claw swipes (white: block) and tail sweeps (orange: dash), with an uneven rhythm and feints.
+-- Chains of claw swipes (blue: block) and tail sweeps (orange: dash), with an uneven rhythm and feints.
 -- A missed hit costs a heart and ends the chain; the chain does not count.
 function tasks.Attacks(p, a, t)
 	local chain, quick = t.chain or {1, 1}, t.quick or {1.4, 1.7}
@@ -449,7 +462,7 @@ function tasks.Attacks(p, a, t)
 			coroutine.yield()
 			continue
 		end
-		say(p, if (t.dash or 0) > 0 then "White: Block. Orange: Dash." else "Block when the ring closes.")
+		say(p, if (t.dash or 0) > 0 then "Blue: Block. Orange: Dash." else "Block when the ring closes.")
 		local clean = true
 		local dashed = false
 		for i = 1, rng:NextInteger(chain[1], chain[2]) do
@@ -531,7 +544,10 @@ function tasks.Sneak(p, a, t)
 			end
 		end
 		glow(a, nil)
-		if a.practice then break end
+		if a.practice then
+			if #scales > 0 and not a.missed then hurt(p, a, "Take the green scale!") end
+			break
+		end
 	end
 	for _, scale in scales do scale.Transparency = 1 end
 	glow(a, nil)
@@ -687,6 +703,24 @@ local function card(p: Player, key: string)
 	p:SetAttribute("TrialCard", nil)
 end
 
+-- One practice entry, again until it went right once, at most PracticeTries times.
+local function practise(p: Player, a: Attempt, entry: Task)
+	for try = 1, C.PracticeTries do
+		a.missed = nil
+		tasks[entry.kind](p, a, entry)
+		glow(a, nil)
+		local missed = a.missed
+		if not missed then return end
+		-- first let the player read what went wrong
+		pause(math.max(0, missed + C.PracticeReason - os.clock()))
+		if try < C.PracticeTries then
+			p:SetAttribute("TrialCue", "Again")
+			pause(C.PracticeAgain)
+			p:SetAttribute("TrialCue", nil)
+		end
+	end
+end
+
 -- Card and practice for everything in this task that the player has not met in this attempt.
 local function teach(p: Player, a: Attempt, t: Task, known: {[string]: boolean})
 	local key = t.kind
@@ -707,8 +741,7 @@ local function teach(p: Player, a: Attempt, t: Task, known: {[string]: boolean})
 			a.practice = true
 			p:SetAttribute("TrialPractice", true)
 			for _, entry in practice do
-				tasks[entry.kind](p, a, entry)
-				glow(a, nil)
+				practise(p, a, entry)
 			end
 			a.practice = false
 			p:SetAttribute("TrialPractice", nil)
