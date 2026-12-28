@@ -191,8 +191,13 @@ local function newShape(at: { [string]: Vector3 }, tailEnd: Vector3, wingEnd: Ve
 end
 
 -- How a wild dragon moves through the air right now, measured from its root.
-type Flight = { at: Vector3, yaw: number, velocity: Vector3, turn: number, power: number, fold: number, phase: number }
-type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight? }
+type Flight = {
+	at: Vector3, yaw: number, velocity: Vector3, turn: number, power: number, fold: number, phase: number,
+	trail: { Vector2 }, -- where the tail segments still point: pitch, yaw
+}
+local AIR, LANDING = ConfigDragon.Air, ConfigDragon.Landing
+
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }? }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
 
 type PartRig = { motors: { [string]: Motor6D }, shape: Shape, chest: { [BasePart]: Vector3 }, swollen: boolean }
@@ -204,6 +209,10 @@ local function actPose(model: Model, time: number, airborne: boolean): DragonAct
 	if not state then
 		state = DragonActs.newState()
 		_acts[model] = state
+	end
+	local skyAt = model:GetAttribute("SkyAt")
+	if not airborne and type(skyAt) == "number" and time >= skyAt and time < skyAt + LANDING.Crouch then
+		return DragonActs.crouch(state, time, (time - skyAt) / LANDING.Crouch)
 	end
 	local act = model:GetAttribute("Act")
 	local at, windup = model:GetAttribute("ActAt"), model:GetAttribute("ActFor")
@@ -256,12 +265,11 @@ local function actTurns(shape: Shape, p: DragonActs.Pose, time: number): { [stri
 	turns.WingR = CFrame.Angles(0, -back, 0) * CFrame.Angles(0, 0, raise)
 	turns.WingL = CFrame.Angles(0, back, 0) * CFrame.Angles(0, 0, -raise)
 
-	-- feet stay on the ground: a leg whose hip sinks slides out, front ones forward, hind ones back
+	-- feet stay on the ground: a leg whose hip sinks slides forward (backward would push the claws into the ground)
 	local upright = turn:Inverse()
 	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
 		local rest = at[name]
-		local front = name == "LegFL" or name == "LegFR"
-		local angle = math.acos(math.clamp(place(rest).Y / rest.Y, 0.12, 1)) * (if front then 1 else -1)
+		local angle = math.acos(math.clamp(place(rest).Y / rest.Y, 0.12, 1))
 		angle += rad(math.sin(time * 11 + (if name == "LegFL" or name == "LegBR" then math.pi else 0)) * 13 * p.steps)
 		if name == "LegFR" then
 			angle += (rad(p.clawUp) - angle) * p.claw
@@ -315,64 +323,118 @@ local function boneRig(model: Model): BoneRig?
 	return rig
 end
 
-local AIR = ConfigDragon.Air
 
 local function ease(now: number, goal: number, rate: number, dt: number): number
 	return now + (goal - now) * (1 - math.exp(-rate * dt))
 end
 
--- A wild dragon beats its wings to climb, sails when it is level, pulls them in to dive and works hard to hover.
--- Neck and head lead into a turn, the tail trails behind on the old path.
-local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number): { [string]: CFrame }?
-	local root = model.PrimaryPart
-	if not root then return nil end
+local function smooth(k: number): number
+	k = math.clamp(k, 0, 1)
+	return k * k * (3 - 2 * k)
+end
+
+local function wrap(angle: number): number
+	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Seconds since the leap and until the touch-down of a wild dragon in the air, nil for all others.
+local function wildFlight(model: Model, time: number): (number?, number)
+	local skyAt, landAt = model:GetAttribute("SkyAt"), model:GetAttribute("LandAt")
+	if type(skyAt) ~= "number" then return nil, 0 end
+	local left = if type(landAt) == "number" then landAt - time else math.huge
+	local since = time - skyAt - LANDING.Crouch
+	if since < 0 or left <= 0 then return nil, 0 end
+	return since, left
+end
+
+-- A wild dragon beats its wings to climb, sails when it is level, pulls them in to dive and spreads them wide to brake.
+-- Neck and head lead into a turn, the tail follows the way the body went. These turns start from the resting pose.
+local FROM_REST = { Neck = true, Head = true, LegFL = true, LegFR = true, LegBL = true, LegBR = true }
+local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number, since: number, left: number): { [string]: CFrame }?
+	local root, shape = model.PrimaryPart, rig.shape
+	if not root or not shape then return nil end
 	local look = root.CFrame.LookVector
-	local yaw = math.atan2(-look.X, -look.Z)
+	local yaw, pitch = math.atan2(-look.X, -look.Z), math.asin(math.clamp(look.Y, -1, 1))
 	local f = rig.flight
 	if not f then
-		f = { at = root.Position, yaw = yaw, velocity = Vector3.zero, turn = 0, power = 1, fold = 0, phase = time * AIR.Beat }
+		local now = Vector2.new(pitch, yaw)
+		f = {
+			at = root.Position, yaw = yaw, velocity = Vector3.zero, turn = 0, power = 1, fold = 0, trail = { now, now, now, now },
+			phase = if since < 0.3 then math.pi / 2 else time * AIR.Beat, -- the leap starts with the wings up
+		}
 		rig.flight = f
 	end
 	if dt > 0 then
 		local moved = (root.Position - f.at) / dt
 		if moved.Magnitude < 200 then
 			f.velocity = f.velocity:Lerp(moved, 1 - math.exp(-6 * dt))
-			f.turn = ease(f.turn, math.clamp(((yaw - f.yaw + math.pi) % (2 * math.pi) - math.pi) / dt, -1.2, 1.2), 3.5, dt)
+			f.turn = ease(f.turn, math.clamp(wrap(yaw - f.yaw) / dt, -1.2, 1.2), 3.5, dt)
 		end
 	end
 	f.at, f.yaw = root.Position, yaw
 	local speed = f.velocity.Magnitude
 	local climb = f.velocity.Y / math.max(speed, 8)
-	local hover = 1 - math.clamp(speed / 18, 0, 1)
+	local brake = smooth((LANDING.FlareTime + LANDING.FlareEarly - left) / 0.5)
+	local reach = smooth((AIR.ReachFrom - left) / AIR.ReachTime)
+	local hover = math.max(1 - math.clamp(speed / 18, 0, 1), brake)
 	local sailing = climb < 0.12 and hover < 0.3 and time % (AIR.FlapTime + AIR.GlideTime) > AIR.FlapTime
-	f.fold = ease(f.fold, math.clamp((-climb - AIR.FoldFrom) / 0.35, 0, 1) * (1 - hover), 5, dt)
-	f.power = ease(f.power, if sailing or climb < -AIR.FoldFrom then 0 else 1, 3, dt)
+	f.fold = ease(f.fold, math.clamp((-climb - AIR.FoldFrom) / 0.3, 0, 1) * (1 - brake), if brake > 0 then 9 else 5, dt)
+	f.power = ease(f.power, if brake < 0.5 and (sailing or climb < -AIR.FoldFrom) then 0 else 1, if brake > 0 then 7 else 3, dt)
 	f.phase += dt * (AIR.Beat + AIR.HoverBeat * hover) * (0.4 + 0.6 * f.power)
 	local power, fold, beat = f.power, f.fold, f.phase
+	local low = smooth((AIR.LowFrom - left) / AIR.LowTime) -- close to the ground: no wing tip may beat into it
+	local leap = 1 - smooth((since - AIR.LeapTail) / 0.5) -- just off the ground: the tail stays up
 	local level = 1 - hover
 
 	local wave = math.sin(beat)
-	local flap = wave * (AIR.Flap + AIR.ClimbFlap * math.clamp(climb * 3 + hover, 0, 1)) * power + AIR.GlideUp * (1 - power) * (1 - fold)
+	local flap = wave * (AIR.Flap + AIR.ClimbFlap * math.clamp(climb * 3 + hover, 0, 1) + AIR.BrakeFlap * brake) * power
+		+ AIR.GlideUp * (1 - power) * (1 - fold) - AIR.FoldDrop * fold
+	flap += (math.max(flap, 0) * 0.6 + AIR.LowUp - flap) * low
 	-- the outer wing follows late, and folds a little while the wing comes up
 	local tip = (math.sin(beat - 0.9) * 0.42 - math.max(0, math.cos(beat)) * 0.22) * power + math.sin(time * 5) * 0.03 * (1 - power)
+	tip += (math.max(tip, 0) - tip) * low
+	local back = AIR.FoldBack * fold - AIR.SpreadForward * brake
 	local function wing(side: number): (CFrame, CFrame)
-		return CFrame.Angles(0, -side * AIR.FoldBack * fold, 0) * CFrame.Angles(0, 0, side * flap),
+		return CFrame.Angles(0, -side * back, 0) * CFrame.Angles(0, 0, side * flap),
 			CFrame.Angles(0, -side * AIR.FoldTip * fold, 0) * CFrame.Angles(0, 0, side * tip)
 	end
 	local rightName, leftName = "WingR", "WingL"
 	if rig.joint.WingL_Shoulder == "WingR" then rightName, leftName = leftName, rightName end
 	local size = (model:GetAttribute("DragonScale") or 1) :: number
 	local bob = math.sin(beat + 0.6) * 0.05 * power
+	local body = AIR.BodyPitch * level + bob
+	-- neck stretched out from the shoulders; the head turns back to where it is going, or to the ground it lands on
+	local neck = AIR.NeckUp + (AIR.BrakeNeckUp - AIR.NeckUp) * brake - shape.neckUp - bob * 1.5
+	local aim = pitch * AIR.HeadShare
+	aim += (AIR.BrakeHead - aim) * brake
 	local turns: { [string]: CFrame } = {
-		Body = CFrame.new(0, math.cos(beat) * AIR.Heave * size * power, 0) * CFrame.Angles(AIR.BodyPitch * level + bob, 0, 0),
-		Neck = CFrame.Angles(0, f.turn * AIR.NeckTurn, 0) * CFrame.Angles(AIR.Neck * level - bob, 0, 0),
-		Head = CFrame.Angles(0, f.turn * AIR.HeadTurn, 0) * CFrame.Angles(AIR.Head * level - bob * 0.6, 0, 0),
+		Body = CFrame.new(0, math.cos(beat) * AIR.Heave * size * power * (1 - reach), 0) * CFrame.Angles(body, 0, 0),
+		Neck = CFrame.Angles(0, f.turn * AIR.NeckTurn, 0) * CFrame.Angles(neck, 0, 0),
+		Head = CFrame.Angles(0, f.turn * AIR.HeadTurn, 0) * CFrame.Angles(aim - pitch - body - neck, 0, 0),
 	}
 	turns[rightName .. "_Shoulder"], turns[rightName .. "_Outer"] = wing(1)
 	turns[leftName .. "_Shoulder"], turns[leftName .. "_Outer"] = wing(-1)
+	-- every tail segment turns to where the one before it pointed a moment ago
+	local before = Vector2.new(pitch, yaw)
 	for i = 1, 4 do
-		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power), 0, 0)
-			* CFrame.Angles(0, -f.turn * AIR.TailTurn + math.sin(time * 1.6 - i * 0.6) * 0.05, 0)
+		local own = f.trail[i]
+		own += Vector2.new(before.X - own.X, wrap(before.Y - own.Y)) * (1 - math.exp(-AIR.TailLag * dt))
+		f.trail[i] = own
+		local bendX = math.clamp(own.X - before.X, -AIR.TailBend, AIR.TailBend)
+		local bendY = math.clamp(wrap(own.Y - before.Y), -AIR.TailBend, AIR.TailBend)
+		turns["Tail" .. i] = CFrame.Angles(math.sin(beat - 0.9 - i * 0.7) * AIR.TailWave * (0.4 + 0.6 * power) + bendX + AIR.BrakeTail * brake + (if i == 1 then AIR.LeapTailUp * leap else 0), 0, 0)
+			* CFrame.Angles(0, bendY + math.sin(time * 1.6 - i * 0.6) * 0.05, 0)
+		before = own
+	end
+	-- legs: pushed off, then folded back along the belly, then reaching for the ground
+	local folded = smooth((since - 0.1) / 0.8)
+	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
+		local front = name == "LegFL" or name == "LegFR"
+		local away = if front then AIR.ForeLegBack else AIR.LegBack
+		local out = if front then AIR.ForeLegReach else AIR.LegReach
+		out *= math.clamp(left / 0.3, 0, 1) -- straight again to stand on
+		local angle = away * folded + (out - away * folded) * reach
+		turns[name] = CFrame.Angles(angle + math.sin(beat - 1.2) * 0.05 * power * (1 - reach), 0, 0)
 	end
 	return turns
 end
@@ -392,7 +454,10 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 	end
 	local dt = math.clamp(time - rig.last, 0, 0.1)
 	rig.last = time
-	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * 4)
+	local since, left = wildFlight(model, time)
+	local wild = since ~= nil
+	airborne = if model:GetAttribute("SkyAt") then wild else airborne
+	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if wild or rig.turns then 9 else 4))
 	local air = rig.air
 	local flying = DragonPoses[model:GetAttribute("DragonPose") :: string]
 	local beat = time * 4.2
@@ -414,24 +479,35 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 		Tail3 = CFrame.Angles(0, math.sin(time * 1.35 - 1.2) * 0.14, 0),
 		Tail4 = CFrame.Angles(0, math.sin(time * 1.35 - 1.8) * 0.17, 0),
 	}
-	if airborne and model:GetAttribute("SkyAt") then
-		for name, turn in flightTurns(rig, model, time, dt) or {} do
-			turns[name] = (turns[name] or CFrame.identity):Lerp(turn, air)
-		end
+	if since then
+		rig.turns = flightTurns(rig, model, time, dt, since, left)
 	else
 		rig.flight = nil
+		if air < 0.0001 then rig.turns = nil end -- until then the last pose in the air fades out
+	end
+	local wildTurns = rig.turns
+	if wildTurns then
+		for name, turn in wildTurns do
+			turns[name] = (turns[name] or CFrame.identity):Lerp(turn, air)
+		end
 	end
 	local act = actPose(model, time, airborne)
 	local acting = if act and rig.shape then actTurns(rig.shape, act, time) else nil
 	local still = if act then act.still else 0
+	-- after the touch-down neck and head go down with the body as they were in the air, and only then rise with it
+	local landAt = model:GetAttribute("LandAt")
+	local held = if wildTurns and not since and type(landAt) == "number" then 1 - smooth((time - landAt - AIR.HeadHold) / AIR.HeadRise) else 0
 	for name, list in rig.bones do
 		local q = flying and flying[name]
-		local base = if q and air > 0.01 then CFrame.identity:Lerp(CFrame.new(0, 0, 0, q[1], q[2], q[3], q[4]), air) else CFrame.identity
+		local base = if q and air > 0.01 and not (wildTurns and FROM_REST[name]) then CFrame.identity:Lerp(CFrame.new(0, 0, 0, q[1], q[2], q[3], q[4]), air) else CFrame.identity
 		local turn = turns[name]
 		if acting then
 			local move = acting[rig.joint[name]]
 			local idle = (turn or CFrame.identity):Lerp(CFrame.identity, still)
 			turn = if move then move * idle else idle
+		end
+		if held > 0 and wildTurns and (name == "Neck" or name == "Head") and wildTurns[name] then
+			turn = (turn or CFrame.identity):Lerp(wildTurns[name], held)
 		end
 		for _, bone in list do
 			local rest = rig.rest[bone]

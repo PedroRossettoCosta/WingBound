@@ -32,6 +32,11 @@ def matrix(cf):
     return Matrix(m.tolist())
 
 
+def moved(cf):
+    """The same move for something that already stands in Blender's axes."""
+    return matrix(cf) @ matrix(mini.CF()).inverted()
+
+
 def material(rgb):
     m = bpy.data.materials.new("m")
     m.diffuse_color = (*rgb, 1)
@@ -75,10 +80,11 @@ class Simple:
             self.obj[p] = o
 
     def show(self):
+        at = moved(self.model.p["PrimaryPart"].p.get("CFrame") or mini.CF())
         for p, cf in parts(self.model).items():
             if p in self.obj:
                 size = p.p["Size"].v
-                self.obj[p].matrix_world = matrix(cf) @ Matrix.Diagonal((*size, 1))
+                self.obj[p].matrix_world = at @ matrix(cf) @ Matrix.Diagonal((*size, 1))
 
 
 class Bones:
@@ -93,6 +99,7 @@ class Bones:
                 bpy.data.objects.remove(o)  # the importer's bone shape
         self.flip = Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Scale(MODEL_SCALE, 4)
         self.arm.matrix_world = self.flip @ self.arm.matrix_world
+        self.stand = self.arm.matrix_world.copy()
         data = open(path, "rb").read()
         nodes = json.loads(data[20:20 + struct.unpack("<I", data[12:16])[0]])["nodes"]
         up = {c: i for i, n in enumerate(nodes) for c in n.get("children", [])}
@@ -126,6 +133,7 @@ class Bones:
 
     def show(self):
         now = {}
+        self.arm.matrix_world = self.stand
 
         def place(n):
             if n not in now:
@@ -139,6 +147,7 @@ class Bones:
                 rest = self.arm.matrix_world @ pb.bone.matrix_local
                 pb.matrix = self.arm.matrix_world.inverted() @ move @ rest
                 bpy.context.view_layer.update()
+        self.arm.matrix_world = moved(self.model.p["PrimaryPart"].p["CFrame"]) @ self.stand
 
 
 def stage(view, big):
@@ -211,4 +220,5 @@ def main():
     print("rendered", frame, out)
 
 
-main()
+if __name__ == "__main__":
+    main()
