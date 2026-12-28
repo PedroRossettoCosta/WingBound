@@ -9,11 +9,19 @@ local Shared = RS:WaitForChild("Shared")
 local Modules = Shared:WaitForChild("Modules")
 local C = require(Shared:WaitForChild("ConfigParapet"))
 local Path = require(Modules:WaitForChild("ParapetPath"))
+local Step = require(Modules:WaitForChild("ParapetStep"))
 local Gauge = require(Modules:WaitForChild("BalanceGauge"))
 local Ring = require(Modules:WaitForChild("TimingRing"))
 local Sound = require(script.Parent:WaitForChild("SoundController"))
 local player = Players.LocalPlayer
 local Controller = {}
+
+local function publish(character: Model, state: Step.State?)
+	character:SetAttribute("Balance", if state then state.balance else nil)
+	character:SetAttribute("ParapetStep", if state then state.step else nil)
+	character:SetAttribute("ParapetPose", if state then state.pose else nil)
+	character:SetAttribute("ParapetPhase", if state then state.phase else nil)
+end
 
 local R = C.Rain
 
@@ -192,6 +200,7 @@ function Controller:Start()
 		}):Play()
 	end
 
+	local state = Step.new(1)
 	local active, danger, pushing = false,false,false
 	local gust, balance, target, sent = 0,0,0,0
 	local factor, jumpWindow = 1,C.Window
@@ -228,7 +237,7 @@ function Controller:Start()
 		table.clear(history)
 		gust, balance, target, cue = 0,0,0,0
 		local char = player.Character
-		if char then char:SetAttribute("Balance",nil) end
+		if char then publish(char,nil) end
 		shower(false)
 		changeWind(0,false)
 		gauge:show(false)
@@ -340,7 +349,8 @@ function Controller:Start()
 		end
 		balance = math.clamp(predicted+correction,-1,1)
 		if root.Anchored then root.CFrame = pose end
-		char:SetAttribute("Balance",balance)
+		state.balance = balance
+		publish(char,state)
 		gauge:set(balance,gust,slippery)
 		if os.clock()-sent >= C.ReplicateInterval then
 			sent = os.clock()
