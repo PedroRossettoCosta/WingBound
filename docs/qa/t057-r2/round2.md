@@ -25,3 +25,13 @@ Distances in studs. L/R are rig bone names, followed by seconds from SkyAt and w
 
 [Picker](picker.jpg) shows Easy, Medium, Hard, Very hard. Brown **pass**. Three intentional misses gave two [Try again prompts](prac4.jpg), no practice heart loss, then scored play. [Blue Block](prac0.jpg) · [Miss](prac2.jpg). Late feedback arrived ~0.28 s after scheduled strike, no second delayed claw seen. Nine scored blocks, 5/5 chains, three hearts. BeginBond led to Fly with DragonId Brown. Cue and ring rectangles never intersected in 2,886 rendered frames. Scripted inputs, no hardware or child study.
 
+White **pass** for stones. Replayed both 5/5 sequences at server times 1798433767.62 and 1798433794.87. Second included fire. No heart loss. Practice has no numeric progress so the driver read the first stone label before moving on. Correct Block and Dash advanced after one practice each. Stopped at scored attacks. No leftover White Block wording found in source or observed UI.
+
+## T-060 and full crossing
+
+**Pass** from spawn z960 without J or teleport. Four spans began 1.15 / 16.28 / 37.50 / 59.18 s. Gust counts 0/2/2/3. All four presses accepted, last span stopped 85.01 s at z104.43 then Yard / Talk to Instructor Bram. Scripted Humanoid movement and Move/Jump inputs. Wet on spans 3 and 4 at 41.67–47.67 and 71.77–77.82 s. On span 3 outside pushes, mean absolute balance 0.0485 dry (195 samples), 0.0561 wet (99). Same feedback controller, different path segments. WET marker and rain text visible, streaks hard to pick out.
+
+**UI Designer, minor fail** at desktop 2229×586. Rain! Slippery stone touches the bottom of the quest panel. Message bounds x45–580 y21–58 intersect Step x16–228 y16–29. Still readable.
+
+**Five falls pass** fresh Play, held full right on span 1 for five slips. All respawned at z960 with Cross the bridge 0/3. Meter hid within 0.02 s of each stop and returned on every entry. Attempts 1–6 returned factors 1/1/0.9/0.8/0.7/0.6 and windows 0.72/0.72/0.82/0.92/1/1 s. Span 1 has no jump so the wider window is telemetry only.
+
