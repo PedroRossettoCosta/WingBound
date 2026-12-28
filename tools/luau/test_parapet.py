@@ -464,28 +464,30 @@ def stones(g, show, d):
     return out
 
 
-def cast(o, D, box):
-    """rays from o along D (n, 3) into a box: distance and the axis that is hit"""
-    r, c, h, _ = box
-    p, d = (o - c) @ r, D @ r
-    with np.errstate(divide="ignore", invalid="ignore"):
-        a, b = (-h - p) / d, (h - p) / d
-    near = np.fmin(a, b)
-    t0, t1 = near.max(-1), np.fmax(a, b).min(-1)
-    return np.where((t0 <= t1) & (t0 > 1e-4), t0, np.inf), near.argmax(-1)
+def slab(p, d, h):
+    """rays into a box, one axis at a time (p, d, h: 3 items each, in the box's own axes): distance and the axis that is hit"""
+    t0, t1, ax = -np.inf, np.inf, 0
+    for i in range(3):
+        inv = 1 / d[i]
+        mid, half = -p[i] * inv, np.abs(h[i] * inv)
+        near = mid - half
+        ax = np.where(near > t0, np.int8(i), ax)
+        t0, t1 = np.maximum(t0, near), np.minimum(t1, mid + half)
+    return np.where((t0 <= t1) & (t0 > 1e-3), t0, np.inf), ax
 
 
 def picture(boxes, casters, eye, target, tall, res, up=(0, 1, 0), over=2):
     """tall: studs from top to bottom at the target. A long lens, so sizes stay true."""
+    F, tiny = np.float32, 1e-7  # tiny: no ray is exactly along a side
     W, H = res[0] * over, res[1] * over
     z = (eye - target) / np.linalg.norm(eye - target)
     x = np.cross(up, z)
     x /= np.linalg.norm(x)
     y, scale = np.cross(z, x), tall / np.linalg.norm(eye - target) / H
-    dist, col, nor = np.full((H, W), np.inf), np.tile(SKY, (H, W, 1)), np.zeros((H, W, 3))
-    for box in boxes:
-        r, c, h, color = box
-        k = (c + np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)]) * h @ r.T - eye)
+    px, py = ((np.arange(W) + 0.5 - W / 2) * scale).astype(F), ((H / 2 - np.arange(H) - 0.5) * scale).astype(F)
+    dist, who, side = np.full((H, W), np.inf, F), np.full((H, W), -1, np.int16), np.zeros((H, W), np.int8)
+    for n, (r, c, h, _) in enumerate(boxes):
+        k = c + np.array([[i, j, l] for i in (-1, 1) for j in (-1, 1) for l in (-1, 1)]) * h @ r.T - eye
         depth = -k @ z
         if depth.min() <= 0.1:
             continue
@@ -493,38 +495,41 @@ def picture(boxes, casters, eye, target, tall, res, up=(0, 1, 0), over=2):
         x0, x1, y0, y1 = max(int(u.min()) - 1, 0), min(int(u.max()) + 2, W), max(int(v.min()) - 1, 0), min(int(v.max()) + 2, H)
         if x0 >= x1 or y0 >= y1:
             continue
-        px, py = np.meshgrid((np.arange(x0, x1) + 0.5 - W / 2) * scale, (H / 2 - np.arange(y0, y1) - 0.5) * scale)
-        D = px[..., None] * x + py[..., None] * y - z
-        t, ax = cast(eye, D, box)
+        rx, ry, rz = x @ r, y @ r, z @ r
+        d = [px[x0:x1] * F(rx[i]) + (py[y0:y1, None] * F(ry[i]) - F(rz[i] + tiny)) for i in range(3)]
+        t, ax = slab([F(q) for q in (eye - c) @ r], d, [F(q) for q in h])
         win = t < dist[y0:y1, x0:x1]
-        t, ax, D = t[win], ax[win], D[win]
-        local = (eye + D * t[:, None] - c) @ r
-        edge = np.sort((h - np.abs(local)), axis=1)[:, 1] < 0.022
-        sign = np.sign(local[np.arange(len(ax)), ax])
-        dist[y0:y1, x0:x1][win] = t
-        nor[y0:y1, x0:x1][win] = r.T[ax] * sign[:, None]
-        col[y0:y1, x0:x1][win] = color * np.where(edge, 0.55, 1.0)[:, None]
-    hit = np.isfinite(dist)
-    iy, ix = np.nonzero(hit)
-    D = ((ix + 0.5 - W / 2) * scale)[:, None] * x + ((H / 2 - iy - 0.5) * scale)[:, None] * y - z
-    n = nor[hit]
-    pts = eye + D * dist[hit][:, None] + n * 0.01
-    lit = np.clip(n @ SUN, 0, 1)
-    todo = np.nonzero(lit > 0)[0]
-    for box in casters:
-        if len(todo):
-            r, c, h, _ = box
-            off = pts[todo] - c
-            along = off @ SUN
-            close = (off * off).sum(1) - along ** 2 < (h * h).sum()
-            idx = todo[close]
-            if len(idx):
-                t, _ = cast(pts[idx], np.tile(SUN, (len(idx), 1)), box)
-                lit[idx[np.isfinite(t)]] = 0
-                todo = np.nonzero(lit > 0)[0]
-    sky = 0.40 + 0.12 * n[:, 1] + 0.16 * (n @ z)
-    col[hit] = col[hit] * (sky + 0.62 * lit)[:, None]
-    return col.reshape(res[1], over, res[0], over, 3).mean((1, 3))
+        for whole, part in ((dist, t), (side, ax), (who, np.int16(n))):
+            np.copyto(whole[y0:y1, x0:x1], part, where=win)
+    img = np.empty((H, W, 3), F)
+    img[:] = SKY
+    for n in np.unique(who[who >= 0]):  # shade only what is seen
+        r, c, h, color = boxes[n]
+        iy, ix = np.nonzero(who == n)
+        far, ax = dist[iy, ix], side[iy, ix]
+        pts = eye - c + np.multiply.outer(px[ix] * far, x) + np.multiply.outer(py[iy] * far, y) - np.multiply.outer(far, z)
+        local = pts @ r
+        gap = h - np.abs(local)
+        lo, hi = np.minimum(gap[:, 0], gap[:, 1]), np.maximum(gap[:, 0], gap[:, 1])
+        edge = np.maximum(lo, np.minimum(hi, gap[:, 2])) < 0.022  # the middle one of the three
+        face = ax * 2 + (local[np.arange(len(ax)), ax] > 0)
+        normals = np.array([r[:, i] * q for i in range(3) for q in (-1, 1)])
+        lit = np.maximum(normals @ SUN, 0)[face]
+        rest = np.nonzero(lit > 0)[0]
+        world = pts + c + normals[face] * 0.01
+        for br, bc, bh, _ in casters:
+            if len(rest):
+                off = world[rest] - bc
+                along = off @ SUN
+                near = np.nonzero((off * off).sum(1) - along * along < bh @ bh)[0]
+                if len(near):
+                    p, d = off[near] @ br, SUN @ br + tiny
+                    t, _ = slab(p.T, d, bh)
+                    lit[rest[near[np.isfinite(t)]]] = 0
+                    rest = rest[lit[rest] > 0]
+        soft = (0.40 + 0.12 * normals[:, 1] + 0.16 * (normals @ z))[face]
+        img[iy, ix] = np.multiply.outer((soft + 0.62 * lit) * np.where(edge, 0.55, 1.0), color)
+    return img.reshape(res[1], over, res[0], over, 3).mean((1, 3))
 
 
 def scene(g, show, f):
@@ -544,7 +549,7 @@ def cell(a):
         return img
     top = np.ones((96, res[0], 3))
     write(top, 8, 6, "%s %.2f" % (f["pose"], f["phase"]), 4)
-    write(top, 8, 46, "%.2fS  STEP %d  BALANCE %+.2f" % (f["t"], f["step"], f["balance"]))
+    write(top, 8, 46, "%.2fS STEP %d BALANCE %+.2f" % (f["t"], f["step"], f["balance"]))
     x0, x1, y = 8, res[0] - 8, 72
     mid, half = (x0 + x1) // 2, (x1 - x0) // 2
     top[y:y + 12, x0:x1] = (0.84, 0.86, 0.88)
@@ -574,7 +579,7 @@ def clip_frames(a):
     scenes, tall = a
     out = []
     for f in scenes:
-        img = cell((f, 0, tall, (360, 360)))
+        img = cell((f, 0, tall, (320, 320)))
         out.append((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8))
     return np.array(out)
 
