@@ -117,6 +117,7 @@ local input = Instance.new("RemoteEvent")
 input.Name = "ParapetInput"
 local rng = Random.new()
 local completed: {[Player]: number} = {}
+local falls: {[Player]: number} = {}
 local lastTest: {[Player]: number} = {}
 
 local function side(): number
@@ -154,7 +155,11 @@ local function forecast(distance: number, count: number, afterGap: boolean): For
 	return {events = events, speed = speed}
 end
 
-local function newRun(root: BasePart, i: number, height: number)
+local function newRun(root: BasePart, i: number, height: number, failures: number)
+	-- Two normal attempts by default. Only a fall consumes an attempt.
+	local steps = math.max(0, failures + 1 - C.EaseAfter)
+	local factor = math.max(C.EaseMin, 1 - steps*C.EaseStep)
+	local window = math.min(C.EaseWindowMax, C.Window + steps*C.EaseWindow)
 	local counts = C.GustCounts[i]
 	local count = rng:NextInteger(counts[1],counts[2])
 	local before = if i == 1 then Path.length(i) else Path.gap(i)-C.Approach
@@ -167,6 +172,7 @@ local function newRun(root: BasePart, i: number, height: number)
 		rainAt = if d < before then d else landing+d-before
 	end
 	return {
+		factor = factor, window = window,
 		root = root, i = i, height = height, d = 0, elapsed = 0,
 		balance = 0, lean = 0, drift = side(), move = Vector3.zero,
 		weather = forecast(before,math.max(0,count-1),false),
@@ -177,7 +183,7 @@ local function newRun(root: BasePart, i: number, height: number)
 		lastInput = -math.huge, lastJump = -math.huge, nextUpdate = 0,
 	}
 end
-type Run = typeof(newRun(nil :: any, 0, 0))
+type Run = typeof(newRun(nil :: any, 0, 0, 0))
 local runs: {[Player]: Run} = {}
 
 local function release(p: Player)
@@ -194,6 +200,7 @@ local function release(p: Player)
 end
 
 local function fall(p: Player, r: Run, direction: number)
+	falls[p] = (falls[p] or 0) + 1
 	local root = r.root
 	if direction == 0 then
 		local offset = if r.phase == "Leap" then C.Gap-C.MissInset else C.MissInset
@@ -216,6 +223,7 @@ local function onInput(p: Player, action: unknown, value: unknown)
 		if root and root:IsA("BasePart") and p:GetAttribute("QuestStep") == "Bridge" then
 			release(p)
 			_bridgeCheckpoint[p], _checkpointAt[p], completed[p] = 3, os.clock(), 3
+			falls[p] = nil
 			p:SetAttribute("BridgeCheckpoint",3)
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.CFrame = Path.frame(4,0)+Vector3.yAxis*BRIDGE.RESPAWN_HEIGHT_OFFSET
@@ -230,7 +238,7 @@ local function onInput(p: Player, action: unknown, value: unknown)
 	elseif action == "Jump" and (r.phase == "Approach" or (r.phase == "Leap" and r.i == 4))
 		and not r.pressed and now >= r.unlock and now-r.lastJump >= C.InputInterval then
 		r.lastJump = now
-		if now < r.deadline-C.Window then
+		if now < r.deadline-r.window then
 			r.unlock = now+C.Lock
 			input:FireClient(p,"Early",r.deadline)
 		elseif now <= r.deadline+C.Grace then
@@ -265,7 +273,7 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 		local cf = Path.frame(i,r.d)
 		local move = if now-r.lastInput < C.InputTimeout then r.move else Vector3.zero
 		r.balance, r.lean = Path.integrate(i,r.balance,r.lean,r.drift,move:Dot(cf.RightVector),
-			wet,if pushing then gust else 0,dt)
+			wet,if pushing then gust else 0,dt,r.factor)
 		if math.abs(r.balance) >= 1 then
 			fall(p,r,math.sign(r.balance))
 			return
@@ -313,7 +321,7 @@ local function advance(p: Player, r: Run, dt: number, now: number)
 	if now >= r.nextUpdate then
 		r.nextUpdate = now+C.ReplicateInterval
 		input:FireClient(p,"State",r.balance,gust,pushing,wet,r.root.CFrame,
-			i,r.lean,r.drift,r.phase == "Walk",now)
+			i,r.lean,r.drift,r.phase == "Walk",now,r.factor,r.window)
 	end
 end
 
@@ -336,7 +344,7 @@ local function stepRuns(dt: number)
 			if offset.Z <= 0 and offset.Z >= -C.EntryDepth and math.abs(offset.X) <= C.EntryWidth
 				and offset.Y >= 0 and offset.Y <= C.EntryHeight then
 				completed[p] = i-1
-				runs[p] = newRun(root,i,hum.HipHeight+root.Size.Y/2)
+				runs[p] = newRun(root,i,hum.HipHeight+root.Size.Y/2,falls[p] or 0)
 				root.AssemblyLinearVelocity = Vector3.zero
 				root.Anchored = true
 				p:SetAttribute("Balancing",true)
@@ -347,6 +355,7 @@ end
 
 local function initPlayer(player: Player)
 	release(player)
+	falls[player] = nil
 	completed[player] = 0
 	_bridgeCheckpoint[player] = 0
 	_checkpointAt[player] = os.clock()
@@ -356,6 +365,7 @@ end
 
 local function cleanupPlayer(player: Player)
 	release(player)
+	falls[player] = nil
 	completed[player], lastTest[player] = nil, nil
 	_bridgeCheckpoint[player] = nil
 	_checkpointAt[player] = nil
@@ -418,6 +428,7 @@ local function stepBridgeCheckpoints()
 				local dy = math.abs(pos.Y - cpMarker.Position.Y)
 				if flatDist <= cpRadius and dy <= 8 and enoughTravelTime(player, cpMarker, now) then
 					_checkpointAt[player] = now
+					falls[player] = nil
 					_bridgeCheckpoint[player] = nextIdx
 					player:SetAttribute("BridgeCheckpoint", nextIdx)
 				end
