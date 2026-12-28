@@ -15,8 +15,7 @@ return table.freeze({
 	ChooseRadius = 18,
 	TrialRadius = 19,
 	Leash = 33,
-	Windup = 1.25,
-	DefenseCue = 0.6, -- seconds before the displayed zero
+	Windup = 1.8,
 	SwipeDelay = 0.12, -- let a press at zero reach the server
 	DefenseWindow = 0.4, -- a press counts this long before the hit (each trial sets its own)
 	Rest = 1.2,
@@ -24,32 +23,70 @@ return table.freeze({
 	-- Attacks: count = chains to survive, chain = hits per chain, windup = first hit, quick = the hits after it,
 	--   window = how early a press counts, dash = share of dash-only sweeps, feint = share of fake-outs
 	--   (fooled = pressing on one costs a heart), fire = chance of a fire circle under you at the same time.
-	-- Sneak: sleep = seconds asleep, grace = seconds to stop. Fire: extra = extra circles. Stones: count = length.
+	-- Sneak: sleep = seconds of green, then StirTime of yellow, grace = seconds to stop once it is red.
+	-- Fire: extra = extra circles. Stones: count = length.
 	Trials = table.freeze({
 		Brown = {title = "Stand your ground", hearts = 3, chance = 1, tasks = {
-			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 1.15, quick = {0.7, 1}, window = 0.42},
+			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 2, quick = {1.5, 1.8}, window = 0.55},
 		}},
 		Green = {title = "Quiet steps", hearts = 3, chance = 0.9, tasks = {
-			{kind = "Sneak", count = 6, sleep = {1, 2.4}, grace = 0.5},
-			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.05, quick = {0.7, 1}, window = 0.4},
+			{kind = "Sneak", count = 6, sleep = {1, 2.4}, grace = 0.6},
+			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.9, quick = {1.4, 1.7}, window = 0.5},
 		}},
 		Navy = {title = "Claw and tail", hearts = 3, chance = 0.6, tasks = {
-			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1, quick = {0.65, 0.95}, window = 0.36, dash = 0.45, feint = 0.12},
+			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1.8, quick = {1.3, 1.6}, window = 0.48, dash = 0.45, feint = 0.12},
 		}},
 		Red = {title = "Dance with fire", hearts = 3, chance = 0.45, tasks = {
-			{kind = "Fire", count = 10, windup = 0.95, extra = 2},
-			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1, quick = {0.75, 1}, window = 0.36, dash = 0.3, fire = 0.4},
+			{kind = "Fire", count = 8, windup = 1.6, extra = 2},
+			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1.7, quick = {1.3, 1.6}, window = 0.45, dash = 0.3, fire = 0.4},
 		}},
 		White = {title = "The singing stones", hearts = 3, chance = 0.2, tasks = {
 			{kind = "Stones", count = 5}, {kind = "Stones", count = 6, fire = 1},
-			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 0.95, quick = {0.6, 0.95}, window = 0.33, dash = 0.4, feint = 0.25, fooled = true},
+			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 1.6, quick = {1.2, 1.5}, window = 0.42, dash = 0.4, feint = 0.25, fooled = true},
 		}},
 		Black = {title = "The long night", hearts = 3, chance = 0.05, tasks = {
-			{kind = "Sneak", count = 7, sleep = {0.8, 2}, grace = 0.42},
-			{kind = "Fire", count = 12, windup = 0.85, extra = 3},
+			{kind = "Sneak", count = 7, sleep = {0.8, 2}, grace = 0.5},
+			{kind = "Fire", count = 10, windup = 1.4, extra = 3},
 			{kind = "Stones", count = 7, fire = 1},
-			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 0.9, quick = {0.55, 0.95}, window = 0.3, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
+			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 1.45, quick = {1.05, 1.35}, window = 0.38, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
 		}},
+	}),
+	-- Before a new kind of task: a card (icon from ConfigUI.Images or a short symbol, at most 6 words), then slow practice without hearts.
+	-- Practice entries are tasks like the ones above; every entry is one try. No entry = card only.
+	CardTime = 2.6,
+	Cards = table.freeze({
+		Attacks = {icon = "Block", text = "Ring closes? Press Block!"},
+		AttacksDash = {icon = "Dash", text = "White: Block. Orange: Dash."},
+		Feint = {icon = "?", text = "Some are fakes. Wait!"},
+		Sneak = {icon = "Zz", text = "Green: grab. Red: freeze!"},
+		Fire = {icon = "Fire", text = "Leave before the circle fills!"},
+		Stones = {icon = "123", text = "Remember, then walk the order."},
+		StonesFire = {icon = "Fire", text = "Same again, but with fire!"},
+	}) :: {[string]: {icon: string, text: string}},
+	Practice = table.freeze({
+		Attacks = {{kind = "Attacks", count = 1, chain = {1, 1}, windup = 3, window = 0.8}},
+		AttacksDash = {
+			{kind = "Attacks", count = 1, chain = {1, 1}, windup = 3, window = 0.8},
+			{kind = "Attacks", count = 1, chain = {1, 1}, windup = 3, window = 0.8, dash = 1},
+		},
+		Sneak = {{kind = "Sneak", count = 1, sleep = {2.4, 2.4}, grace = 1}},
+		Fire = {{kind = "Fire", count = 1, windup = 2.8, extra = 0}},
+		Stones = {{kind = "Stones", count = 2}},
+	}) :: {[string]: {any}},
+	StirTime = 0.6, -- yellow "it stirs" before the dragon wakes
+	StoneShow = 0.75, -- each stone of the order shines this long...
+	StoneGap = 0.3, -- ...with this pause between them
+	StoneDim = Color3.fromRGB(70, 90, 120),
+	StoneBright = Color3.fromRGB(150, 230, 255),
+	StoneFire = 1.8, -- warning before fire while walking the stones
+	WrongPressShown = 0.9, -- only a wrong button this close to the hit is called wrong
+	-- How the danger is drawn on the ground (TrialController)
+	Marks = table.freeze({
+		LaneWidth = 7, LanePast = 3, -- claw: a lane that ends this many studs behind the player
+		LaneFollow = 0.25, -- it follows the player until this long before the hit
+		ArcAngle = 160, ArcPieces = 8, ArcPast = 4, -- tail: degrees, and studs beyond TrialRadius
+		Lift = 0.3, FlashTime = 0.35,
+		FlameHeight = 26, FlameTime = 0.7,
 	}),
 	DragonRoll = 300, -- seconds between rolls for which dragons are in the woods
 	ShowAllInStudio = true, -- testing: every dragon is there

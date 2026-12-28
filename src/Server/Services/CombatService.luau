@@ -85,7 +85,7 @@ export type Entity = {
 	pressuredBy: Entity?, -- who holds the initiative over this fighter
 	brokenUntil: number,
 	iframesUntil: number,
-	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?}?,
+	swipe: {opens: number, deadline: number, avoided: boolean, dash: boolean?, press: string?, presses: number}?,
 	dashReadyAt: number,
 
 	actionCount: number,
@@ -152,10 +152,19 @@ end
 -- Pressing too early pushes the start of the window back, so mashing does not work.
 local function recordTrialDefense(e: Entity, t: number, dashed: boolean)
 	local swipe = e.swipe
-	if not swipe or t > swipe.deadline or (swipe.dash ~= nil and swipe.dash ~= dashed) then return end
+	if not swipe or swipe.avoided or t > swipe.deadline then return end
+	if swipe.dash ~= nil and swipe.dash ~= dashed then
+		-- the wrong button never counts; long before the hit it is just moving around
+		if t >= swipe.deadline - QuestConfig.WrongPressShown then
+			swipe.press, swipe.presses = "Wrong", swipe.presses + 1
+		end
+		return
+	end
+	swipe.presses += 1
 	if t >= swipe.opens then
-		swipe.avoided = true
+		swipe.avoided, swipe.press = true, "Good"
 	else
+		swipe.press = "Early"
 		swipe.opens = math.max(swipe.opens, t + QuestConfig.EarlyPressPenalty)
 	end
 end
@@ -468,6 +477,24 @@ end
 local SHEATH_C0 = CFrame.new(-0.8, 0.1, -0.45) * CFrame.Angles(math.rad(-70), math.rad(-8), 0)
 local SHEATH_COOLDOWN = 0.4
 
+-- The handle goes through the middle of the fist and the guard rests against its front, for any hand size.
+-- toGuard = studs from the grip point (0.3 below the handle's centre) to the guard. Refitted when the hand is resized.
+local function gripInFist(sword: Model, hand: BasePart, weld: Weld, toGuard: number)
+	local function fit()
+		local place = CFrame.new(0, 0, toGuard - hand.Size.Z / 2 - Config.Sword.GUARD_GAP)
+		local handC0 = place * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
+		sword:SetAttribute("HandC0", handC0)
+		if weld.Part0 == hand then
+			weld.C0 = handC0
+		end
+	end
+	fit()
+	local resized = hand:GetPropertyChangedSignal("Size"):Connect(fit)
+	sword.Destroying:Once(function()
+		resized:Disconnect()
+	end)
+end
+
 local function giveSword(model: Model)
 	local hand = model:FindFirstChild("RightHand")
 	if not hand or not hand:IsA("BasePart") or model:FindFirstChild("WB_Sword") then
@@ -481,18 +508,14 @@ local function giveSword(model: Model)
 		local sword = template:Clone()
 		sword.Name = "WB_Sword"
 		local handle = sword:FindFirstChild("Handle") :: BasePart
-		-- Through the middle of the fist, with the guard resting against its front edge.
 		local guard = sword:FindFirstChild("Guard")
 		local toGuard = if guard and guard:IsA("BasePart") then (handle.Position - guard.Position).Magnitude - 0.3 else 0.714
-		local gripPos = Vector3.new(0, 0, toGuard - hand.Size.Z / 2 - Config.Sword.GUARD_GAP)
-		local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
 		local gripWeld = Instance.new("Weld")
 		gripWeld.Name = "GripWeld"
 		gripWeld.Part0 = hand
 		gripWeld.Part1 = handle
-		gripWeld.C0 = handC0
 		gripWeld.Parent = handle
-		sword:SetAttribute("HandC0", handC0)
+		gripInFist(sword, hand, gripWeld, toGuard)
 		sword:SetAttribute("BackSheath", true)
 		-- straight scabbard across the back (hilt over the right shoulder), sized to the blade
 		local hip = model:FindFirstChild("UpperTorso")
@@ -552,13 +575,9 @@ local function giveSword(model: Model)
 		w.Parent = p1
 		return w
 	end
-	local grip = hand:FindFirstChild("RightGripAttachment")
-	local gripPos = if grip and grip:IsA("Attachment") then grip.Position else Vector3.new(0, -0.16, 0)
-	-- Rotate the handle so its -Y (toward the blade) lines up with the hand's -Z.
-	local handC0 = CFrame.new(gripPos) * CFrame.Angles(math.rad(90), 0, 0) * CFrame.new(0, 0.3, 0)
-	local gripWeld = weld(hand, handle, handC0)
+	local gripWeld = weld(hand, handle, CFrame.identity)
 	gripWeld.Name = "GripWeld"
-	sword:SetAttribute("HandC0", handC0)
+	gripInFist(sword, hand, gripWeld, 0.3)
 	-- Scabbard on the left hip (stays there; the sword slides in when sheathed)
 	local hip = model:FindFirstChild("LowerTorso")
 	if hip and hip:IsA("BasePart") then
@@ -696,8 +715,16 @@ end
 function CombatService.armTrialSwipe(model: Model, deadline: number, window: number, dash: boolean?)
 	local e = _entities[model]
 	if e and current(e) then
-		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash}
+		e.swipe = {opens = deadline - window, deadline = deadline, avoided = false, dash = dash, press = nil, presses = 0}
 	end
+end
+
+-- The last press for the armed swipe ("Good", "Early", "Wrong" or nil) and how many there were.
+function CombatService.trialPress(model: Model): (string?, number)
+	local e = _entities[model]
+	local swipe = e and e.swipe
+	if not swipe then return nil, 0 end
+	return swipe.press, swipe.presses
 end
 
 function CombatService.avoidTrialSwipe(model: Model, deadline: number): boolean
@@ -1051,7 +1078,7 @@ local function onAction(player: Player, action: unknown)
 	end
 	local t = now()
 
-	if player:GetAttribute("Mounted") == true and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
+	if (player:GetAttribute("Mounted") or player:GetAttribute("Balancing")) and action ~= Net.Actions.DefendUp and action ~= Net.Actions.SprintOff then
 		return
 	end
 
@@ -1090,10 +1117,6 @@ local function onAction(player: Player, action: unknown)
 		e.lessonPressAt = if QuestConfig.LessonPressIgnoresCooldown then t else e.defendPressAt
 		local step = player:GetAttribute("QuestStep")
 		if step == "Trial" then
-			local swipe = e.swipe
-			if swipe and t < swipe.opens then
-				player:SetAttribute("QuestText", "Wait a moment, then press once!")
-			end
 			if e.lessonPressAt then recordTrialDefense(e, t, false) end
 		elseif step == "Yard" and not e.defendPressAt then
 			player:SetAttribute("YardCooldownHintUntil", t + QuestConfig.YardCooldownHintSeconds)

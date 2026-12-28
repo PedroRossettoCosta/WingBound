@@ -48,7 +48,126 @@ def shown_from_behind(w, a, b, target=False):
 def load_clip(name):
     t = open(os.path.join(rt.REPO, "src/Shared/Mocap", name + ".luau")).read()
     rows = [[float(x) for x in m.split(",") if x.strip()] for m in re.findall(r"\{([^{}]*)\}", t[t.index("frames = {") + 10:])]
-    return np.array(rows), float(re.search(r"fps = ([\d.]+)", t).group(1))
+    rows, grip = np.array(rows), rt.grip_from_module(name)
+    blade = -grip.r[:, 1]
+    if -blade[2] > 0.5:
+        rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in close_fist([quat_to_mat(r[WRIST:WRIST + 4]) for r in rows], blade)]
+    return rows, float(re.search(r"fps = ([\d.]+)", t).group(1))
+
+
+WRIST = rt.JOINT_ORDER.index("RightWrist") * 4
+SWORD = (0.66, 4.73)  # WB_StraightSword from the grip point: guard, tip
+HAND_DEPTH = 1.0  # the Sparring Partner's; the game fits the sword to every hand
+
+
+def fist_grip(depth=HAND_DEPTH):
+    """gripInFist (CombatService.luau) and FIST_GRIP (MocapPlayer.luau): blade along the hand's -Z, guard on the front of the fist"""
+    return rt.CF(np.array([[1.0, 0, 0], [0, 0, -1], [0, 1, 0]]), np.array([0, 0, 0.714 - depth / 2 - 0.05]))
+
+
+def between(a, b):
+    v, c = np.cross(a, b), a @ b
+    K = np.array([[0, -v[2], v[1]], [v[2], 0, -v[0]], [-v[1], v[0], 0]])
+    return np.eye(3) + K + K @ K / (1 + c)
+
+
+def close_fist(wrists, blade, steps=48, reach=8, calm=5):
+    """closeFist (MocapPlayer.luau): turn the hand until the blade leaves it straight ahead, rolled so the wrist bends least"""
+    base = [w @ between(np.array([0, 0, -1.0]), blade) for w in wrists]
+    step, idx = 2 * np.pi / steps, np.arange(steps)
+    cost, back, twist = np.zeros(steps), [], []
+    for f, b in enumerate(base):
+        if f:
+            d = base[f - 1].T @ b
+            spin = np.arctan2(d[1, 0] - d[0, 1], d[0, 0] + d[1, 1])
+            moves = int(np.floor(spin / step + 0.5)) + np.arange(-reach, reach + 1)
+            total = cost[(idx[:, None] + moves) % steps] + calm * (spin - moves * step) ** 2
+            pick = total.argmin(1)
+            cost = total[idx, pick]
+            back.append(moves[pick])
+            twist.append(spin)
+        cost = cost + np.arccos(np.clip(b[1, 1] * np.cos(idx * step) - b[1, 0] * np.sin(idx * step), -1, 1)) ** 2
+    at = cost.argmin()
+    rolls = [at * step]
+    for b in back[::-1]:
+        rolls.append(rolls[-1] + b[at] * step)
+        at = (at + b[at]) % steps
+    rolls, twist = np.array(rolls[::-1]), np.array(twist)
+    for _ in range(3):
+        rolls[1:-1] = rolls[1:-1] / 2 + (rolls[:-2] - twist[:-1] + rolls[2:] + twist[1:]) / 4
+    return [b @ rot(0, x) for b, x in zip(base, rolls)]
+
+
+# ---- ArmIK.luau; everything in UpperTorso space
+def arm(side):
+    s = rt.att("UpperTorso", side + "Shoulder")
+    return dict(s=s, u=rt.att(side + "UpperArm", side + "Elbow") - rt.att(side + "UpperArm", side + "Shoulder"),
+                f=rt.att(side + "LowerArm", side + "Wrist") - rt.att(side + "LowerArm", side + "Elbow"), c=-rt.att(side + "Hand", side + "Wrist"))
+
+
+ARMS = {"Right": arm("Right"), "Left": arm("Left")}
+
+
+def arm_reach(a, bend):
+    return np.linalg.norm(a["u"] + rot(bend, 0) @ a["f"])
+
+
+def across(v, to, other):
+    p = v - to * (v @ to)
+    return unit(p if np.linalg.norm(p) >= 1e-3 else other - to * (other @ to))
+
+
+def arm_solve(a, target, blade, pole):
+    to = target - a["s"]
+    d = np.clip(np.linalg.norm(to), arm_reach(a, np.radians(150)) + 0.01, arm_reach(a, 0) - 0.005)
+    lo, hi = 0, np.pi * 0.85
+    for _ in range(18):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if arm_reach(a, mid) > d else (lo, mid)
+    elbow = rot((lo + hi) / 2, 0)
+
+    def frame(p, s):
+        return np.stack([p, s, np.cross(p, s)], 1)
+    a1, b1 = unit(a["u"] + elbow @ a["f"]), unit(to)
+    shoulder = frame(b1, across(pole, b1, unit(np.array([0, -1, 0.3])))) @ frame(a1, across(a["u"], a1, np.array([0, 0, 1.0]))).T
+    z = -unit(blade)
+    y = across(-unit(shoulder @ elbow @ a["f"]), z, np.array([0, 1.0, 0]))
+    return shoulder, elbow, (shoulder @ elbow).T @ np.stack([np.cross(y, z), y, z], 1)
+
+
+def fist(a, s, e, w):
+    """middle of the hand and how it is turned"""
+    return a["s"] + s @ (a["u"] + e @ a["f"]) + s @ e @ w @ a["c"], s @ e @ w
+
+
+ARM_JOINTS = {s: [rt.JOINT_ORDER.index(s + j) * 4 for j in ("Shoulder", "Elbow", "Wrist")] for s in ("Right", "Left")}
+
+
+def hold_handle(row, memo, first=0.45, last=0.8, near=0.4, far=0.7):
+    """holdHandle (AnimController.luau): the left fist closes around the handle when the clip brings it near"""
+    right, (s, e, w) = ([quat_to_mat(row[i:i + 4]) for i in ARM_JOINTS[n]] for n in ("Right", "Left"))
+    a, (p, h), (q, hand) = ARMS["Left"], fist(ARMS["Right"], *right), fist(ARMS["Left"], s, e, w)
+    back, wrist = h[:, 2], q - hand @ a["c"]
+    goal = p + back * np.clip((q - p) @ back, first, last)
+    k = memo["hold"] = memo.get("hold", 0) + (smooth((far - np.linalg.norm(q - goal)) / (far - near)) - memo.get("hold", 0)) * 14 / FPS
+    if k < 0.01:
+        memo.pop("side", None)
+        return row
+    palm = hand[:, 2]
+    side = memo.setdefault("side", -1 if palm @ back < 0 else 1)
+    hand = turn(np.eye(3), between(palm, back * side), k) @ hand
+    to = wrist + (goal - hand @ a["c"] - wrist) * k - a["s"]
+    fore, L1, L2 = e @ a["f"], np.linalg.norm(a["u"]), np.linalg.norm(a["f"])
+    ax = np.cross(a["u"], fore)
+    ax = unit(ax) if np.linalg.norm(ax) > 1e-3 else np.array([1.0, 0, 0])
+    b = np.arccos(np.clip((to @ to - L1 ** 2 - L2 ** 2) / (2 * L1 * L2), -0.85, 0.999)) - np.arccos(np.clip(a["u"] @ fore / L1 / L2, -1, 1))
+    K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]])
+    e = (np.eye(3) + np.sin(b) * K + (1 - np.cos(b)) * K @ K) @ e
+    s = between(unit(s @ (a["u"] + e @ a["f"])), unit(to)) @ s
+    row = row.copy()
+    for i, m in zip(ARM_JOINTS["Left"], (s, e, (s @ e).T @ hand)):
+        row[i:i + 4] = mat_to_quat(m)
+    return row
 
 
 def load_set(name):
@@ -343,6 +462,7 @@ def play(S, rows, fps, attacks, guard, move=None):
     cur, prev_t, last, linger = None, 0.0, None, -9
     pos, queue = np.zeros(3), [np.zeros(3)] * int(move["lag"])
     todo = list(attacks)
+    held = {}
     memo, turn_from, spin, turn_spin, last_yaw, limit_spin = {}, None, 0, 0, None, clip_feet_config()["SPIN_SPEED"]
     for f in range(int(end * FPS)):
         now = f / FPS
@@ -395,6 +515,7 @@ def play(S, rows, fps, attacks, guard, move=None):
         if feet:
             clip = (feet.C["MAX_ERROR"] + limit, phase) if S["clip_feet"] and key != "idle" else None
             shown = feet.step(shown, pos, vel, 1 / FPS, clip, key == "idle")
+        shown = hold_handle(shown, held)
         out.append(shown)
         zs.append(pos)
         pos = pos + vel / FPS
@@ -406,7 +527,7 @@ def measure(rows, zs, ev, grip):
     blade = []
     for w in W:
         s = w["RightHand"] * grip
-        a, b = (s.p - s.r[:, 1] * g for g in rt.GAME_BLADE)
+        a, b = (s.p - s.r[:, 1] * g for g in SWORD)
         blade.append((a, b))
     bad = [i for i, (a, b) in enumerate(blade) if any(rt.seg_box_hits(a, b, W[i][p], h) for p, h in BOXES.items())]
     for p, h in LIMBS.items():
@@ -484,7 +605,7 @@ def main():
                 lag=opt("--lag", 1), raw="--raw-feet" in sys.argv)
     S = load_set(name)
     rows, fps = load_clip(S["clip"])
-    grip = rt.grip_from_module(S["clip"])
+    grip = fist_grip()
     guard = rows[0]
     plans = {"fast": [(0.3 + i * 25 / 60, "light", i + 1) for i in range(5)], "slow": [(0.3 + i * 0.9, "light", i + 1) for i in range(5)], "heavy": [(0.3, "heavy", 0)]}
     plans = plans if mode == "all" else {mode: plans[mode]}

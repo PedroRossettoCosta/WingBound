@@ -236,7 +236,7 @@ local function styleTrail(trail: Trail, strong: boolean)
 	})
 end
 local ATTACK_EXAGGERATION = 1.1 -- body poses of attacks pushed past authored values
-local GRIP_HANDLE_OFFSET = 0.5 -- left wrist sits this far down the handle from the right wrist
+local GRIP_HANDLE_OFFSET = 0.5 -- left fist sits this far down the handle from the right fist
 local DEFAULT_POLE_R = Vector3.new(0.45, -1, 0.45).Unit
 local DEFAULT_POLE_L = Vector3.new(-0.5, -1, 0.3).Unit
 local LUNGE_START = 0.6 -- your own lunge runs from 0.6W to W
@@ -280,6 +280,8 @@ type State = {
 	joints: { [string]: Instance },
 	rigR: ArmIK.Rig?,
 	rigL: ArmIK.Rig?,
+	balanceWeight: number?,
+	balanceLean: number?,
 	lastWritten: { [string]: CFrame },
 	smoothed: { [string]: CFrame },
 	action: Action?,
@@ -788,37 +790,96 @@ local function throwArm(state: State, elapsed: number)
 	turn("RightElbow", Impact.ParryElbow)
 end
 
--- Where the handle sits in the fist comes from the server (HandC0, fitted to the hand); how it is turned from the clip.
-local function clipGrip(sword: Instance, clip: MocapPlayer.Clip): CFrame
-	local hand = sword:GetAttribute("HandC0")
-	local place = if typeof(hand) == "CFrame" then (hand * CFrame.new(0, -0.3, 0)).Position else clip.grip.Position
-	return clip.grip.Rotation + place
-end
-
-local function setMocapGrip(model: Model, clip: MocapPlayer.Clip?)
+-- The sword's weld while it is in the hand (the server moves it to the back), and how it sits in the fist (HandC0).
+local function handGrip(model: Model): (Weld?, CFrame?)
 	local sword = model:FindFirstChild("WB_Sword")
 	local handle = sword and sword:FindFirstChild("Handle")
 	local weld = handle and handle:FindFirstChild("GripWeld")
-	if not (sword and weld and weld:IsA("Weld")) or weld.Part0 ~= model:FindFirstChild("RightHand") then
-		return
+	local grip = sword and sword:GetAttribute("HandC0")
+	if weld and weld:IsA("Weld") and typeof(grip) == "CFrame" and weld.Part0 == model:FindFirstChild("RightHand") then
+		return weld, grip
 	end
-	-- handle centre sits 0.3 toward the pommel (+Y) from the grip point
-	weld.C0 = if clip then clipGrip(sword, clip) * CFrame.new(0, 0.3, 0) else (sword:GetAttribute("HandC0") :: CFrame?) or weld.C0
+	return nil, nil
+end
+
+-- Middle of a hand, seen from its wrist.
+local function handCentre(model: Model, side: string): Vector3
+	local hand = model:FindFirstChild(side .. "Hand")
+	local wrist = hand and hand:FindFirstChild(side .. "WristRigAttachment")
+	return if wrist and wrist:IsA("Attachment") then -wrist.Position else Vector3.new(0, -0.13, 0)
+end
+
+-- Left arm that closes the left fist around the handle, along studs behind the right fist.
+local function leftOnHandle(state: State, sR: CFrame, eR: CFrame, wR: CFrame, along: number, pole: Vector3): (CFrame, CFrame, CFrame)
+	local rigR, rigL = state.rigR :: ArmIK.Rig, state.rigL :: ArmIK.Rig
+	local hand = (sR * eR * wR).Rotation
+	local fist = rigR.shoulder + sR.Rotation * (rigR.u0 + eR.Rotation * rigR.f0) + hand * handCentre(state.model, "Right")
+	local blade = hand * Vector3.new(0, 0, -1)
+	local goal, centre = fist - blade * along, handCentre(state.model, "Left")
+	local sL, eL, wL = ArmIK.solve(rigL, goal, blade, pole)
+	for _ = 1, 2 do -- the wrist sits beside the handle: where depends on how the hand turns
+		sL, eL, wL = ArmIK.solve(rigL, goal - (sL * eL * wL).Rotation * centre, blade, pole)
+	end
+	return sL, eL, wL
+end
+
+-- Clips bring the left hand near the handle, not onto it (every avatar is built differently). Close it when it is near:
+-- the clip's own arm bends a little more or less and swings over, so nothing flips.
+local HOLD_FROM, HOLD_TO = 0.45, 0.8 -- studs behind the right fist where the left hand may hold
+local HOLD_NEAR, HOLD_FAR = 0.4, 0.7 -- studs from the handle: fully on it / left alone
+local HOLD_SPEED = 14 -- how fast it closes and lets go
+local function holdHandle(state: State, pose: { [string]: CFrame }, dt: number): { [string]: CFrame }
+	local rigR, rigL = state.rigR, state.rigL
+	local sR, eR, wR, sL, eL, wL = pose.RightShoulder, pose.RightElbow, pose.RightWrist, pose.LeftShoulder, pose.LeftElbow, pose.LeftWrist
+	if not (rigR and rigL and sR and eR and wR and sL and eL and wL) then
+		return pose
+	end
+	local hand = (sR * eR * wR).Rotation
+	local fist = rigR.shoulder + sR.Rotation * (rigR.u0 + eR.Rotation * rigR.f0) + hand * handCentre(state.model, "Right")
+	local leftHand, centre = (sL * eL * wL).Rotation, handCentre(state.model, "Left")
+	local wrist = rigL.shoulder + sL.Rotation * (rigL.u0 + eL.Rotation * rigL.f0)
+	local left = wrist + leftHand * centre
+	local back = hand * Vector3.new(0, 0, 1)
+	local goal = fist + back * math.clamp((left - fist):Dot(back), HOLD_FROM, HOLD_TO)
+	local k = math.clamp((HOLD_FAR - (left - goal).Magnitude) / (HOLD_FAR - HOLD_NEAR), 0, 1)
+	local s = state :: any
+	s.holdW = (s.holdW or 0) + (k * k * (3 - 2 * k) - (s.holdW or 0)) * math.min(1, dt * HOLD_SPEED)
+	k = s.holdW
+	if k < 0.01 then
+		s.holdSide = nil
+		return pose
+	end
+	-- hand: in line with the handle
+	local palm = leftHand * Vector3.new(0, 0, 1)
+	s.holdSide = s.holdSide or (if palm:Dot(back) < 0 then -1 else 1) -- never turns over while it holds
+	local line = back * s.holdSide
+	leftHand = CFrame.identity:Lerp(CFrame.fromRotationBetweenVectors(palm, line), k) * leftHand
+	local to = wrist:Lerp(goal - leftHand * centre, k) - rigL.shoulder
+	-- elbow: open or close until the wrist is that far away
+	local fore = eL.Rotation * rigL.f0
+	local axis = rigL.u0:Cross(fore)
+	axis = if axis.Magnitude > 1e-3 then axis.Unit else Vector3.xAxis
+	local reach = math.clamp((to.Magnitude ^ 2 - rigL.L1 ^ 2 - rigL.L2 ^ 2) / (2 * rigL.L1 * rigL.L2), -0.85, 0.999)
+	local bend = math.acos(reach) - rigL.u0:Angle(fore)
+	local elbow = CFrame.fromAxisAngle(axis, bend) * eL.Rotation
+	-- shoulder: swing the arm over to it
+	local shoulder = CFrame.fromRotationBetweenVectors((sL.Rotation * (rigL.u0 + elbow * rigL.f0)).Unit, to.Unit) * sL.Rotation
+	local out = table.clone(pose)
+	out.LeftShoulder, out.LeftElbow, out.LeftWrist = shoulder, elbow, (shoulder * elbow):Inverse() * leftHand
+	return out
 end
 
 -- Cutting edge first: during an attack, roll the sword around its own blade axis so the edge (the blade's
 -- width, along the handle's Z) leads the swing instead of slapping with the flat. Eases back afterwards.
-local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: boolean, dt: number)
+local function updateEdgeRoll(state: State, attacking: boolean, dt: number)
 	local model = state.model
+	local weld, grip = handGrip(model)
+	local handle = weld and weld.Part1
 	local sword = model:FindFirstChild("WB_Sword")
-	local handle = sword and sword:FindFirstChild("Handle")
-	local weld = handle and handle:FindFirstChild("GripWeld")
 	local blade = sword and sword:FindFirstChild("Blade")
 	local tipAtt = blade and blade:FindFirstChild("WB_TrailTip")
-	if not (sword and handle and handle:IsA("BasePart") and weld and weld:IsA("Weld") and tipAtt and tipAtt:IsA("Attachment")) then
-		return
-	end
-	if weld.Part0 ~= model:FindFirstChild("RightHand") then
+	if not (weld and grip and handle and tipAtt and tipAtt:IsA("Attachment")) then
+		(state :: any).edgeRoll = nil
 		return
 	end
 	local s = state :: any
@@ -840,10 +901,11 @@ local function updateEdgeRoll(state: State, clip: MocapPlayer.Clip, attacking: b
 			roll += residual * math.min(1, dt * MOCAP_EDGE_FOLLOW)
 		end
 	elseif not attacking then
-		roll += (0 - roll) * math.min(1, dt * 6)
+		-- double-edged: half a turn looks the same, so rest at the nearest one
+		roll += (math.round(roll / math.pi) * math.pi - roll) * math.min(1, dt * 6)
 	end
 	s.edgeRoll, s.edgePrevTip = roll, tip
-	weld.C0 = clipGrip(sword, clip) * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, roll, 0)
+	weld.C0 = grip * CFrame.Angles(0, roll, 0)
 end
 
 -- Combo finisher thrust (IK sword arm on top of the idle stance), timed to the server windup/recovery:
@@ -1193,16 +1255,13 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		FootLock.reset(state.model)
 	end
 
+	pose = holdHandle(state, pose, dt)
 	for name, cf in target do
 		local jointPose = pose[name] or cf
 		if name == "Root" then jointPose += Vector3.xAxis * impactOffset(state, dt) end
 		writeJoint(state, name, jointPose)
 	end
-	if not s.mocapGrip then
-		setMocapGrip(state.model, combo)
-		s.mocapGrip = true
-	end
-	updateEdgeRoll(state, combo, action ~= nil, dt)
+	updateEdgeRoll(state, action ~= nil, dt)
 	return true
 end
 
@@ -1548,6 +1607,7 @@ end
 -- Right arm by IK through keyframes in UpperTorso space (+X right, +Y up, -Z forward, +Z back), timed on the
 -- server clock so the hand is on the hilt exactly when the server moves the sword between back and hand.
 -- Blade swings through the back plane and over the shoulder, so it stays clear of the body.
+-- "wrist" in the keys is the point of the handle inside the fist; applySheathOverlay finds the wrist from it.
 type SheathKey = { t: number, wrist: Vector3, blade: Vector3 }
 local SW = Config.Sword
 local _sheathKeys: { draw: { SheathKey }, sheathe: { SheathKey } }? = nil
@@ -1615,14 +1675,33 @@ local function applySheathOverlay(state: State, serverNow: number)
 		w = 1 - (k - keys[#keys].t) / (1 - keys[#keys].t) -- ramp out into whatever pose follows
 	end
 	w = math.clamp(w, 0, 1)
-	local sR, eR, wR = ArmIK.solve(rig, wrist, blade, Vector3.new(1, 0.3, 0.3).Unit)
-	-- if the sword is in the hand, aim the actual blade (its axis in hand space comes from the grip weld)
+	local pole = Vector3.new(1, 0.3, 0.3).Unit
 	local sword = state.model:FindFirstChild("WB_Sword")
-	local handle = sword and sword:FindFirstChild("Handle")
-	local weld = handle and handle:FindFirstChild("GripWeld")
-	if weld and weld:IsA("Weld") and weld.Part0 == state.model:FindFirstChild("RightHand") then
-		local bladeInHand = (weld.C0.Rotation * Vector3.new(0, -1, 0)).Unit
-		wR = wR * CFrame.fromRotationBetweenVectors(bladeInHand, Vector3.new(0, 0, -1))
+	local held = sword and sword:GetAttribute("HandC0")
+	local grip = if typeof(held) == "CFrame" then held else CFrame.Angles(math.rad(90), 0, 0)
+	local inFist = handCentre(state.model, "Right") + (grip * CFrame.new(0, -0.3, 0)).Position
+	local sR, eR, wR = ArmIK.solve(rig, wrist, blade, pole)
+	for _ = 1, 2 do
+		sR, eR, wR = ArmIK.solve(rig, wrist - (sR * eR * wR).Rotation * inFist, blade, pole)
+	end
+	-- On the back the sword lies flat, in the fist its edge follows the forearm: roll from one to the other while it moves,
+	-- so it does not jump when it changes hands.
+	local weld = handGrip(state.model)
+	if weld then
+		local inHand = (sR * eR * wR).Rotation * grip.Rotation
+		local flat = inHand:VectorToObjectSpace(SW.BACK_SHEATH_C0.ZVector)
+		local roll = math.atan2(flat.X, flat.Z)
+		roll -= math.round(roll / math.pi) * math.pi -- double-edged
+		if act.draw then
+			act.roll = act.roll or roll
+			local from = SW.DRAW_GRAB / SW.DRAW_TIME
+			local u = math.clamp((k - from) / (keys[#keys].t - from), 0, 1)
+			roll = act.roll * (1 - u * u * (3 - 2 * u))
+		else
+			local u = math.clamp(k / (SW.SHEATHE_INSERT / SW.SHEATHE_TIME), 0, 1)
+			roll *= u * u * (3 - 2 * u)
+		end
+		weld.C0 = grip * CFrame.Angles(0, roll, 0)
 	end
 	for name, ik in { RightShoulder = sR, RightElbow = eR, RightWrist = wR } do
 		local joint = state.joints[name]
@@ -1708,12 +1787,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 				setHeld(model, "Idle", false, 0)
 				return
 			end
-			if (state :: any).mocapGrip then
-				setMocapGrip(model, nil)
-				;(state :: any).mocapGrip = false
-			end
-		elseif (state :: any).mocapGrip then
-			(state :: any).mocapGrip = false
+			updateEdgeRoll(state, false, dt) -- block, parry, stagger: the last swing's roll eases out
 		end
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
@@ -1842,9 +1916,7 @@ function applySwordArms(state: State, actionPose: Compiled?, actionW: number, to
 	-- ----- left hand joins the handle -----
 	local rigL = state.rigL
 	if grip > 0.01 and rigL then
-		local wristPos = rigR.shoulder + sR * (rigR.u0 + eR * rigR.f0)
-		local handle = wristPos - bladeT * GRIP_HANDLE_OFFSET
-		local sL, eL, wL = ArmIK.solve(rigL, handle, bladeT, toTorso * DEFAULT_POLE_L)
+		local sL, eL, wL = leftOnHandle(state, sR, eR, wR, GRIP_HANDLE_OFFSET, toTorso * DEFAULT_POLE_L)
 		local function mix(name: string, ik: CFrame)
 			local joint = state.joints[name]
 			if joint then
@@ -1900,6 +1972,41 @@ local function sitInSaddle(state: State, dt: number)
 	s.mocapKey, s.mocapPrevAction, s.mocapLingerUntil, s.lastStrike = nil, nil, nil, nil -- blend from the seat afterwards
 end
 
+-- T-053. Keep walk cadence while shortening strides. Yield to combat on draw.
+local function stepBalance(state: State, dt: number): boolean
+	local value = state.model:GetAttribute("Balance")
+	local active = typeof(value) == "number" and value == value
+	if not active and not state.balanceWeight then return false end
+	if state.model:GetAttribute("HasSword") == true then
+		state.balanceWeight, state.balanceLean = nil, nil
+		return false
+	end
+	local k = 1 - math.exp(-16 * dt)
+	local weight = state.balanceWeight or 0
+	weight += ((if active then 1 else 0) - weight) * k
+	local lean = state.balanceLean or 0
+	if active then
+		lean += (math.clamp(value :: number, -1, 1) - lean) * k
+	end
+	local done = not active and weight < 0.005
+	state.balanceWeight = if done then nil else weight
+	state.balanceLean = if done then nil else lean
+	if state.trail then state.trail.Enabled = false end
+	FootLock.reset(state.model)
+	for name, target in Poses.balance(lean, os.clock() * 10) do
+		local joint = state.joints[name]
+		if joint then
+			local walk: CFrame = (joint :: any).Transform
+			if walk == state.lastWritten[name] then walk = CFrame.identity end
+			if Poses.LOWER_BODY[name] then
+				target = walk:Lerp(CFrame.identity, 0.45) * target
+			end
+			writeJoint(state, name, if done then walk else walk:Lerp(target, weight))
+		end
+	end
+	return not done
+end
+
 local function onStep(dt: number)
 	local serverNow = Workspace:GetServerTimeNow()
 	local clockNow = os.clock()
@@ -1929,6 +2036,7 @@ local function onStep(dt: number)
 			sitInSaddle(state, dt)
 			continue
 		end
+		if stepBalance(state, dt) then continue end
 		local reaction = state.impact
 		local parry = state.parry
 		if (parry and clockNow < parry.release) or (reaction and clockNow < reaction.release) then
@@ -2170,6 +2278,8 @@ function AnimController:Init() end
 function AnimController:Start()
 	Net.get("CombatFX").OnClientEvent:Connect(onFx)
 	RunService.PreSimulation:Connect(onStep)
+	-- the sword clips are ready before the first draw; other styles load the same way when they are picked
+	task.spawn(MocapPlayer.prepare, { MOCAP_SET.idle, MOCAP_SET.run, SwordSets.current(nil).clip, MOCAP_SET.combo, MOCAP_SET.walkFwd, MOCAP_SET.walkLeft })
 end
 
 return AnimController

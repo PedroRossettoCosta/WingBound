@@ -96,4 +96,148 @@ function UISkin.shine(fill: GuiObject)
 	gradient.Parent = fill
 end
 
+local TRIAL = ConfigUI.Trial
+
+local function text(parent: Instance, content: string, size: number): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBlack
+	label.Text = content
+	label.TextSize = size
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextStrokeColor3 = ConfigUI.Colors.Outline
+	label.TextStrokeTransparency = 0
+	label.Parent = parent
+	return label
+end
+
+export type TrialRow = {
+	set: (self: TrialRow, hearts: number, maxHearts: number, done: number, total: number) -> (),
+	show: (self: TrialRow, on: boolean) -> (),
+	destroy: (self: TrialRow) -> (),
+}
+
+-- Big hearts and progress pips at the top of the screen. Hidden until show(true).
+-- The parent should be a ScreenGui with IgnoreGuiInset = true.
+function UISkin.trialRow(parent: Instance): TrialRow
+	local row = Instance.new("Frame")
+	row.Name = "TrialRow"
+	row.AnchorPoint = Vector2.new(0.5, 0)
+	row.Position = UDim2.new(0.5, 0, 0, TRIAL.RowY)
+	row.Size = UDim2.fromOffset(0, TRIAL.RowHeight)
+	row.AutomaticSize = Enum.AutomaticSize.X
+	row.Visible = false
+	UISkin.plate(row, 2)
+	Instance.new("UICorner").Parent = row
+	local padding = Instance.new("UIPadding")
+	padding.PaddingLeft, padding.PaddingRight = UDim.new(0, 10), UDim.new(0, 10)
+	padding.Parent = row
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = row
+	row.Parent = parent
+
+	local hearts: { TextLabel } = {}
+	local pips: { Frame } = {}
+	local gap = Instance.new("Frame")
+	gap.BackgroundTransparency = 1
+	gap.Size = UDim2.fromOffset(14, 1)
+	gap.LayoutOrder = 100
+	gap.Parent = row
+
+	local api = {}
+	function api.set(_: TrialRow, have: number, maxHearts: number, done: number, total: number)
+		for i = 1, math.max(maxHearts, #hearts) do
+			local heart = hearts[i]
+			if not heart then
+				heart = text(row, "♥", TRIAL.HeartSize)
+				heart.Size = UDim2.fromOffset(TRIAL.HeartSize, TRIAL.RowHeight)
+				heart.LayoutOrder = i
+				hearts[i] = heart
+			end
+			heart.Visible = i <= maxHearts
+			heart.TextColor3 = if i <= have then TRIAL.Heart else TRIAL.Empty
+		end
+		gap.Visible = total > 0
+		for i = 1, math.max(total, #pips) do
+			local pip = pips[i]
+			if not pip then
+				pip = Instance.new("Frame")
+				pip.Size = UDim2.fromOffset(TRIAL.PipSize, TRIAL.PipSize)
+				pip.LayoutOrder = 100 + i
+				pip.BorderSizePixel = 0
+				local corner = Instance.new("UICorner")
+				corner.CornerRadius = UDim.new(1, 0)
+				corner.Parent = pip
+				pip.Parent = row
+				pips[i] = pip
+			end
+			pip.Visible = i <= total
+			pip.BackgroundColor3 = if i <= done then ConfigUI.Colors.Gold else TRIAL.Empty
+		end
+	end
+	function api.show(_: TrialRow, on: boolean)
+		row.Visible = on
+	end
+	function api.destroy(_: TrialRow)
+		row:Destroy()
+	end
+	return api
+end
+
+export type TaskCard = {
+	show: (self: TaskCard, icon: string, words: string) -> (),
+	hide: (self: TaskCard) -> (),
+	destroy: (self: TaskCard) -> (),
+}
+
+-- What to do, in at most six words. icon is a name in ConfigUI.Images ("Block", "Dash", ...),
+-- or any short symbol, which is shown as text. Does not block input.
+function UISkin.taskCard(parent: Instance): TaskCard
+	local card = Instance.new("Frame")
+	card.Name = "TaskCard"
+	card.AnchorPoint = Vector2.new(0.5, 0)
+	card.Position = UDim2.new(0.5, 0, 0, TRIAL.CardY)
+	card.Size = UDim2.fromOffset(TRIAL.CardWidth, TRIAL.CardHeight)
+	card.Visible = false
+	UISkin.plate(card, 2)
+	Instance.new("UICorner").Parent = card
+	local side = TRIAL.CardHeight - 8
+
+	local picture = Instance.new("ImageLabel")
+	picture.BackgroundTransparency = 1
+	picture.Position = UDim2.fromOffset(6, 4)
+	picture.Size = UDim2.fromOffset(side, side)
+	picture.ScaleType = Enum.ScaleType.Fit
+	picture.Parent = card
+	local symbol = text(card, "", TRIAL.CardText + 8)
+	symbol.Position = picture.Position
+	symbol.Size = picture.Size
+
+	local label = text(card, "", TRIAL.CardText)
+	label.Position = UDim2.fromOffset(side + 12, 2)
+	label.Size = UDim2.new(1, -side - 18, 1, -4)
+	label.TextWrapped = true
+	card.Parent = parent
+
+	local api = {}
+	function api.show(_: TaskCard, icon: string, words: string)
+		local id = ConfigUI.Images[icon]
+		picture.Image = id or ""
+		symbol.Text = if id then "" else icon
+		label.Text = words
+		card.Visible = true
+	end
+	function api.hide(_: TaskCard)
+		card.Visible = false
+	end
+	function api.destroy(_: TaskCard)
+		card:Destroy()
+	end
+	return api
+end
+
 return UISkin

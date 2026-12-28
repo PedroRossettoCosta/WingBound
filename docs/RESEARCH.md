@@ -31,6 +31,16 @@ Reported by the Developer, not re-checked by the Producer. The lessons taken wer
 - Faction fights: https://www.roblox.com/games/125575930523029
 - Defaults in our build: one successful defense against the sparring partner, 2 s hold to bond, 6 preset dragon names, raiders in two waves of 2.
 
+### T-048 | Reading a movement challenge (2026-12-27)
+
+- [Dueling Grounds](https://dueling-grounds.wiki/mechanics/parry/) separates startup and active defense. Show the approach before a press counts.
+- [Demon Hunter controls](https://www.youtube.com/watch?v=KuXbNhMGs24) list dash and shift lock separately. Pause both during the guided walk.
+- [The Strongest Battlegrounds](https://www.roblox.com/games/10449761463/The-Strongest-Battlegrounds) supports phone, computer and console. Use movement direction for lean and the normal jump button for timing.
+- [Deepwoken Trial of One guide](https://www.youtube.com/watch?v=nrEvt8wrRec) covers an individual trial. Start with a solo balance lesson.
+- [VV Ultimatum](https://allthings.how/vv-ultimatum-on-roblox-factions-combat-and-leveling-explained/) combines timing with limited onboarding. Have Orla teach green and the second press explicitly.
+
+No comparable balance timings verified. The 0.72 s green window is a WingBound playtest value.
+
 ### Dragon flight: how birds take off, turn and land  (2026-12-28, Rook)
 - Source: https://pmc.ncbi.nlm.nih.gov/articles/PMC6877630 (perching birds), https://www.animationmentor.com/blog/tutorial-how-to-animate-birds-in-flight/, https://souhad.itch.io/dragon-flight/devlog/121703/making-flight-fun
 - What they do: birds of prey brake with a quick pitch-up and wide wings at the end of a glide. The body rises as the wings push down. Flying animals do not turn like airplanes.

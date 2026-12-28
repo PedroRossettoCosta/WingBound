@@ -1,5 +1,5 @@
 --!strict
--- Builds Stormspan Bridge: the beginner conscription obby leading north into Highspire Citadel.
+-- Builds Stormspan Bridge: the parapet balance run leading north into Highspire Citadel.
 -- Features 4 paced acts, 3 glowing checkpoint piers, chasm cliff walls, mist sheets below the deck,
 -- the monumental Citadel Gatehouse arch, and a safe walled ramp down into the Training Yard.
 
@@ -48,11 +48,9 @@ local function buildUnderDeckStructure(ctx: WorldParts.BuilderContext, parent: I
 	local alongZ = def.size.Z >= def.size.X
 	local longLen = if alongZ then def.size.Z else def.size.X
 	local bottomY = def.topCenter.Y - def.size.Y
-	local isWood = def.style == "Catwalk"
-	local structColor = if isWood then PALETTE.TimberDark else PALETTE.StoneDark
-	local structMat = if isWood then Enum.Material.Wood else Enum.Material.Slate
+	local structColor, structMat = PALETTE.StoneDark, Enum.Material.Slate
 
-	if def.style ~= "Spine" then
+	do
 		local keelH = math.clamp(def.size.Y * 1.1, 3.0, 5.5)
 		local keelThick = math.clamp(narrowW * 0.22, 1.4, 2.2)
 		local keelLen = math.max(2, longLen - 2)
@@ -100,156 +98,14 @@ local function buildUnderDeckStructure(ctx: WorldParts.BuilderContext, parent: I
 	end
 end
 
-local function buildCausewayDetails(ctx: WorldParts.BuilderContext, parent: Instance, def: ConfigWorld.BridgePlatformDef, capColor: Color3)
-	-- Seeded per platform name so every server builds identical broken post gaps and edge rubble.
-	local seed = 0
-	for i = 1, #def.name do
-		seed = (seed * 31 + string.byte(def.name, i)) % 100000
-	end
-	local rng = Random.new(seed + 600)
-
-	local edgeX = def.size.X * 0.5 - 0.6
-	local halfZ = def.size.Z * 0.5 - 1.5
-
-	-- 1.2-stud posts every 8 studs along both edges with broken gaps (decor only, never blocks the path).
-	local idx = 0
-	for dz = -halfZ, halfZ, 8 do
-		idx += 1
-		for _, side in { -1, 1 } do
-			local roll = rng:NextNumber()
-			if roll < 0.28 then
-				continue
-			end
-			local isBroken = roll < 0.55
-			local postH = if isBroken then rng:NextNumber(1.3, 2.2) else rng:NextNumber(3.0, 3.6)
-			local suffix = if side < 0 then "L" else "R"
-			WorldParts.part(ctx, {
-				name = `{def.name}_Post{suffix}_{idx}`,
-				size = Vector3.new(1.2, postH, 1.2),
-				cframe = CFrame.new(def.topCenter.X + side * edgeX, def.topCenter.Y + postH * 0.5, def.topCenter.Z + dz),
-				color = capColor,
-				material = Enum.Material.Slate,
-				canCollide = false,
-				canQuery = false,
-				canTouch = false,
-				castShadow = false,
-				parent = parent,
-			})
-		end
-	end
-
-	-- A few small rubble wedges tucked right at the outer edge (strictly outside walkable center).
-	local rubbleCount = math.clamp(math.floor(def.size.Z / 14), 1, 2)
-	for r = 1, rubbleCount do
-		local side = if rng:NextNumber() < 0.5 then -1 else 1
-		local rx = def.topCenter.X + side * (def.size.X * 0.5 - 0.55)
-		local rz = def.topCenter.Z + rng:NextNumber(-halfZ, halfZ)
-		local rw = rng:NextNumber(0.8, 1.2)
-		local rh = rng:NextNumber(0.6, 1.1)
-		local rl = rng:NextNumber(1.2, 2.0)
-		local yaw = rng:NextNumber(-20, 20)
-		WorldParts.wedge(
-			ctx,
-			parent,
-			`{def.name}_Rubble_{r}`,
-			Vector3.new(rw, rh, rl),
-			CFrame.new(rx, def.topCenter.Y + rh * 0.5, rz) * CFrame.Angles(0, math.rad(yaw), 0),
-			PALETTE.StoneDark,
-			Enum.Material.Rock,
-			false,
-			false
-		)
-	end
-end
-
 local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, def: ConfigWorld.BridgePlatformDef)
 	local mainColor = PALETTE.StoneMid
 	local mainMat = Enum.Material.Cobblestone
-	local capColor = def.trimColor or PALETTE.LimestoneCap
-
-	if def.style == "Beam" then
-		mainColor = PALETTE.StoneLight
-		mainMat = Enum.Material.Slate
-	elseif def.style == "SteppingStone" then
-		mainColor = PALETTE.BasaltCliff
-		mainMat = Enum.Material.Rock
-	elseif def.style == "Catwalk" then
-		mainColor = PALETTE.TimberWarm
-		mainMat = Enum.Material.WoodPlanks
-	elseif def.style == "Spine" then
-		mainColor = PALETTE.StoneLight
-		mainMat = Enum.Material.Concrete
-	elseif def.style == "Checkpoint" or def.style == "Terrace" then
-		mainColor = PALETTE.StoneMid
-		mainMat = Enum.Material.Cobblestone
-	end
-
 	-- Main solid walkable deck (exact top surface at def.topCenter.Y).
 	WorldParts.topBlock(ctx, parent, def.name, def.topCenter, def.size, mainColor, mainMat, true, true)
 	buildUnderDeckStructure(ctx, parent, def)
 
-	-- Readable edge trim / sunlit cap strip so platform edges pop on small phone screens.
-	if def.style == "SteppingStone" then
-		-- Wide craggy basalt pillar plunging into the mist + lighter top cap ring for contrast.
-		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, def.size.X * 0.9)
-		WorldParts.topBlock(
-			ctx,
-			parent,
-			def.name .. "_Cap",
-			def.topCenter + Vector3.new(0, 0.08, 0),
-			Vector3.new(def.size.X - 1.2, 0.35, def.size.Z - 1.2),
-			capColor,
-			Enum.Material.Slate,
-			false,
-			false
-		)
-	elseif def.style == "Causeway" then
-		-- Low broken side curbs along the edges (purely visual trim outside walkable center).
-		local curbX = def.size.X * 0.5 - 0.55
-		for _, side in { -1, 1 } do
-			WorldParts.part(ctx, {
-				name = `{def.name}_Curb{if side < 0 then "L" else "R"}`,
-				size = Vector3.new(1.1, 1.0, def.size.Z * 0.85),
-				cframe = CFrame.new(def.topCenter.X + side * curbX, def.topCenter.Y + 0.5, def.topCenter.Z),
-				color = capColor,
-				material = Enum.Material.Slate,
-				canCollide = false,
-				castShadow = false,
-				parent = parent,
-			})
-		end
-		buildCausewayDetails(ctx, parent, def, capColor)
-	elseif def.style == "Catwalk" then
-		-- Iron side rails flush with the deck sides so timber planks read cleanly.
-		local alongZ = def.size.Z >= def.size.X
-		if alongZ then
-			for _, side in { -1, 1 } do
-				WorldParts.part(ctx, {
-					name = `{def.name}_Rail{if side < 0 then "L" else "R"}`,
-					size = Vector3.new(0.35, 0.7, def.size.Z),
-					cframe = CFrame.new(def.topCenter.X + side * (def.size.X * 0.5), def.topCenter.Y - 0.4, def.topCenter.Z),
-					color = PALETTE.IronDark,
-					material = Enum.Material.Metal,
-					canCollide = false,
-					castShadow = false,
-					parent = parent,
-				})
-			end
-		end
-	elseif def.style == "Spine" then
-		-- Tapered deep stone keel underneath the iconic Razor Spine so it looks like a dramatic viaduct rib.
-		WorldParts.part(ctx, {
-			name = def.name .. "_Keel",
-			size = Vector3.new(1.8, 12, def.size.Z - 4),
-			cframe = CFrame.new(def.topCenter.X, def.topCenter.Y - def.size.Y - 6, def.topCenter.Z),
-			color = PALETTE.StoneDark,
-			material = Enum.Material.Slate,
-			canCollide = false,
-			canQuery = false,
-			castShadow = false,
-			parent = parent,
-		})
-	elseif def.style == "Checkpoint" and def.checkpointIndex then
+	if def.style == "Checkpoint" and def.checkpointIndex then
 		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, 12)
 		-- Glowing inlaid checkpoint pad + archway + twin braziers so checkpoints feel unmistakable.
 		WorldParts.topBlock(
@@ -282,10 +138,6 @@ local function buildPlatform(ctx: WorldParts.BuilderContext, parent: Instance, d
 		WorldParts.registerMarker(ctx, markerName, def.topCenter, def.topCenter + Vector3.new(0, 0, -40))
 	elseif def.style == "Terrace" then
 		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, 18)
-	end
-
-	if def.hasPillars then
-		buildSupportPier(ctx, parent, def.name, def.topCenter, def.size.Y, math.min(def.size.X, def.size.Z))
 	end
 
 	if def.hasBanners then
@@ -452,6 +304,82 @@ local function buildChasmScenery(ctx: WorldParts.BuilderContext, parent: Instanc
 	end
 end
 
+local C = require(ReplicatedStorage.Shared.ConfigParapet)
+local Path = require(ReplicatedStorage.Shared.Modules.ParapetPath)
+
+local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
+	local lights = 0
+	local dark = PALETTE.StoneDark
+	local function block(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
+		return WorldParts.part(ctx, {
+			name = name, parent = parent, size = size, cframe = cf,
+			color = color, material = mat, canCollide = name == "Deck",
+		})
+	end
+	local function lamp(cf: CFrame)
+		block("Bracket",Vector3.new(2.4,0.4,0.5),cf*CFrame.new(1.6,-1.9,0),PALETTE.IronDark,Enum.Material.Metal)
+		block("Post", Vector3.new(0.4,4,0.4), cf*CFrame.new(2.5,0,0), PALETTE.IronDark, Enum.Material.Metal)
+		local flame = block("Lamp", Vector3.one*0.9, cf*CFrame.new(2.5,2.4,0), PALETTE.FlameGold, Enum.Material.Neon)
+		block("Cap", Vector3.new(1,0.2,1), cf*CFrame.new(2.5,2.95,0), PALETTE.IronDark, Enum.Material.Metal)
+		if lights < C.LightLimit then
+			local light = Instance.new("PointLight")
+			light.Color, light.Range, light.Brightness = flame.Color, 16, 1.2
+			light.Parent = flame
+			lights += 1
+		end
+	end
+	for i = 1, #C.Bend do
+		local length, gap = Path.length(i), Path.gap(i)
+		local function span(first: number, last: number)
+			local n = math.ceil((last-first)/C.StoneLength)
+			local step = (last-first)/n
+			for j = 1, n do
+				local a = Path.frame(i, first+(j-1)*step).Position
+				local b = Path.frame(i, first+j*step).Position
+				local cf = CFrame.lookAt((a+b)/2,b)
+				local depth = (a-b).Magnitude+C.Overlap
+				local deck = block("Deck", Vector3.new(C.Width,C.Thickness,depth),
+					cf*CFrame.new(0,-C.Thickness/2,0), PALETTE.StoneMid, Enum.Material.Slate)
+				deck:AddTag("ParapetDeck")
+				if j == 1 or j == n then
+					block("Course", Vector3.new(1.8,1,depth), cf*CFrame.new(0,-C.Thickness-0.5,0), dark, Enum.Material.Cobblestone)
+				end
+			end
+			local arches = math.max(1,math.round((last-first)/C.ArchSpacing))
+			for j = 1, arches do
+				local cf = Path.frame(i, first+(j-0.5)*(last-first)/arches)
+				local h = cf.Y-BRIDGE.MIST_Y+12-C.Thickness
+				block("Pier", Vector3.new(3,h,3), cf*CFrame.new(0,-h/2-C.Thickness,0), dark, Enum.Material.Cobblestone)
+				for _, side in {-1,1} do
+					WorldParts.wedge(ctx,parent,"Arch",Vector3.new(2,7,8),
+						cf*CFrame.new(0,-5,side*5)*CFrame.Angles(math.pi,if side == 1 then 0 else math.pi,0),
+						dark,Enum.Material.Cobblestone,false,false)
+				end
+				if first == 0 and j == math.ceil(arches/2) then lamp(cf) end
+			end
+		end
+		lamp(Path.frame(i,1))
+		if i == 1 then
+			span(0,length)
+			continue
+		end
+		span(0,gap)
+		span(gap+C.Gap,length)
+		lamp(Path.frame(i,gap-C.Approach))
+		for _, side in {-1,1} do
+			local cf = Path.frame(i,if side == 1 then gap else gap+C.Gap)
+			block("Lip",Vector3.new(C.Width,0.2,0.6),cf*CFrame.new(0,0,side*0.3),PALETTE.CheckpointGlow,Enum.Material.Neon)
+			for j = -1,1 do
+				block("Shards",Vector3.new(0.7,2,1),cf*CFrame.new(j*0.75,-3-j,side)*CFrame.Angles(0,0,j*0.25),dark,Enum.Material.Rock)
+				if j ~= 0 then
+					WorldParts.wedge(ctx,parent,"Break",Vector3.new(1,3,3),cf*CFrame.new(j*0.55,-2,side*1.5)
+						*CFrame.Angles(math.pi,if side == 1 then math.pi else 0,0),dark,Enum.Material.Rock,false,false)
+				end
+			end
+		end
+	end
+end
+
 function BridgeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder): Folder
 	local bridgeFolder = WorldParts.folder(rootFolder, "StormspanBridge")
 	local platformsFolder = WorldParts.folder(bridgeFolder, "Platforms")
@@ -461,6 +389,7 @@ function BridgeBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder)
 		buildPlatform(ctx, platformsFolder, def)
 	end
 
+	buildWalls(ctx, WorldParts.folder(bridgeFolder, "Parapets"))
 	buildStartAndGatehouse(ctx, bridgeFolder)
 	buildChasmScenery(ctx, sceneryFolder)
 

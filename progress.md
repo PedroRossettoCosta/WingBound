@@ -95,6 +95,9 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 
+### 2026-12-27 | T-048 (agent/developer)
+Four server-guided parapets, wind, wet footing, timed jumps and fading rain audio. Add the planned ConfigParapet, Modules/ParapetPath and Controllers/ParapetController stubs. Studio J stages span 4 during Bridge. Local math checks only. Producer to run P1-P6 including anchored movement, pose, touch jump and audio.
+
 - **2026-12-27 (night):** harder trials with visible attacks, six V2 dragons uploaded and in the game, blade hit sounds, fighting styles (T-045), parry guard (T-043), enemy turns (T-044), smooth flight (T-046), dragon acts (T-047), merged `agent/artist-3d`. Two sweeps in a row now always leave time for the dash cooldown.
 ### 2026-12-27 (Developer)
 - T-043 (95b321a) adds missed-press parry windows and separate cooldowns. T-044 (99522b3) queues NPCs per target, with Captain priority and orbiting waiters. T-045 adds four cosmetic rack styles remembered across respawns for this session. Use P in Studio. Offline timing, queue and style validation passed. Studio sparring, multiplayer spacing and style replication, touch and gamepad checks pending.

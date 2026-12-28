@@ -67,5 +67,16 @@ Sound.Cues = {
 	Slam = {ids = {"9113552058"}, volume = 1, pitch = 0.6},
 	SlamStep = {ids = {"9114166137", "9114166629", "9114165461"}, volume = 0.9, pitch = 0.7},
 	Roar = {ids = {"111775924820305", "9113985604"}, volume = 0.8},
+	-- Parapet and trials (docs/sound-demo3.md).
+	RainLoop = {ids = {"9112793875"}, volume = 0.38, group = "Ambience"},
+	GustWarn = {ids = {"9120735973"}, volume = 0.55, pitch = 1.3},
+	GustStrong = {ids = {"9113079906"}, volume = 0.75},
+	FootSlip = {ids = {"9113312788"}, volume = 0.5, pitch = 1.3},
+	Wobble = {ids = {"9125442143"}, volume = 0.45, pitch = 1.5},
+	RingTick = {ids = {"9119717529"}, volume = 0.3, pitch = 1.25, group = "UI"},
+	GoodPress = {ids = {"9116394876"}, volume = 0.5, pitch = 1.35, group = "UI"},
+	BadPress = {ids = {"9119072660"}, volume = 0.5, pitch = 0.6, group = "UI"},
+	LeapWhoosh = {ids = {"9125442175"}, volume = 0.65},
+	GroundWarn = {ids = {"9114344093"}, volume = 0.6, pitch = 1.4},
 }
 return Sound

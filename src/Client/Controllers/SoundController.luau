@@ -7,6 +7,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local S = require(Shared:WaitForChild("ConfigSound"))
 local FX = require(script.Parent:WaitForChild("FXController"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local Tags = game:GetService("CollectionService")
 local World = require(Shared:WaitForChild("ConfigWorld"))
 local player = Players.LocalPlayer
@@ -167,6 +168,13 @@ local function area(pos: Vector3): string?
 	return nil
 end
 
+local rainId = cues.RainLoop.ids[1]
+local raining = false
+
+function SoundController.setRain(on: boolean)
+	raining = on
+end
+
 local function updateWind(dt: number)
 	local pos = position(player.Character)
 	local active = if pos then area(pos) else nil
@@ -174,10 +182,10 @@ local function updateWind(dt: number)
 	local mix = groups.Ambience * 10 ^ (db / 20)
 	for id, loop in wind do
 		local audio = loop.audio
-		local delta = if id == active then dt else -dt
+		local delta = if id == active or (id == rainId and raining) then dt else -dt
 		loop.weight = math.clamp(loop.weight + delta / S.Crossfade, 0, 1)
 		if loop.weight > 0 and audio.IsReady then
-			audio.Volume = mix * loop.weight * (S.Gain[id] or 1)
+			audio.Volume = loop.weight * (if id == rainId then gain(cues.RainLoop) else mix * (S.Gain[id] or 1))
 			if not audio.IsPlaying then pcall(function() audio:Play() end) end
 		elseif audio.IsPlaying then
 			audio:Stop()
@@ -186,7 +194,10 @@ local function updateWind(dt: number)
 end
 
 local function startWind()
-	for _, id in S.Wind do
+	local ambience: {[string]: string} = {}
+	for zone, id in S.Wind do ambience[zone] = id end
+	ambience.Rain = rainId
+	for _, id in ambience do
 		if wind[id] then continue end
 		local audio = load(id)
 		if audio then
@@ -385,6 +396,7 @@ function SoundController:Start()
 	FX.SoundCue:Connect(onCue)
 	player.CharacterRemoving:Connect(function()
 		generation += 1
+		raining = false
 		duckUntil = 0
 		table.clear(feet)
 		table.clear(beats)

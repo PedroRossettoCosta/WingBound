@@ -215,8 +215,8 @@ end
 
 local function onFx(kind: string, a: Instance?, b: Instance?, _extra: any)
 	local me = _player.Character
-	if not me then
-		return
+	if not me or _player:GetAttribute("TrialHearts") then
+		return -- in a trial the timing ring says it (and this text would cover the hearts)
 	end
 	if kind == Net.FX.Parry then
 		if a == me then

@@ -36,6 +36,13 @@ local function step()
 		return
 	end
 
+	if _player:GetAttribute("Balancing") then
+		humanoid.AutoRotate = false
+		humanoid.CameraOffset = Vector3.zero
+		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+		return
+	end
+
 	if not _locked then
 		humanoid.AutoRotate = true
 		humanoid.CameraOffset = Vector3.zero
@@ -67,7 +74,7 @@ function CameraController:Start()
 	RunService:BindToRenderStep(RENDER_STEP_NAME, Enum.RenderPriority.Camera.Value + 1, step)
 
 	UserInputService.InputBegan:Connect(function(input)
-		if input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() or cardOpen() then
+		if _player:GetAttribute("Balancing") or input.KeyCode ~= TOGGLE_KEY or UserInputService:GetFocusedTextBox() or cardOpen() then
 			return
 		end
 		_locked = not _locked
