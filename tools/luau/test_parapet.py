@@ -3,6 +3,7 @@
     python tools/luau/test_parapet.py                       numbers for all cases, bodies and frame rates, plus the sheets
     python tools/luau/test_parapet.py --case hover jump --body normal --fps 60 --no-sheets
     python tools/luau/test_parapet.py --module <path to ParapetPoses.luau> --out <folder>
+    python tools/luau/test_parapet.py --clips               also moving pictures (GIF, real time)
     python tools/luau/test_parapet.py --case fall --at 1.2 1.4 1.6      one large picture row per moment (seconds)
 
 Without ParapetPoses.luau it runs parapet_standin.luau. Plan and interface: docs/animation/parapet-walk.md.
@@ -384,7 +385,7 @@ def job(a):
         g = Walk(G.BODIES[body], module)
         show, at = CASES[case]()
         fr = g.run(show, fps)
-        scenes = [] if draw is None else [scene(g, show, fr[min(int(round(t * fps)), len(fr) - 1)]) for t in draw or at]
+        scenes = [] if draw is None else [scene(g, show, fr[min(int(round(t * fps)), len(fr) - 1)]) for t in (np.arange(0, show.t, 1 / 30) if draw == "all" else draw or at)]
         return a, measure(g, fr, show), time.time() - started, scenes
     except Exception as e:
         return a, "%s: %s" % (type(e).__name__, e), time.time() - started, []
@@ -568,6 +569,100 @@ def sheet(pool, name, scenes, tall, res, out):
     return finish
 
 
+def clip_frames(a):
+    """small three-quarter pictures for the moving picture"""
+    scenes, tall = a
+    out = []
+    for f in scenes:
+        img = cell((f, 0, tall, (360, 360)))
+        out.append((np.clip(img, 0, 1) * 255 + 0.5).astype(np.uint8))
+    return np.array(out)
+
+
+def colors(sample):
+    """255 colours or fewer that fit these pixels (median cut), and a table from 5 bits per channel to the nearest one"""
+    key, n = np.unique((sample.reshape(-1, 3) >> 3).astype(np.int32) @ (1024, 32, 1), return_counts=True)
+    rgb = np.stack([key >> 10, key >> 5 & 31, key & 31], 1) * 8.0 + 4
+    boxes = [np.arange(len(key))]
+    while len(boxes) < 255:
+        wide = [np.ptp(rgb[b], axis=0).max() * n[b].sum() ** 0.35 if len(b) > 1 else 0 for b in boxes]
+        i = int(np.argmax(wide))
+        if wide[i] <= 0:
+            break
+        b = boxes.pop(i)
+        b = b[np.argsort(rgb[b][:, np.ptp(rgb[b], axis=0).argmax()])]
+        cut = min(max(int(np.searchsorted(np.cumsum(n[b]), n[b].sum() / 2)), 1), len(b) - 1)
+        boxes += [b[:cut], b[cut:]]
+    pal = np.array([np.average(rgb[b], axis=0, weights=n[b]) for b in boxes])
+    every = np.stack(np.meshgrid(*[np.arange(32) * 8.0 + 4] * 3, indexing="ij"), -1).reshape(-1, 3)
+    near = np.concatenate([((e[:, None] - pal) ** 2).sum(-1).argmin(1) for e in np.array_split(every, 32)])
+    return np.vstack([pal, np.zeros((256 - len(pal), 3))]).astype(np.uint8), near.astype(np.uint8)
+
+
+def squeeze(a):
+    """GIF picture data (LZW) of some frames"""
+    frames, near = a
+    out = []
+    for img in frames:
+        data = near[(img >> 3).astype(np.int32) @ (1024, 32, 1)].tobytes()
+        table, size, top = {(-1, c): c for c in range(256)}, 9, 258
+        bits, held, buf, word = 256, 9, bytearray(), -1
+        for c in data:
+            k = table.get((word, c))
+            if k is not None:
+                word = k
+                continue
+            bits |= word << held
+            held += size
+            if top < 4096:
+                table[(word, c)] = top
+                top += 1
+                if top > 1 << size and size < 12:
+                    size += 1
+            else:
+                bits |= 256 << held
+                held += size
+                table, size, top = {(-1, x): x for x in range(256)}, 9, 258
+            while held >= 8:
+                buf.append(bits & 255)
+                bits >>= 8
+                held -= 8
+            word = c
+        bits |= word << held
+        held += size
+        if top == 1 << size and size < 12:  # the reader has one more entry by now
+            size += 1
+        bits |= 257 << held
+        held += size
+        while held > 0:
+            buf.append(bits & 255)
+            bits >>= 8
+            held -= 8
+        out.append(b"\x08" + b"".join(bytes([len(buf[i:i + 255])]) + buf[i:i + 255] for i in range(0, len(buf), 255)) + b"\0")
+    return out
+
+
+def clip(pool, name, scenes, tall, out):
+    """starts a GIF in real time (30 pictures a second); the function it returns waits for it"""
+    jobs = [pool.submit(clip_frames, (scenes[i:i + 12], tall)) for i in range(0, len(scenes), 12)]
+
+    def finish():
+        parts = [j.result() for j in jobs]
+        pal, near = colors(np.concatenate([q[::6] for q in parts]))
+        packed = [x for q in pool.map(squeeze, [(q, near) for q in parts]) for x in q]
+        h, w = parts[0].shape[1:3]
+        path = os.path.join(out, name + ".gif")
+        os.makedirs(out, exist_ok=True)
+        with open(path, "wb") as fh:
+            fh.write(b"GIF89a" + struct.pack("<HHBBB", w, h, 0xF7, 0, 0) + pal.tobytes() + b"\x21\xff\x0bNETSCAPE2.0\x03\x01\0\0\0")
+            for i, q in enumerate(packed):  # 3, 3 and 4 hundredths: 30 a second
+                fh.write(b"\x21\xf9\x04\x04" + struct.pack("<H", 60 if i == len(packed) - 1 else 4 if i % 3 == 2 else 3) + b"\0\0,"
+                         + struct.pack("<HHHHB", 0, 0, w, h, 0) + q)
+            fh.write(b";")
+        return path
+    return finish
+
+
 def main():
     p = argparse.ArgumentParser()
     real = os.path.join(MODULES, "ParapetPoses.luau")
@@ -579,6 +674,7 @@ def main():
     p.add_argument("--at", nargs="+", type=float)
     p.add_argument("--sheet-body", default="normal", choices=list(G.BODIES))
     p.add_argument("--no-sheets", action="store_true")
+    p.add_argument("--clips", action="store_true", help="also a moving picture (GIF, real time) per case")
     a = p.parse_args()
     module = os.path.abspath(a.module)
     print("module: %s" % module + ("  (STAND-IN, not the real poses)" if "standin" in module else ""))
@@ -593,6 +689,12 @@ def main():
             if scenes:
                 name = "%s_%s%s" % (c, a.sheet_body.replace(" ", "_"), "_closeup" if a.at else "")
                 sheets.append(sheet(pool, name, scenes, 9.4 if c == "jump" else 7.4, (900, 900) if a.at else (540, 540), a.out))
+        if a.clips:
+            films = {c: pool.submit(job, (c, a.sheet_body, 60, module, "all")) for c in a.case}
+            for c, film in films.items():
+                if film.result()[3]:
+                    sheets.append(clip(pool, "%s_%s" % (c, a.sheet_body.replace(" ", "_")), film.result()[3], 9.4 if c == "jump" else 7.4, a.out))
+        worst = {}
         for c, b, f in sorted(runs, key=lambda w: (list(CASES).index(w[0]), list(G.BODIES).index(w[1]), -w[2])):
             m, took = runs[(c, b, f)].result()[1:3]
             print("== %s, %s, %d fps" % (c, b, f), end="")
@@ -605,6 +707,13 @@ def main():
             for k, text, form in LINES:
                 more = "  (past %s in %d frames)" % ("-0.05" if k in ("knee", "ankle") else "0.1", m["many"][k]) if k in m["many"] else "  (over 0.1 in %d frames)" % m["cross"] if k == "shin" else "  (over 0.995 in %d leg frames)" % m["straight"] if k == "full" else ""
                 print("    %-48s %8s  %s%s" % (text, form % m[k][0], m[k][1], more))
+                sign = -1 if k in ("low", "knee", "ankle") else 1
+                if k not in worst or m[k][0] * sign > worst[k][0] * sign:
+                    worst[k] = (m[k][0], "%s, %s, %d fps: %s" % (c, b, f, m[k][1]))
+        if worst:
+            print("== worst of all")
+            for k, text, form in LINES:
+                print("    %-48s %8s  %s" % (text, form % worst[k][0], worst[k][1]))
         for finish in sheets:
             print("sheet", finish(), flush=True)
     return 1 if failed else 0
