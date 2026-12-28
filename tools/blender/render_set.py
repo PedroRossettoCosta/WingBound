@@ -13,7 +13,7 @@ W,H=(int(a[5]),int(a[6])) if len(a)>6 else (300,300)
 n=len(d["p"]); F=list(range(0,n,int(fr[4:]))) if fr.startswith("all:") else [int(x) for x in fr.split(",")]
 bpy.ops.wm.read_factory_settings(use_empty=True); sc=bpy.context.scene
 C=Matrix(((1,0,0),(0,0,-1),(0,1,0)))  # roblox (x,y,z)->blender (x,-z,y)
-SZ={"UpperTorso":(1.9,1.65,.95),"LowerTorso":(1.9,.45,.95),"Head":(1.1,1.15,1.1),"UpperArm":(.8,1.15,.8),"LowerArm":(.75,1.1,.75),"Hand":(.75,.35,.75),"UpperLeg":(.9,1.25,.9),"LowerLeg":(.85,1.2,.85),"Foot":(.85,.3,1.05)}
+SZ={"UpperTorso":(1.9,1.65,.95),"LowerTorso":(1.9,.45,.95),"Head":(1.1,1.15,1.1),"UpperArm":(.8,1.15,.8),"LowerArm":(.75,1.1,.75),"Hand":(1,.3,1),"UpperLeg":(.9,1.25,.9),"LowerLeg":(.85,1.2,.85),"Foot":(.85,.3,1.05)}
 col={"Right":(.85,.3,.2,1),"Left":(.2,.4,.85,1),"":(.75,.7,.6,1)}
 obs={}
 def box(name,s,c,off=(0,0,0)):
@@ -23,7 +23,7 @@ def box(name,s,c,off=(0,0,0)):
 for nme in d["names"]:
     if nme=="HumanoidRootPart": continue
     if nme=="Sword":
-        obs[nme]=[box("blade",(.12,4.1,.3),(.95,.95,1,1),(0,-2.35,0)),box("guard",(.25,.15,1.0),(.9,.7,.1,1),(0,-.25,0)),box("hnd",(.2,1.1,.2),(.2,.1,.05,1),(0,.3,0))]; continue
+        obs[nme]=[box("blade",(.084,3.96,.36),(.95,.95,1,1),(0,-2.75,0)),box("guard",(.15,.11,1.14),(.9,.7,.1,1),(0,-.714,0)),box("hnd",(.2,1.4,.2),(.2,.1,.05,1),(0,.04,0)),box("pommel",(.26,.22,.21),(.9,.7,.1,1),(0,.81,0))]; continue
     side="Right" if nme.startswith("Right") else "Left" if nme.startswith("Left") else ""
     k=nme.replace("Right","").replace("Left",""); obs[nme]=[box(nme,SZ[k],col[side])]
     if nme=="Head": obs[nme].append(box("face",(.7,.25,.1),(.05,.05,.05,1),(0,.1,-.55)))
