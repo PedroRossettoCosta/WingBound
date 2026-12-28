@@ -5,6 +5,25 @@ A verdict is **pass**, **fix** (at most 3 corrections) or **redo**. Send branch,
 
 ## T-050 Sword in the hand (Kestrel)
 
+### Verdict on `b3bfe67`: pass, with one follow-up
+Judged from Kestrel's stills, the code and my own offline checks. Not run in Roblox, not seen in Studio.
+
+- The handle goes through the fist and the guard sits on its front in idle, block, run and all four styles. The old pictures show it leaving the underside.
+- The wrists read as fists at the hits. The new roll adds no jump: the wrist's biggest turn per frame is about the same as in the recordings (85 degrees in `Wild`, before and after), and idle, walk and run loop without a gap.
+- Fades from idle into `Wild` swing the blade off its path as much as before (10 degrees on average, 8 with the base commit).
+- Draw and sheathe look continuous in the stills. The grip refits when the hand is resized (code read only).
+
+**Follow-up, before phones are tested:** `closeFist` runs the first time each clip is used, all in one frame. The first draw needs six clips, about 890 frames of animation and 725,000 inner steps, which may freeze a phone for a moment. Measure it, then prepare the clips during loading, a few frames at a time.
+
+**Kestrel's four questions**
+- Wild heavy touches the head box by 0.03 studs for 4 frames: accepted, too shallow to see.
+- `Current` cuts the head in 19 frames instead of 8 in the lights: accepted only while it is an old comparison style. Fix or retire it before players can pick it.
+- Block with the left hand off the handle: accepted for now, the pose is unchanged. A block pose with both hands is a separate task.
+- More pommel behind small hands: accepted.
+
+**Look for in Studio:** the fist from the game camera, an NPC, a small and a large avatar, the draw, and the first swing after joining.
+
+### First look at the base commit
 **The maths holds.** The clips slant the blade 25.0 degrees through the hand. `straighten` turns the hand by exactly that and undoes it in the grip, so the blade keeps its direction and leaves the fist straight ahead. `GUARD_GAP` puts the middle of the guard 0.05 studs in front of the fist.
 This assumes the wrist joints have no rotation of their own.
 
