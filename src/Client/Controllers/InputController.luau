@@ -38,6 +38,7 @@ local combat = Config.Combat
 local pressId = 0
 local held, predicting = false, false
 local swingUntil, recoveryUntil, staggerUntil, parryReady = 0, 0, 0, 0
+local comboAt, queuedUntil, earlyQueueUntil = 0, 0, 0
 local guardConnections: {RBXScriptConnection} = {}
 
 local function guardLocked(character: Model): boolean
@@ -62,6 +63,7 @@ end
 local function watchGuard(character: Model?)
 	for _, connection in guardConnections do connection:Disconnect() end
 	table.clear(guardConnections)
+	comboAt, queuedUntil, earlyQueueUntil = 0, 0, 0
 	held, predicting, InputController.isDefending = false, false, false
 	swingUntil, recoveryUntil, staggerUntil, parryReady = 0, 0, 0, 0
 	if not character then return end
@@ -80,6 +82,10 @@ local function guardFX(kind: string, actor: Model?, _other: Model?, extra: any)
 		local attack = (Config.Attacks :: any)[extra.attack]
 		swingUntil = extra.t + attack.windup
 		recoveryUntil = swingUntil + attack.recovery
+		local light = extra.attack == "PlayerLight" or extra.attack == "FistLight"
+		comboAt = if light then swingUntil + attack.recovery * combat.COMBO_CANCEL else recoveryUntil
+		-- A second tap may already be in flight when the first Windup arrives.
+		queuedUntil, earlyQueueUntil = earlyQueueUntil, 0
 		if predicting and t < swingUntil then
 			predicting = false
 			refreshGuard()
@@ -102,7 +108,10 @@ local function pressGuard()
 	local t = Workspace:GetServerTimeNow()
 	if character and not guardLocked(character) and t >= swingUntil and t >= staggerUntil then
 		-- The local deadline covers taps sent before T-043's server deadline arrives.
-		predicting = t >= parryReady and t >= (character:GetAttribute("GuardReadyAt") or 0)
+		-- A buffered attack can start before this press reaches the server.
+		-- Without a follow-up, recovery still permits immediate guard.
+		local queued = t < queuedUntil and t + _player:GetNetworkPing() >= comboAt
+		predicting = not queued and t >= parryReady and t >= (character:GetAttribute("GuardReadyAt") or 0)
 		parryReady = t + combat.PARRY_COOLDOWN
 	end
 	refreshGuard()
@@ -134,11 +143,19 @@ local function send(action: string)
 		local character = _player.Character
 		local t = Workspace:GetServerTimeNow()
 		if character and not held and not guardLocked(character) and not character:GetAttribute("Defending")
-			and not character:GetAttribute("AttackLocked") and t >= math.max(swingUntil,recoveryUntil,staggerUntil) then
+			and not character:GetAttribute("AttackLocked") and t >= staggerUntil then
 			local weapon = if character:GetAttribute("HasSword") then "Player" else "Fist"
 			local attack = (Config.Attacks :: any)[weapon .. action]
 			if (character:GetAttribute("Stamina") or 0) >= (attack.stamina or 0) then
-				swingUntil = t + math.min(attack.windup, combat.WINDUP_CONFIRM_TIMEOUT + _player:GetNetworkPing())
+				local waitForFX = combat.WINDUP_CONFIRM_TIMEOUT + _player:GetNetworkPing()
+				if t < recoveryUntil then
+					queuedUntil = math.min(recoveryUntil, t + combat.ATTACK_INPUT_BUFFER) + waitForFX
+				elseif t < swingUntil then
+					earlyQueueUntil = t + combat.ATTACK_INPUT_BUFFER + waitForFX
+				else
+					earlyQueueUntil = 0
+					swingUntil = t + math.min(attack.windup, waitForFX)
+				end
 			end
 		end
 	end

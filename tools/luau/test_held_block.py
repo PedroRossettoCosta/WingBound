@@ -70,10 +70,15 @@ def setup():
     global api, time, timers, events, targets, player, hero, other, cfg
     time, timers, events, targets = 10, [], [], Table()
     api = Table()
+    def feedback(name, *args):
+        events.append((time, name))
+        if "relay" in api:
+            api["relay"](name, *args)
+
     run = Run("combat", dict(
         api=api, now=lambda: time, workspace=Table(GetServerTimeNow=lambda _: time),
         task=Table(delay=lambda dt, fn: timers.append((time + dt, fn))),
-        fx=lambda name, *args: events.append((time, name)),
+        fx=feedback,
         findTargets=lambda *_: targets, pingAllowance=lambda _: 0,
         math=Table(huge=float("inf"), max=max, min=min, floor=int),
         table=Table(freeze=lambda t: t, insert=lambda t, v: t.update({len(t)+1: v}),
@@ -501,3 +506,58 @@ for delay in (0, .100, .250):
             assert hero["defending"]
 
     print(f"{delay*1000:.0f} ms: normal, windup, tap, spam, hit, respawn, timeout, refusal, attack spam, recovery, mount and balance passed")
+
+# Drive both controllers from the same simulated clock. Deliver real swing starts
+# and observe the guard at input, on every FX/attribute arrival and after contact.
+def attack_block(delay, second, gap):
+    connect(delay)
+
+    def relay(kind, actor, target=None, data=None):
+        if kind == "Windup" and actor is hero["model"]:
+            def arrive():
+                fx.fire(kind, model, None, data)
+                observed.append(controller["isDefending"])
+            timers.append((time + delay/2, arrive))
+
+    api["relay"] = relay
+    controller["send"]("Light")
+    advance(second)
+    controller["send"]("Light")
+    advance(gap)
+    controller["press"]("WB_Defend", states["Begin"])
+    observed.append(controller["isDefending"])
+    advance(.75)
+    check(delay/2 + .001, True)
+    assert hero["defending"]
+    return any(up and not following for up, following in zip(observed, observed[1:]))
+
+
+for latency in (100, 250):
+    # 18 timings around the light combo and full recovery boundaries, including 560 + 40 ms.
+    flashes = [(second, gap) for second in range(260, 601, 20)
+               for gap in (0, 20, 40, 60, 80, 100, 120, 160, 200)
+               if attack_block(latency/1000, second/1000, gap/1000)]
+    assert not flashes, (latency, flashes)
+    # Fast double taps can both leave the client before the first Windup returns.
+    early = [(second, gap) for second in range(20, 260, 20) for gap in range(160, 760, 40)
+             if attack_block(latency/1000, second/1000, gap/1000)]
+    assert not early, (latency, early)
+    delay = latency/1000
+    connect(delay)
+    controller["send"]("Light")
+    advance(delay)
+    fx.fire("Windup", model, None, Table(attack="PlayerLight", t=10 + delay/2))
+    advance(.60 - delay)
+    assert hero["phase"] == "Recovery"
+    button("Begin", True)
+    check(delay + .001, True)
+
+    # No Windup for the queued press: the visual holdoff must expire.
+    connect(delay)
+    fx.fire("Windup", model, None, Table(attack="PlayerLight", t=time))
+    advance(.4)
+    drop = True
+    controller["send"]("Light")
+    advance(.17 + delay + .151)
+    button("Begin", True)
+    print(f"{latency} ms: 0/162 attack-attack-block and 0/180 early double-tap flickers, instant plain recovery and queue expiry passed")
