@@ -20,6 +20,7 @@ A starting point: change a look if it does not work on the model, but keep the f
 - While moving the blade stays with the body and bounces a little with the steps. It does not swing with the arm.
 - Keep the legs of the run, the walking feet (`FootLock`), all speeds, attack and block timing, and the grip.
 - Same carry for the style on NPCs and on other players.
+- In the idle, hold the feet flat as in the new block, and keep the pommel out of the thigh.
 
 ## Pass when
 - No style points the blade level and straight ahead at any moment of idle, walk, jog or sprint, in any direction.

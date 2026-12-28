@@ -2,6 +2,19 @@
 
 Judged 2026-12-28 on `feat/demo2` `cb455ac`, from QA's pictures (`docs/qa/t057/` on QA's floor), the code and `tools/mocap/check_grip.py`. Nothing run in Studio by me.
 
+## Verdict on Kestrel's `7e6ac90`: pass
+Judged from the stills, the code and Kestrel's two offline checks, which I reran in part (all five bodies in `check_guard.py`, the normal body in `test_guard.py`). Box figure only, nothing run in Roblox.
+
+- Both fists on the handle in front of the chest (left fist within 0.002 studs), blade across the body with the tip above the left shoulder, hips low, right foot forward. It reads as heavy and is clearly not the idle from the game camera.
+- The held guard keeps the blade out of the body and the legs uncrossed on all five bodies, standing and walking.
+- Only client files changed. `PARRY_WINDOW`, `BLOCK_BLEND_SPEED`, the server and the attacks are untouched.
+
+**Accepted:** the pommel passes through the right thigh or hip on the way in and out on some bodies, and touches the right leg while the small body walks in block; the blade touches the left upper arm for 2 frames after two swings; one fast wrist turn on the wide body after a posture break; one fast leg frame after some swings.
+
+**Found, not part of the pose, for the Producer:** a block pressed during your own windup is ignored by the server and not remembered (`CombatService`, `DefendDown`). If you keep holding, the guard still goes up on your screen after the hit, but the server does not count you as blocking. It was so before T-065 too.
+
+**Look for in Studio (real key or button):** block standing and walking, block to parry, a hit taken in block, posture break, a swing into block, an NPC guarding. Parry, stagger and hit clips could not be played offline.
+
 ## What the pictures show
 | Pictures | Verdict |
 | --- | --- |
