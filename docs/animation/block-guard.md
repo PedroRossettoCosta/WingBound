@@ -50,3 +50,8 @@ One heavy two-handed guard for all four styles and NPCs. Small differences per s
 - No arm flips or jumps into the block, out of it, or into the parry and the hit reaction.
 
 **Send:** branch and commit, stills from the game camera, front and side (idle next to block), three frames of idle to block, block while walking, and the numbers for the points above.
+
+## Question after the merge: blade in the chest while the guard goes up
+The Producer's run of `test_guard.py` on `feat/demo2` showed the blade in the chest and left upper arm. **Not visible in the game, nothing to fix.** That floor has no `TCSword*` clips (licensed, git-ignored). Without `TCSwordRun` and `TCSwordCombo` the controller falls back to its old block, which was never changed, and the test showed that one (it also reports a 40 degree difference to the new guard).
+
+With the clips, the same merged code (`952efa3`) has the blade clean on the way up in all four styles and all five test bodies. On the way down Duelist's blade brushes its own right upper arm for 2 to 5 frames: accepted. To run the test on a floor without the clips, set `WB_MOCAP` to a folder that has them.
