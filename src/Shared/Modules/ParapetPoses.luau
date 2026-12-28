@@ -301,13 +301,14 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	self.relief = math.min(RELIEF, self.relief + dt)
 	local gasp = hill(0, 0.12, 0.22, 0.45, self.relief / RELIEF) -- chest opens, head up
 	local sigh = hill(0.25, 0.5, 0.6, 1, self.relief / RELIEF) -- then everything drops
+	local wait = pose == "Hover" -- on one leg everything works harder
 	if t >= self.nextKick then
 		-- small corrections at uneven moments
 		self.kicks += 1
-		self.nextKick = t + 0.75 + 0.4 * vary(self.kicks, 1)
-		self.hips.v += (0.9 + 0.5 * vary(self.kicks, 2)) * (if self.hips.x > 0 then -1 else 1)
+		self.nextKick = t + (if wait then 0.42 else 0.75) + 0.25 * vary(self.kicks, 1)
+		self.hips.v += (if wait then 2.6 else 0.9) * (1 + 0.5 * vary(self.kicks, 2)) * (if self.hips.x > 0 then -1 else 1)
 	end
-	local hips = spring(self.hips, balance + 0.05 * drift(t, 1), 13, 0.55, dt)
+	local hips = spring(self.hips, balance + (if wait then 0.16 else 0.05) * drift(t, 1), 13, 0.55, dt)
 	local chest = spring(self.chest, hips, 10, 0.5, dt)
 	local arms = spring(self.arms, chest, 9, 0.42, dt)
 	local busy = math.clamp(math.abs(self.hips.v) * 0.12 + math.abs(balance) * 0.6, 0, 1)
@@ -342,8 +343,8 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		local tap = math.max(0, math.sin(held * (6 + 1.5 * vary(step, 7)))) -- dips
 		moving.down = false
 		moving.base = moving.from:Lerp(over, smooth(0, 0.3, held))
-			+ lateral * (0.09 * a * drift(held * 1.6, step + 2))
-			+ self.look * (0.1 * a * drift(held * 1.3, step + 5))
+			+ lateral * (0.16 * a * drift(held * 1.6, step + 2))
+			+ self.look * (0.24 * a * drift(held * 1.3, step + 5))
 			+ Vector3.new(0, a * (0.07 - 0.13 * tap + 0.05 * busy), 0)
 		moving.pitch = mix(moving.fromPitch, 22 + 6 * tap + 5 * drift(held * 1.5, step), smooth(0, 0.3, held))
 		moving.yaw = mix(moving.fromYaw, landYaw + 5 * drift(held, step + 9), smooth(0, 0.3, held))
@@ -402,11 +403,11 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		nod = -33 + 4 * vary(step, 9)
 		open = 84 + 6 * hill(0.2, 0.45, 0.6, 1, u)
 	elseif pose == "Hover" then
-		along, sink = As + lean, 0.36 + 0.03 * math.sin(held * 5)
+		along, sink = As + lean, 0.38 + 0.07 * math.sin(held * 4.2 + step)
 		yaw, pitch, bend = moving.sign * 9, -7, -14
 		nod = -36 + 4 * vary(step, 9)
-		open, elbow = 88 + 5 * math.sin(held * 3.1 + step), 22 + 9 * math.sin(held * 2.3 + step)
-		reach = 6 + 9 * math.sin(held * 2.7 + 2 * step)
+		open, elbow = 88 + 10 * math.sin(held * 3.1 + step), 26 + 16 * math.sin(held * 2.3 + step)
+		reach = 6 + 15 * math.sin(held * 2.7 + 2 * step)
 		over1 *= 1 + 0.6 * math.sin(held * 3.6)
 	elseif pose == "Plant" then
 		local w = smooth(CONTACT * 0.8, 1, u)
@@ -579,7 +580,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	for name, leg in self.legs do
 		local sign = leg.sign
 		local n = if sign > 0 then 10 else 20
-		local alive = (if gap then 0.45 else 1) * (0.7 + 0.6 * busy)
+		local alive = (if gap then 0.45 elseif wait then 1.5 else 1) * (0.7 + 0.6 * busy)
 		-- the line of the arms tips with the body, more than the body: the high arm is the counterweight
 		local lift = open - sign * (24 - 10 * near) * arms + alive * 11 * drift(t * 0.9, n) + 10 * vary(step, n)
 		local swing = reach + alive * 13 * drift(t * 0.75, n + 1) + 10 * vary(step, n + 1) - sign * 8 * chest
