@@ -33,3 +33,21 @@ Small and large bodies are much the same.
 - The stills read as the same swing from the game camera.
 
 **Send:** commit, before and after stills from the game camera and the side (Classic light 1, light 3 and heavy; Tempest heavy), and the numbers.
+
+## Verdict on `3aeebaa`: pass
+Judged from the code, Rook's before and after stills and my own offline runs against `2ee437e`. Not seen in Studio.
+
+- **Blade in head and chest, every light and the heavy from a stand, three sizes:** Classic is clean apart from 1 frame in light 4 on the large body (4 before). Tempest's heavy is clean on all three. Tempest's light 5 on the small body keeps the 1 frame it had before; it was not part of this task.
+- **Combos:** the light chain on the normal body went from 39 blade frames to 0. Light 1 into 2 and 3 into 4, with short and long gaps, standing and jogging, three sizes: 0, apart from that same frame.
+- **Look:** still the same swing. The blade now makes one wide arc beside the left shoulder instead of cutting through the neck. Tempest's heavy looks the same, with the handle beside the head.
+- **Contact:** no correction reaches into the time from 0.05 s before contact to 0.08 s after it. `SwordSets` timing is untouched.
+- **Duelist and Heavy Guard:** identical numbers to `2ee437e` in the change test on the normal body.
+
+**Accepted:**
+- A slow click into light 4 (0.6 s after light 3's recovery) turns an arm joint 75 to 99 degrees in one frame. The old code had 72 to 96. In the normal chain it is 33 to 37 (19 before).
+- A few new pommel touches on the small body, and 0.10 studs of tip below ground for 2 frames in light 3 while jogging on the large body (Rook's number). In total the pommel touches less than before.
+- The left hand sits about 1 to 2 degrees differently at Tempest's heavy contact (Rook's number).
+
+**For Studio:** Classic's light chain and heavy at real speed, with slow and fast clicks; Tempest's heavy; loading time of the clips on a phone.
+
+**Building the place:** `SwordPaths` is a new ModuleScript in `ReplicatedStorage.Shared.Modules`. It has to exist there before `patch_place.py` runs. `MocapPlayer` waits for it, so without it the sword animations do not load.
