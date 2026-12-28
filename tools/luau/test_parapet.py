@@ -577,8 +577,8 @@ def main():
             m, took = runs[(c, b, f)].result()[1:3]
             print("== %s, %s, %d fps" % (c, b, f), end="")
             if isinstance(m, str):
-                failed = True
-                print(": ERROR " + m)
+                print(": ERROR " + (m if m != failed else "the same"))
+                failed = m
                 continue
             print(" (%d frames, %.0f s)%s" % (m["frames"], took, "  WRONG: " + ", ".join(m["wrong"]) if m["wrong"] else ""))
             failed = failed or bool(m["wrong"])
