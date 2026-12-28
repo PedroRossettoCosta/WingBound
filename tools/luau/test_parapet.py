@@ -106,12 +106,13 @@ def hover():
     return s, [s.find(p, n, k) for n in (2, 3) for p, k in (("Reach", 0.5), ("Hover", 0.02), ("Hover", 0.35), ("Hover", 0.65), ("Hover", 0.98), ("Plant", 0.6))]
 
 
-def fall():
+def fall(free=False):
+    """falls away from the leg in the air, or towards it"""
     s = Show()
     s.step(tip(0.12))
     keys = [(0.2, 0.05), (0.6, 0.5), (1.05, 0.95), (1.3, 0.95), (1.85, 0.3), (2.1, 0.0)]
-    s.step(keys, 1.5)
-    s.step([(t, -v) for t, v in keys], 1.5)
+    for way in ((-1, 1) if free else (1, -1)):
+        s.step([(t, v * way) for t, v in keys], 1.5)
     s.step(tip(-0.15))
     return s, [s.find(p, n, k) for n in (2, 3) for p, k in (("Reach", 0.9), ("Hover", 0.15), ("Hover", 0.35), ("Hover", 0.6), ("Hover", 0.85), ("Plant", 0.7))]
 
@@ -123,12 +124,12 @@ def jump():
     s.jump()
     s.step(tip(0.3))
     s.step(tip(-0.25))
-    at = (("Edge", 0.1), ("Edge", 0.5), ("Edge", 0.96), ("Leap", 0.04), ("Leap", 0.2), ("Leap", 0.45), ("Leap", 0.7), ("Leap", 0.96),
+    at = (("Edge", 0.2), ("Edge", 0.5), ("Edge", 0.96), ("Leap", 0.04), ("Leap", 0.2), ("Leap", 0.45), ("Leap", 0.7), ("Leap", 0.96),
           ("Land", 0.08), ("Land", 0.3), ("Land", 0.65), ("Land", 0.98))
     return s, [s.find(p, 2, k) for p, k in at]
 
 
-CASES = dict(steps=steps, hover=hover, fall=fall, jump=jump)
+CASES = dict(steps=steps, hover=hover, fall=fall, fallfree=lambda: fall(True), jump=jump)
 
 
 # ---------------------------------------------------------------- running the module
@@ -283,6 +284,9 @@ class Walk(T.Game):
 YZX, ZXY = [1, 2, 0], [2, 0, 1]
 
 
+SHELL = np.array([(x, y, z) for x in np.linspace(-1, 1, 7) for y in np.linspace(-1, 1, 9) for z in np.linspace(-1, 1, 7) if 1 in (abs(x), abs(y), abs(z))])
+
+
 def deep(a, ha, b, hb):
     """how deep two boxes are in each other (0 = apart)"""
     axes = [a.r[:, i] for i in range(3)] + [b.r[:, i] for i in range(3)]
@@ -300,7 +304,7 @@ def down(f, side):
 
 
 def measure(g, fr, show):
-    m = dict(slide=(0, ""), low=(9, ""), float=(-9, ""), out=(-9, ""), thigh=(0, ""), shin=(0, ""), full=(0, ""), joint=(0, ""), root=(0, ""), cross=0, straight=0)
+    m = dict(slide=(0, ""), low=(9, ""), float=(-9, ""), out=(-9, ""), thigh=(0, ""), shin=(0, ""), full=(0, ""), joint=(0, ""), root=(0, ""), knee=(9, ""), ankle=(9, ""), head=(0, ""), chest=(0, ""), many={}, cross=0, straight=0)
     where = lambda f: "%.2f s %s %d" % (f["t"], f["pose"], f["step"])
 
     def note(k, v, text, sign=1):
@@ -342,6 +346,20 @@ def measure(g, fr, show):
                     note("thigh" if "UpperLeg" in (a, b) else "shin", v, "%s-%s %s" % (a, b, where(f)))
                     worst = max(worst, v if "UpperLeg" not in (a, b) else 0)
         m["cross"] += worst > 0.1
+        for k, body, arm in (("head", ("Head",), ("UpperArm", "LowerArm", "Hand")), ("chest", ("UpperTorso", "LowerTorso"), ("LowerArm", "Hand"))):
+            v, a = max((deep(f["w"][b], g.half[b], f["w"][s + p], g.half[s + p]), s + p) for s in SIDES for p in arm for b in body)
+            note(k, v, a + " " + where(f))
+            m["many"][k] = m["many"].get(k, 0) + (v > 0.1)
+        for k, parts, half in (("knee", ("UpperLeg", "LowerLeg"), 1), ("ankle", ("LowerLeg",), -1)):
+            under = 9
+            for part in (s + p for s in SIDES for p in parts):
+                spots = SHELL if "Upper" in part else SHELL[SHELL[:, 1] * half >= 0]  # the shin has a knee end and an ankle end
+                q = g.on_path(f["w"][part].p + spots * g.half[part] @ f["w"][part].r.T)
+                q = q[(np.abs(q[:, 0]) <= WIDTH / 2) & np.array([not any(a < z < b for a, b in show.holes) for z in q[:, 2]])]
+                if len(q):
+                    note(k, q[:, 1].min(), part + " " + where(f), -1)
+                    under = min(under, q[:, 1].min())
+            m["many"][k] = m["many"].get(k, 0) + (under < -0.05)
         note("root", np.linalg.norm(f["tf"]["Root"].p), "%s %s" % (np.round(f["tf"]["Root"].p, 2), where(f)))
     for a, b in zip(fr, fr[1:]):
         for j in rt.JOINT_ORDER:
@@ -352,8 +370,10 @@ def measure(g, fr, show):
 
 
 LINES = (("slide", "planted foot moves (steadiest spot of the sole)", "%.3f"), ("low", "lowest sole point over the stone", "%+.3f"),
+         ("knee", "lowest thigh or knee over the stone", "%+.3f"), ("ankle", "lowest ankle end of a shin over the stone", "%+.3f"),
          ("float", "planted foot off the stone", "%+.3f"), ("out", "planted foot past the edge of the stone", "%+.2f"),
          ("thigh", "legs in each other, with a thigh", "%.2f"), ("shin", "legs in each other, shins and feet", "%.2f"), ("full", "leg length used (1 = straight)", "%.3f"),
+         ("head", "arm or hand in the head", "%.2f"), ("chest", "forearm or hand in the chest or hips", "%.2f"),
          ("joint", "fastest joint in one frame, degrees", "%.1f"), ("root", "body moved off the root", "%.2f"))
 
 
@@ -583,7 +603,7 @@ def main():
             print(" (%d frames, %.0f s)%s" % (m["frames"], took, "  WRONG: " + ", ".join(m["wrong"]) if m["wrong"] else ""))
             failed = failed or bool(m["wrong"])
             for k, text, form in LINES:
-                more = "  (over 0.1 in %d frames)" % m["cross"] if k == "shin" else "  (over 0.995 in %d leg frames)" % m["straight"] if k == "full" else ""
+                more = "  (past %s in %d frames)" % ("-0.05" if k in ("knee", "ankle") else "0.1", m["many"][k]) if k in m["many"] else "  (over 0.1 in %d frames)" % m["cross"] if k == "shin" else "  (over 0.995 in %d leg frames)" % m["straight"] if k == "full" else ""
                 print("    %-48s %8s  %s%s" % (text, form % m[k][0], m[k][1], more))
         for finish in sheets:
             print("sheet", finish(), flush=True)
