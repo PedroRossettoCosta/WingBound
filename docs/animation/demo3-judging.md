@@ -42,6 +42,21 @@ This assumes the wrist joints have no rotation of their own.
 
 ## T-051 Wild dragon in the air (Rook)
 
+### T-069, verdict on `c581ecc`: pass
+QA passed T-051 in Studio with two small things on the Black. Judged from the code, Rook's stills and my own offline runs. Not seen in Studio.
+
+**Correction:** the preview left out the in-game sizes (Black 1.24, White 1.16, Red 1.08, Brown 0.85), so the ground numbers in the two verdicts below are too small for the big dragons. The Black's first wing beat really went 2.39 studs into the ground (Rook's number), not the 0.44 accepted below. The numbers here use the real sizes.
+
+- **Cliff:** the Black stays 14 studs or more from the straight walls (14.1 in my run, 17.2 in Rook's, depending on the wing beat). The old circle gave 5.7 in Rook's check, and QA measured 1.0 in Studio, because real rock bulges.
+- **Feet:** the Black's hind claws are 0.17 studs below ground after the touch-down and 0.24 in the take-off crouch, of which 0.08 is the model at rest.
+- **Wings:** no wing tip below ground on Black, White, Red or Brown.
+- **Head and dives:** still one smooth dip at touch-down. No normal dive over 180 deg/s (169 at worst, 192 dives).
+- The new leg bend looks natural in the Black's Swipe, Sweep and Sleep.
+
+**Accepted:** the Black's tail touches 0.44 studs deep for a moment in the leap, the White's 0.34. On dragons larger than 0.95 the first wing beat after the leap is shallower; all other beats are as Pedro liked them.
+
+**Look for in Studio:** the Black at its clearing against the real cliff (around 13 to 15 s after take-off), its first wing beat, its feet at touch-down.
+
 ### Verdict on `5c4685e`: pass
 Judged from the code, Rook's new stills of the Black and my own offline runs on the Black, Navy, Green and White, landing from other dive starts than Rook used. Not run in Roblox, not seen in Studio.
 
