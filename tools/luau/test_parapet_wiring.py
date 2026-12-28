@@ -76,7 +76,7 @@ class Game(T.Game):
         super().__init__(size)
         self.world = R.Walk.__new__(R.Walk)  # only its loader and its path
         self.world.clock = self.t
-        self.world.path, poses = self.world.modules(R.os.path.join(R.MODULES, "ParapetPoses.luau"))
+        self.world.path, poses = self.world.modules(R.os.path.join(R.MODULES, "ParapetPoses.luau"))[:2]
         w, h, d, head = size  # the parts at the size of the game's R15, feet too: ParapetPoses puts the sole on the stone
         for n, s in R.SIZES.items():
             self.parts[n].p["Size"] = V3(np.array(s) * (head if n == "Head" else np.array([w, h, d])))
