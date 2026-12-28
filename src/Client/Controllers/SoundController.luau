@@ -7,6 +7,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local S = require(Shared:WaitForChild("ConfigSound"))
 local FX = require(script.Parent:WaitForChild("FXController"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local Tags = game:GetService("CollectionService")
 local World = require(Shared:WaitForChild("ConfigWorld"))
 local player = Players.LocalPlayer

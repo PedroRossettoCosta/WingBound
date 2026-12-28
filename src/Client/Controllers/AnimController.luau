@@ -280,6 +280,8 @@ type State = {
 	joints: { [string]: Instance },
 	rigR: ArmIK.Rig?,
 	rigL: ArmIK.Rig?,
+	balanceWeight: number?,
+	balanceLean: number?,
 	lastWritten: { [string]: CFrame },
 	smoothed: { [string]: CFrame },
 	action: Action?,
@@ -1900,6 +1902,41 @@ local function sitInSaddle(state: State, dt: number)
 	s.mocapKey, s.mocapPrevAction, s.mocapLingerUntil, s.lastStrike = nil, nil, nil, nil -- blend from the seat afterwards
 end
 
+-- T-053. Keep walk cadence while shortening strides. Yield to combat on draw.
+local function stepBalance(state: State, dt: number): boolean
+	local value = state.model:GetAttribute("Balance")
+	local active = typeof(value) == "number" and value == value
+	if not active and not state.balanceWeight then return false end
+	if state.model:GetAttribute("HasSword") == true then
+		state.balanceWeight, state.balanceLean = nil, nil
+		return false
+	end
+	local k = 1 - math.exp(-16 * dt)
+	local weight = state.balanceWeight or 0
+	weight += ((if active then 1 else 0) - weight) * k
+	local lean = state.balanceLean or 0
+	if active then
+		lean += (math.clamp(value :: number, -1, 1) - lean) * k
+	end
+	local done = not active and weight < 0.005
+	state.balanceWeight = if done then nil else weight
+	state.balanceLean = if done then nil else lean
+	if state.trail then state.trail.Enabled = false end
+	FootLock.reset(state.model)
+	for name, target in Poses.balance(lean, os.clock() * 10) do
+		local joint = state.joints[name]
+		if joint then
+			local walk: CFrame = (joint :: any).Transform
+			if walk == state.lastWritten[name] then walk = CFrame.identity end
+			if Poses.LOWER_BODY[name] then
+				target = walk:Lerp(CFrame.identity, 0.45) * target
+			end
+			writeJoint(state, name, if done then walk else walk:Lerp(target, weight))
+		end
+	end
+	return not done
+end
+
 local function onStep(dt: number)
 	local serverNow = Workspace:GetServerTimeNow()
 	local clockNow = os.clock()
@@ -1929,6 +1966,7 @@ local function onStep(dt: number)
 			sitInSaddle(state, dt)
 			continue
 		end
+		if stepBalance(state, dt) then continue end
 		local reaction = state.impact
 		local parry = state.parry
 		if (parry and clockNow < parry.release) or (reaction and clockNow < reaction.release) then
