@@ -91,6 +91,9 @@ return {
 		Target = 88, Start = 176, Thickness = 7,
 		LateGrace = 0.6, ResultTime = 0.7,
 		KeyText = 22, ResultText = 30,
+		-- touch: the ring surrounds the real button and the word sits above it, clear of the thumb
+		TouchMargin = 14, TouchMinTarget = 72, TouchStart = 2, -- closing ring starts at this times the target
+		TouchText = 28, TouchWordWidth = 140, TouchGap = 18, TouchMaxScale = 1.7, -- grows with the Jump button on tablets
 		Block = Color3.fromRGB(90, 170, 255),
 		Dash = Color3.fromRGB(255, 140, 40),
 		Jump = Color3.fromRGB(255, 220, 80),

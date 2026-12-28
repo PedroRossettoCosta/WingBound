@@ -18,6 +18,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import retarget as rt  # noqa: E402
+import sword_paths  # noqa: E402
 from ue_math import frame_y_z, mat_to_quat, quat_to_mat, unit  # noqa: E402
 
 FPS = 60
@@ -50,9 +51,16 @@ def load_clip(name):
     rows = [[float(x) for x in m.split(",") if x.strip()] for m in re.findall(r"\{([^{}]*)\}", t[t.index("frames = {") + 10:])]
     rows, grip = np.array(rows), rt.grip_from_module(name)
     blade = -grip.r[:, 1]
+    fps = float(re.search(r"fps = ([\d.]+)", t).group(1))
     if -blade[2] > 0.5:
-        rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in close_fist([quat_to_mat(r[WRIST:WRIST + 4]) for r in rows], blade)]
-    return rows, float(re.search(r"fps = ([\d.]+)", t).group(1))
+        rolled = close_fist([quat_to_mat(r[WRIST:WRIST + 4]) for r in rows], blade)
+        if name in sword_paths.paths():  # as MocapPlayer.luau: blade straight, then the path, then the recorded hand's roll
+            straight = [quat_to_mat(r[WRIST:WRIST + 4]) @ between(np.array([0, 0, -1.0]), blade) for r in rows]
+            rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in straight]
+            rows = sword_paths.apply(name, rows, fps, CLIP_ARMS, quat_to_mat, mat_to_quat)
+            rolled = [quat_to_mat(r[WRIST:WRIST + 4]) @ s.T @ m for r, s, m in zip(rows, straight, rolled)]
+        rows[:, WRIST:WRIST + 4] = [mat_to_quat(m) for m in rolled]
+    return rows, fps
 
 
 WRIST = rt.JOINT_ORDER.index("RightWrist") * 4
@@ -106,6 +114,7 @@ def arm(side):
 
 
 ARMS = {"Right": arm("Right"), "Left": arm("Left")}
+CLIP_ARMS = {side: dict(a) for side, a in ARMS.items()}  # the size the clips were made for; body() changes ARMS
 
 
 def arm_reach(a, bend):

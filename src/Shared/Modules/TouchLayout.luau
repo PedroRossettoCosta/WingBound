@@ -15,6 +15,27 @@ local function findJump(): GuiObject?
 	return if jump and jump:IsA("GuiObject") and jump.AbsoluteSize.X > 0 then jump else nil
 end
 
+-- Where one of our buttons (or Roblox's Jump) sits: its middle in the parent's own pixels, its
+-- width, and how much Jump has grown compared with a phone.
+function TouchLayout.spot(parent: GuiBase2d, spot: string): (Vector2, number, number)
+	local jump = findJump()
+	local middle = parent.AbsoluteSize - Vector2.new(ConfigUI.JUMP_RIGHT, ConfigUI.JUMP_BOTTOM)
+	local jumpSize = ConfigUI.JUMP_SIZE
+	if jump then
+		middle = jump.AbsolutePosition + jump.AbsoluteSize / 2 - parent.AbsolutePosition
+		jumpSize = jump.AbsoluteSize.X
+	end
+	local scale = jumpSize / ConfigUI.JUMP_SIZE
+	local spec = ConfigUI.Touch[spot]
+	if not spec then
+		return middle, jumpSize, scale
+	end
+	local grow = math.min(scale, ConfigUI.MAX_BUTTON_SCALE)
+	local offset = Vector2.new(spec.left, spec.up)
+	offset = offset * grow + offset.Unit * (scale - grow) * ConfigUI.JUMP_SIZE / 2
+	return middle - offset, math.round(spec.size * grow), scale
+end
+
 -- Position (top left corner) and size for a button, given its parent.
 function TouchLayout.get(button: GuiObject, spot: string): (UDim2, UDim2)
 	local spec = ConfigUI.Touch[spot]

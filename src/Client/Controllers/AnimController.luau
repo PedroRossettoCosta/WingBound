@@ -220,6 +220,74 @@ local FOLLOW_AT, SETTLE_AT = 0.18, 0.55 -- fractions of recovery
 local Impact = Config.Impact
 local CombatFX = require(script.Parent:WaitForChild("FXController"))
 local BLOCK_BLEND_SPEED = 25
+-- Two-handed sword guard (holding block with the sword out), one for every style and for NPCs: both fists on the handle
+-- in front of the chest, blade across the body with the tip above the left shoulder, hips low, right foot forward.
+-- Everything is measured on the avatar, so it fits every size. tools/mocap/check_guard.py has the same numbers.
+local GUARD = {
+	hips = math.rad(40), chest = math.rad(5), -- turned to the left
+	lean = math.rad(14), -- chest into the blow
+	head = math.rad(2),
+	drop = 0.27, -- hips lowered, in leg lengths
+	right = { x = 0.42, z = -0.36, toes = math.rad(-24) }, -- feet, in leg lengths
+	left = { x = -0.46, z = 0.34, toes = math.rad(48) },
+	grip = Vector3.new(0, -0.28, -0.72), -- right fist from the middle between the shoulders, in arm lengths
+	arm = 1.7, lift = 0.5, -- arms shorter than this hold the sword higher: its pommel is always as long
+	hold = 0.95, -- the left arm never stretches further than this
+	along = 0.6, -- studs between the fists
+	blade = Vector3.new(-0.62, 0.78, -0.06).Unit, -- character space
+	poleRight = Vector3.new(0.6, -1, 0.1).Unit,
+	poleLeft = Vector3.new(-0.6, -1, 0.1).Unit,
+	breath = math.rad(1),
+}
+-- How each style holds the sword while standing and moving (SwordSets: carry). The legs of the run stay; the arm that
+-- carries is ours, so the blade keeps its place on the body instead of swinging with the stride.
+type Carry = {
+	hips: number, chest: number, lean: number, head: number, drop: number, right: FootLock.FootSpot, left: FootLock.FootSpot, -- standing, as in GUARD
+	fist: Vector3, -- right fist from the right shoulder, in arm lengths (chest space)
+	blade: Vector3?, -- where it points (character space); nil = it rests on the shoulder
+	pole: Vector3, -- elbow
+	both: boolean?, -- the left fist joins the handle
+	freeArm: CFrame, freeElbow: CFrame, -- left arm while standing
+}
+local CARRY: { [string]: Carry } = {
+	-- Tempest: resting on the right shoulder, elbow low
+	Shoulder = {
+		hips = math.rad(38), chest = math.rad(14), lean = math.rad(4), head = math.rad(2), drop = 0.13,
+		right = { x = 0.34, z = -0.26, toes = math.rad(-14) }, left = { x = -0.36, z = 0.24, toes = math.rad(48) },
+		fist = Vector3.new(-0.08, 0.02, -0.60), pole = Vector3.new(0.5, -1, -0.1).Unit,
+		freeArm = CFrame.Angles(math.rad(4), 0, math.rad(-12)), freeElbow = CFrame.Angles(math.rad(18), 0, 0),
+	},
+	-- Duelist: low, trailing behind on the right, side-on
+	Trail = {
+		hips = math.rad(58), chest = math.rad(34), lean = math.rad(9), head = math.rad(2), drop = 0.17,
+		right = { x = 0.40, z = -0.28, toes = math.rad(-4) }, left = { x = -0.44, z = 0.26, toes = math.rad(70) },
+		fist = Vector3.new(0.52, -0.80, 0.10), blade = Vector3.new(0.38, -0.34, 0.86).Unit, pole = Vector3.new(0.7, -0.2, 0.7).Unit,
+		freeArm = CFrame.Angles(math.rad(28), 0, math.rad(-14)), freeElbow = CFrame.Angles(math.rad(40), 0, 0),
+	},
+	-- Heavy Guard: both hands low, blade low across the front, tip to the left
+	Front = {
+		hips = math.rad(36), chest = math.rad(-14), lean = math.rad(10), head = math.rad(2), drop = 0.20,
+		right = { x = 0.40, z = -0.32, toes = math.rad(-20) }, left = { x = -0.42, z = 0.30, toes = math.rad(46) },
+		fist = Vector3.new(-0.67, -0.46, -0.68), blade = Vector3.new(-0.85, -0.34, -0.40).Unit, pole = Vector3.new(0.7, -0.2, 0.8).Unit, both = true,
+		freeArm = CFrame.Angles(math.rad(20), 0, math.rad(-8)), freeElbow = CFrame.Angles(math.rad(25), 0, 0),
+	},
+	-- Classic: one hand, arm hanging, tip low to the side
+	Side = {
+		hips = math.rad(44), chest = math.rad(20), lean = math.rad(5), head = math.rad(2), drop = 0.13,
+		right = { x = 0.32, z = -0.26, toes = math.rad(-10) }, left = { x = -0.34, z = 0.24, toes = math.rad(55) },
+		fist = Vector3.new(0.66, -0.74, -0.18), blade = Vector3.new(0.54, -0.34, -0.77).Unit, pole = Vector3.new(0.7, -0.3, 0.6).Unit,
+		freeArm = CFrame.Angles(0, 0, math.rad(-9)), freeElbow = CFrame.Angles(math.rad(12), 0, 0),
+	},
+}
+local CARRYING = {
+	TIP = 5, -- studs from the fist to the tip, with a little to spare
+	CLEAR = 0.7, -- studs the tip stays above the ground (the hips sink a little more while walking)
+	SWING_FADE = 0.12, -- s from a carry into the first swing: the carries are far from the clips' first frames
+	ROLL = math.rad(360), -- how fast the hand may roll around the handle, per second
+	HAND = 10, -- how fast the left hand takes and lets go of the handle
+}
+local HANDOVER = 0.08 -- seconds from the mocap / guard pose into a parry, stagger or hit clip
+local ANKLE_SPEED = 14 -- how fast the feet go flat in the guard and back to the animation
 local BROKEN_BLEND_SPEED = 10
 local WALKING_LOWER_BODY_WEIGHT = 0.45
 local STANCE_WALKING_WEIGHT = 0.15 -- legs mostly follow the walk cycle while moving
@@ -879,6 +947,338 @@ local function holdHandle(state: State, pose: { [string]: CFrame }, dt: number):
 	return out
 end
 
+-- Hips, chest, head and both feet of a low stance (GUARD, CARRY). breath = the chest rises and falls by this much.
+local function stance(model: Model, S: any): CFPose
+	local hips = CFrame.Angles(0, S.hips, 0)
+	local chest = CFrame.Angles(-S.lean, 0, 0) * CFrame.Angles(0, S.chest, 0)
+	return FootLock.stand(model, {
+		Root = hips, Waist = hips:Inverse() * chest, Neck = chest:Inverse() * CFrame.Angles(-S.head, 0, 0),
+	}, S.drop, S.right, S.left)
+end
+
+-- UpperTorso as seen from the HumanoidRootPart for a pose.
+local function chestFrame(model: Model, pose: CFPose): CFrame?
+	local function at(part: string, name: string): CFrame?
+		local p = model:FindFirstChild(part)
+		local a = p and p:FindFirstChild(name)
+		return if a and a:IsA("Attachment") then a.CFrame else nil
+	end
+	local r0, r1 = at("HumanoidRootPart", "RootRigAttachment"), at("LowerTorso", "RootRigAttachment")
+	local w0, w1 = at("LowerTorso", "WaistRigAttachment"), at("UpperTorso", "WaistRigAttachment")
+	if not (r0 and r1 and w0 and w1 and pose.Root and pose.Waist) then
+		return nil
+	end
+	return r0 * pose.Root * r1:Inverse() * w0 * pose.Waist * w1:Inverse()
+end
+
+local Route = {} -- one name: a script may have 200 locals at its top level, and this one is close
+
+-- Turns a hand the shortest way until its blade points there; the hand does not roll around the handle.
+function Route.carryHandTo(hand: CFrame, blade: Vector3): CFrame
+	return CFrame.fromRotationBetweenVectors(-hand.ZVector, blade) * hand
+end
+
+-- How far hand b is rolled around the handle, seen from hand a (both with the same blade).
+function Route.rollBetween(a: CFrame, b: CFrame): number
+	local x = a:VectorToObjectSpace(b.XVector)
+	return math.atan2(x.Y, x.X)
+end
+
+-- Puts the sword where the style carries it, on whatever the body does (standing, stepping, running).
+local function carrySword(state: State, pose: CFPose, C: Carry, dt: number): CFPose
+	local model, rigR, rigL = state.model, state.rigR, state.rigL
+	local chest = chestFrame(model, pose)
+	local humanoid = model:FindFirstChildOfClass("Humanoid")
+	local root, torso = model:FindFirstChild("HumanoidRootPart"), model:FindFirstChild("UpperTorso")
+	if not (rigR and rigL and chest and humanoid and root and root:IsA("BasePart") and torso and torso:IsA("BasePart")) then
+		return pose
+	end
+	local fist = rigR.shoulder + C.fist * rigR.reach
+	local blade: Vector3
+	if C.blade then
+		-- in character space, so it does not swing with the shoulders; lifted if the tip would touch the ground
+		local ground = -(humanoid.HipHeight + root.Size.Y / 2)
+		local lowest = (ground + CARRYING.CLEAR - (chest * fist).Y) / CARRYING.TIP
+		local want = C.blade
+		local flatPart = Vector3.new(want.X, 0, want.Z).Unit
+		local rise = math.clamp(math.max(want.Y, lowest), -0.95, 0.5)
+		blade = chest.Rotation:Inverse() * (flatPart * math.sqrt(1 - rise * rise) + Vector3.yAxis * rise)
+	else
+		-- on the front edge of the shoulder, beside the neck, and up behind it
+		blade = (Vector3.new(rigR.shoulder.X * 0.85, torso.Size.Y / 2 + 0.2, -torso.Size.Z / 2) - fist).Unit
+	end
+	local centre = handCentre(model, "Right")
+	local sR, eR, wR = ArmIK.solve(rigR, fist, blade, C.pole)
+	for _ = 1, 2 do
+		sR, eR, wR = ArmIK.solve(rigR, fist - (sR * eR * wR).Rotation * centre, blade, C.pole)
+	end
+	-- the solver turns the hand over when the forearm swings past the line of the blade: roll it there slowly instead
+	local s = state :: any
+	local hand = (sR * eR * wR).Rotation
+	if s.carryGrip then
+		local kept = Route.carryHandTo(s.carryGrip, blade)
+		local most = CARRYING.ROLL * dt
+		hand = kept * CFrame.Angles(0, 0, math.clamp(Route.rollBetween(kept, hand), -most, most))
+		sR, eR = ArmIK.solve(rigR, fist - hand * centre, blade, C.pole)
+		wR = (sR * eR).Rotation:Inverse() * hand
+	end
+	s.carryGrip = hand
+	local out = table.clone(pose)
+	out.RightShoulder, out.RightElbow, out.RightWrist = sR, eR, wR
+	local both = if C.both and not s.sheathAction then 1 else 0
+	s.carryHand = (s.carryHand or both) + (both - (s.carryHand or both)) * math.min(1, dt * CARRYING.HAND)
+	if s.carryHand > 0.01 then
+		local sL, eL, wL = leftOnHandle(state, sR, eR, wR, GUARD.along, GUARD.poleLeft)
+		local k = s.carryHand
+		out.LeftShoulder = (out.LeftShoulder or CFrame.identity):Lerp(sL, k)
+		out.LeftElbow = (out.LeftElbow or CFrame.identity):Lerp(eL, k)
+		out.LeftWrist = (out.LeftWrist or CFrame.identity):Lerp(wL, k)
+	end
+	return out
+end
+
+-- ===== the way the sword takes from one hold to another =====
+-- Blending joint angles sweeps the blade through the head or the legs when two holds are far apart (low behind -> on the
+-- shoulder). Instead the fist and the blade move, bent around the body: the first way that touches nothing is taken.
+type ArmHold = { fist: Vector3, blade: Vector3, to: Vector3, pole: Vector3, shoulder: CFrame, elbow: CFrame, hand: CFrame }
+type Route = { from: ArmHold, goal: Vector3, via: { fist: Vector3, blade: Vector3 }?, turn: number?, elbowTurn: number?, hand: CFrame?, u: number?, quick: boolean? }
+type Way = { fist: Vector3, blade: Vector3 }
+do
+	local ROUTE_VIAS: { Way } = { -- fist from the right shoulder in arm lengths, blade; both in chest space
+		{ fist = Vector3.new(0.35, -0.15, -0.95), blade = Vector3.new(0.3, 0.8, -0.5).Unit }, -- up in front
+		{ fist = Vector3.new(0.2, -0.4, -1), blade = Vector3.new(0.1, 0.2, -1).Unit }, -- ahead
+		{ fist = Vector3.new(0.2, -0.3, -1), blade = Vector3.new(0.1, 0.5, -0.9).Unit }, -- ahead, half up
+		{ fist = Vector3.new(0.5, -0.6, -0.7), blade = Vector3.new(0.6, -0.25, -0.75).Unit }, -- low in front
+		{ fist = Vector3.new(1, -0.3, -0.3), blade = Vector3.new(1, 0.1, -0.3).Unit }, -- out to the right
+		{ fist = Vector3.new(1, -0.2, 0), blade = Vector3.new(0.8, 0.6, 0.2).Unit }, -- up on the right
+		{ fist = Vector3.new(0.9, -0.5, 0.2), blade = Vector3.new(0.8, -0.1, 0.6).Unit }, -- back on the right
+		{ fist = Vector3.new(0.5, 0.8, -0.4), blade = Vector3.new(0.3, 0.9, 0.1).Unit }, -- over the shoulder
+		{ fist = Vector3.new(-0.4, -0.3, -0.9), blade = Vector3.new(-0.8, 0.4, -0.5).Unit }, -- up on the left
+		{ fist = Vector3.new(1, -0.7, -0.2), blade = Vector3.new(1, -0.2, 0).Unit }, -- low on the right
+		{ fist = Vector3.new(0.6, -0.6, -0.9), blade = Vector3.new(1, 0, -0.6).Unit }, -- level across the front
+		{ fist = Vector3.new(-0.3, 0.2, -1.1), blade = Vector3.new(-0.3, 0.7, -0.8).Unit }, -- off the left shoulder, forward
+	}
+	local ROUTE_STEPS = 12
+	local ROUTE_BODY = { -- part, the part it hangs on, joint, attachment
+		{ "LowerTorso", "HumanoidRootPart", "Root", "RootRigAttachment" }, { "UpperTorso", "LowerTorso", "Waist", "WaistRigAttachment" },
+		{ "Head", "UpperTorso", "Neck", "NeckRigAttachment" }, { "LeftUpperArm", "UpperTorso", "LeftShoulder", "LeftShoulderRigAttachment" },
+		{ "RightUpperLeg", "LowerTorso", "RightHip", "RightHipRigAttachment" }, { "LeftUpperLeg", "LowerTorso", "LeftHip", "LeftHipRigAttachment" },
+		{ "RightLowerLeg", "RightUpperLeg", "RightKnee", "RightKneeRigAttachment" }, { "LeftLowerLeg", "LeftUpperLeg", "LeftKnee", "LeftKneeRigAttachment" },
+	}
+
+	-- A right arm as fist, blade and elbow, plus what the solver leaves out (how the clip twists the arm).
+	function Route.readHold(rig: ArmIK.Rig, centre: Vector3, pose: CFPose): ArmHold?
+		local sR, eR, wR = pose.RightShoulder, pose.RightElbow, pose.RightWrist
+		if not (sR and eR and wR) then
+			return nil
+		end
+		local hand = (sR * eR * wR).Rotation
+		local elbow = sR.Rotation * rig.u0
+		local wrist = elbow + sR.Rotation * (eR.Rotation * rig.f0)
+		local along = wrist.Unit
+		local pole = elbow - along * elbow:Dot(along)
+		pole = if pole.Magnitude > 0.02 then pole.Unit else Vector3.new(0.6, -0.4, 0.5).Unit
+		local fist, blade = rig.shoulder + wrist + hand * centre, -hand.ZVector
+		local s0, e0 = ArmIK.solve(rig, rig.shoulder + wrist, blade, pole)
+		return {
+			fist = fist, blade = blade, to = along, pole = pole, hand = hand,
+			shoulder = s0.Rotation:Inverse() * sR.Rotation, elbow = e0.Rotation:Inverse() * eR.Rotation,
+		}
+	end
+
+	local function along(a: Way, b: Way, via: Way?, u: number): (Vector3, Vector3)
+		if not via then
+			return a.fist:Lerp(b.fist, u), slerp(a.blade, b.blade, u)
+		end
+		return a.fist:Lerp(via.fist, u):Lerp(via.fist:Lerp(b.fist, u), u), slerp(slerp(a.blade, via.blade, u), slerp(via.blade, b.blade, u), u)
+	end
+
+	-- The right arm at fraction u of the way.
+	function Route.followRoute(state: State, pose: CFPose, route: Route, target: CFPose, u: number): CFPose
+		local rig, centre = state.rigR :: ArmIK.Rig, handCentre(state.model, "Right")
+		local a, b = route.from, Route.readHold(rig, centre, target)
+		if not b then
+			return pose
+		end
+		-- the blade's path is fixed when the change starts; what the goal moves since then (the run turns the chest) comes on
+		-- top, more and more. A path to a moving goal can switch sides halfway.
+		local fist = along(a, b, route.via, u)
+		local _, path = along(a, { fist = b.fist, blade = route.goal }, route.via, u)
+		local blade = CFrame.identity:Lerp(CFrame.fromRotationBetweenVectors(route.goal, b.blade), u) * path
+		local hand: CFrame
+		if route.quick and pose.RightShoulder and pose.RightElbow and pose.RightWrist then
+			-- most of the way in one frame: the hand turns with the arm, so the wrist does not spin
+			hand = Route.carryHandTo((pose.RightShoulder * pose.RightElbow * pose.RightWrist).Rotation, blade)
+		else
+			hand = Route.carryHandTo(route.hand or a.hand, blade) -- from frame to frame: never a half turn at once
+			route.hand = hand
+			local turn = Route.rollBetween(hand, Route.carryHandTo(b.hand, blade))
+			local last = route.turn or turn
+			-- keeps the way round it started with; a goal that turns quickly is caught up with over the rest of the way
+			local off = (turn - last + math.pi) % (2 * math.pi) - math.pi
+			local before = route.u or 0
+			turn = last + off * math.clamp((u - before) / math.max(1 - before, 1e-3), 0, 1)
+			route.turn, route.u = turn, u
+			hand *= CFrame.Angles(0, 0, turn * u)
+		end
+		-- the elbow swings around the line from shoulder to wrist, one way round
+		local wrist = fist - hand * centre
+		local line = (wrist - rig.shoulder).Unit
+		local p0 = CFrame.fromRotationBetweenVectors(a.to, line) * a.pole
+		local p1 = CFrame.fromRotationBetweenVectors(b.to, line) * b.pole
+		local swing = math.atan2(p0:Cross(p1):Dot(line), p0:Dot(p1))
+		local before = route.elbowTurn or swing
+		swing = before + (swing - before + math.pi) % (2 * math.pi) - math.pi
+		route.elbowTurn = swing
+		local s0, e0 = ArmIK.solve(rig, wrist, blade, CFrame.fromAxisAngle(line, swing * u) * p0)
+		local out = table.clone(pose)
+		out.RightShoulder = s0 * a.shoulder:Lerp(b.shoulder, u)
+		out.RightElbow = e0 * a.elbow:Lerp(b.elbow, u)
+		out.RightWrist = (out.RightShoulder * out.RightElbow).Rotation:Inverse() * hand
+		return out
+	end
+
+	-- The fades start and end slowly, so most frames are near the ends: look there more closely.
+	local function routeTime(i: number): number
+		local u = i / ROUTE_STEPS
+		return u * u * (3 - 2 * u)
+	end
+
+	-- The cheapest way from one hold to the other: nil = straight.
+	function Route.findRoute(state: State, rig: ArmIK.Rig, a: ArmHold, b: ArmHold, from: CFPose, to: CFPose, quick: boolean?): Way?
+		local model = state.model
+		local humanoid, root = model:FindFirstChildOfClass("Humanoid"), model:FindFirstChild("HumanoidRootPart")
+		if not (humanoid and root and root:IsA("BasePart")) then
+			return nil
+		end
+		local ground = -(humanoid.HipHeight + root.Size.Y / 2)
+		-- the body on the way, as boxes seen from the chest
+		local steps: { { chest: CFrame, boxes: { { at: CFrame, half: Vector3 } } } } = {}
+		for i = 1, ROUTE_STEPS - 1 do
+			local pose = MocapPlayer.blend(from, to, routeTime(i))
+			local at: { [string]: CFrame } = { HumanoidRootPart = CFrame.identity }
+			local sizes: { [string]: Vector3 } = {}
+			for _, link in ROUTE_BODY do
+				local part, parent = model:FindFirstChild(link[1]), model:FindFirstChild(link[2])
+				local a0, a1 = parent and parent:FindFirstChild(link[4]), part and part:FindFirstChild(link[4])
+				if part and part:IsA("BasePart") and at[link[2]] and a0 and a0:IsA("Attachment") and a1 and a1:IsA("Attachment") then
+					at[link[1]] = at[link[2]] * a0.CFrame * (pose[link[3]] or CFrame.identity) * a1.CFrame:Inverse()
+					sizes[link[1]] = part.Size / 2 + Vector3.one * 0.06 -- a little room
+				end
+			end
+			local chest = at.UpperTorso
+			if not chest then
+				return nil
+			end
+			local boxes = {}
+			for name, half in sizes do
+				table.insert(boxes, { at = at[name]:Inverse() * chest, half = half })
+			end
+			steps[i] = { chest = chest, boxes = boxes }
+		end
+		local function cost(via: Way?): number
+			local sum, last = 0, a.fist + a.blade * CARRYING.TIP
+			for i, step in steps do
+				local fist, blade = along(a, b, via, routeTime(i))
+				for d = -0.8, CARRYING.TIP, 0.45 do -- pommel to tip
+					local p = fist + blade * d
+					if math.abs(d) > 0.3 then
+						for _, box in step.boxes do
+							local q = box.at * p
+							if math.abs(q.X) < box.half.X and math.abs(q.Y) < box.half.Y and math.abs(q.Z) < box.half.Z then
+								sum += if d < 0 then 2 else 10
+							end
+						end
+					end
+				end
+				local tip = fist + blade * CARRYING.TIP
+				sum += math.max(0, ground + 0.6 - (step.chest * tip).Y) * 20 + (tip - last).Magnitude * 0.1
+				last = tip
+			end
+			if quick then
+				-- the block goes up almost at once: not a way that spins the wrist
+				local u, wrist = 0, from.RightWrist
+				for _ = 1, 4 do
+					u += (1 - u) * math.min(1, BLOCK_BLEND_SPEED / 60)
+					local pose = Route.followRoute(state, MocapPlayer.blend(from, to, u), { from = a, goal = b.blade, via = via, quick = true }, to, u)
+					local _, spin = (wrist:Inverse() * pose.RightWrist):ToAxisAngle()
+					sum += math.max(0, math.deg(spin) - 60) * 0.5
+					wrist = pose.RightWrist
+				end
+			end
+			return sum + (b.fist + b.blade * CARRYING.TIP - last).Magnitude * 0.1
+		end
+		local best, least = nil :: Way?, cost(nil)
+		if least < 1.2 then
+			return nil
+		end
+		for _, v in ROUTE_VIAS do
+			local via = { fist = rig.shoulder + v.fist * rig.reach, blade = v.blade }
+			local c = cost(via)
+			if c < least then
+				best, least = via, c
+			end
+		end
+		return best
+	end
+end
+
+-- The held guard for this avatar (see GUARD).
+local function guardPose(state: State): CFPose?
+	local model = state.model
+	-- measured again each time the guard goes up: the avatar may have been resized
+	local rigR, rigL = ArmIK.measure(model, "Right"), ArmIK.measure(model, "Left")
+	if not (rigR and rigL) then
+		return nil
+	end
+	state.rigR, state.rigL = rigR, rigL
+	local G = GUARD
+	local out = stance(model, G)
+	local blade = (out.Root.Rotation * out.Waist):Inverse() * G.blade
+	local fist = (rigR.shoulder + rigL.shoulder) / 2 + G.grip * rigL.reach
+		+ Vector3.new(0, G.lift * math.max(G.arm - rigL.reach, 0), 0)
+	-- the left arm has to cross the body: broad shoulders bring both fists in until it reaches
+	local far = fist - blade * G.along - rigL.shoulder
+	fist -= far.Unit * math.max(far.Magnitude - rigL.reach * G.hold, 0)
+	local centre = handCentre(model, "Right")
+	local sR, eR, wR = ArmIK.solve(rigR, fist, blade, G.poleRight)
+	for _ = 1, 2 do
+		sR, eR, wR = ArmIK.solve(rigR, fist - (sR * eR * wR).Rotation * centre, blade, G.poleRight)
+	end
+	local sL, eL, wL = leftOnHandle(state, sR, eR, wR, G.along, G.poleLeft)
+	out.RightShoulder, out.RightElbow, out.RightWrist = sR, eR, wR
+	out.LeftShoulder, out.LeftElbow, out.LeftWrist = sL, eL, wL
+	return out
+end
+
+-- The ankles normally belong to the Animator. In the low guard they would tilt with the shins, so there the feet are
+-- held flat (pose = this frame's pose, nil when another layer has the body), and given back slowly.
+local function easeAnkles(state: State, pose: CFPose?, on: boolean, dt: number)
+	local s = state :: any
+	if not on and not s.ankles then
+		return
+	end
+	s.ankles = s.ankles or { w = 0, goal = {}, written = {} }
+	local a = s.ankles
+	a.w += ((if on then 1 else 0) - a.w) * math.min(1, dt * ANKLE_SPEED)
+	for _, name in { "RightAnkle", "LeftAnkle" } do
+		local joint = state.model:FindFirstChild(name, true) :: any
+		a.goal[name] = pose and pose[name] or a.goal[name]
+		if joint and a.goal[name] and (joint:IsA("Motor6D") or joint:IsA("AnimationConstraint")) then
+			local current: CFrame = joint.Transform
+			if current == a.written[name] then
+				current = CFrame.identity -- no animation wrote it since
+			end
+			local result = if not on and a.w < 0.01 then current else current:Lerp(a.goal[name], a.w)
+			joint.Transform = result
+			a.written[name] = joint.Transform
+		end
+	end
+	if not on and a.w < 0.01 then
+		s.ankles = nil
+	end
+end
+
 -- Cutting edge first: during an attack, roll the sword around its own blade axis so the edge (the blade's
 -- width, along the handle's Z) leads the swing instead of slapping with the flat. Eases back afterwards.
 local function updateEdgeRoll(state: State, attacking: boolean, dt: number)
@@ -1026,7 +1426,8 @@ end
 -- Returns true when mocap drove this frame.
 local function stepMocap(state: State, dt: number, elapsed: number, moving: boolean, speed: number): boolean
 	local action = state.action :: any
-	if state.blockW > 0.3 or state.brokenW > 0.3 or (action and action.kind ~= "Attack") then
+	-- (blockW only rises once the posture is back, so holding block takes over from the stagger at once)
+	if (state.brokenW > 0.3 and state.blockW <= 0.3) or (action and action.kind ~= "Attack") then
 		local s = state :: any
 		s.mocapKey = nil -- coming back will crossfade from whatever the other layers showed
 		s.mocapPrevAction = nil
@@ -1040,6 +1441,7 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		return false
 	end
 	local s = state :: any
+	local was = s.mocapKey
 	s.mocapClock = (s.mocapClock or 0) + dt
 	local now = s.mocapClock
 	-- direction relative to the facing (shift lock): legs turn toward it, backwards plays the run in reverse
@@ -1058,6 +1460,16 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	local stride = 1 + 0.2 * s.mocapSprintW
 	s.mocapRunPhase = ((s.mocapRunPhase or 0) + dt * math.clamp(speed / (MOCAP_RUN_SPEED * stride), 0.6, 2.4) * (if backwards then -1 else 1)) % run.length
 	s.mocapMoveW = (s.mocapMoveW or 0) + ((if moving then 1 else 0) - (s.mocapMoveW or 0)) * math.min(1, dt * 8)
+
+	-- The server lets you guard from the recovery on, never during the windup: the swing is cut off there.
+	local guarding = state.blockW > 0.3 and not (action and elapsed < (action.windup or 0.3))
+	if guarding and action then
+		state.action, action = nil, nil
+	end
+	if guarding and s.mocapKey ~= "guard" then
+		s.guardHeld, s.guardW = guardPose(state), 0
+	end
+	guarding = guarding and s.guardHeld ~= nil
 
 	-- An attack just ended: hold its last pose for a moment (the next hit of the combo starts from exactly
 	-- that pose, so quick clicks chain seamlessly), then relax into idle.
@@ -1080,7 +1492,13 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 	if action and not action.swordSet then action.swordSet = SwordSets.current(state.model) end
 	local set: SwordSets.SwordSet = if action then action.swordSet else SwordSets.current(state.model)
 	local swing = MocapPlayer.get(set.clip) or combo
-	if action and not set.finisherStrike and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
+	if guarding then
+		s.mocapLingerUntil, s.lastStrike = nil, nil
+		s.guardW += (1 - s.guardW) * math.min(1, dt * BLOCK_BLEND_SPEED)
+		key, fade = "guard", 0.01
+		target = table.clone(s.guardHeld)
+		target.Waist *= CFrame.Angles(GUARD.breath * math.sin(now * 2), 0, 0)
+	elseif action and not set.finisherStrike and action.attackName == "PlayerLight" and action.combo == Config.Combat.LIGHT_ATTACK_CHAIN then
 		s.lastStrike = nil
 		-- combo finisher: a straight thrust (the mocap combo has no thrust), built on the idle stance
 		local w, r = action.windup or 0.3, action.recovery or 0.3
@@ -1219,11 +1637,18 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 			movePose.Root = lean * movePose.Root
 		end
 		local moveW = if USE_WALK_CLIPS then s.mocapMoveW else s.mocapMoveW * s2.mocapRunW
-		target = MocapPlayer.blend(
-			applyIdleStance(MocapPlayer.sample(idle, now, true), state.rigR, combo.grip),
-			movePose,
-			moveW
-		)
+		-- standing in the style's stance; its feet also lead the steps while walking
+		local C = CARRY[set.carry] or CARRY.Side
+		if s.mocapKey ~= "loco" or s.carry ~= set.carry then
+			s.carryGrip = nil
+			s.mocapKey, s.carry = nil, set.carry -- another style: ease over from the old carry
+			s.carryStand = stance(state.model, C)
+			s.carryStand.LeftShoulder, s.carryStand.LeftElbow, s.carryStand.LeftWrist = C.freeArm, C.freeElbow, CFrame.identity
+			s.carryStand.RightShoulder, s.carryStand.RightElbow, s.carryStand.RightWrist = CFrame.identity, CFrame.identity, CFrame.identity
+		end
+		local stand = table.clone(s.carryStand)
+		stand.Waist *= CFrame.Angles(GUARD.breath * math.sin(now * 2), 0, 0)
+		target = carrySword(state, MocapPlayer.blend(stand, movePose, moveW), C, dt)
 		fade = MOCAP_FADE_IDLE
 	end
 
@@ -1232,16 +1657,56 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		s.mocapKey = key
 		s.mocapFrom = table.clone(state.lastWritten)
 		s.mocapFadeStart = now
+		if action and was == "loco" then fade = math.max(fade, CARRYING.SWING_FADE) end
 		s.mocapFadeDur = fade
-		s.mocapTurn = {}
+		s.mocapTurn, s.armTurn = {}, {}
+		-- into a carry, or from a carry into a swing or the block: the sword goes around the body
+		s.route = nil
+		if state.rigR and (key == "loco" or was == "loco") then
+			local rig, centre = state.rigR, handCentre(state.model, "Right")
+			local goal = target
+			if action and key == action then -- where the swing will be when the fade ends
+				goal = MocapPlayer.sample(swing, attackTime(set.timing[s.lastStrike or 1], elapsed + fade, action.windup or 0.3, action.recovery or 0.3, nil))
+			end
+			local a, b = Route.readHold(rig, centre, s.mocapFrom), Route.readHold(rig, centre, goal)
+			if a and b then
+				s.route = { from = a, goal = b.blade, via = Route.findRoute(state, rig, a, b, s.mocapFrom, goal, guarding), quick = guarding }
+			end
+		end
 		s.mocapTurnSpin = if math.abs(s.mocapSpin or 0) > Config.ClipFeet.SPIN_SPEED then s.mocapSpin else 0
 	end
 	local k = math.clamp((now - (s.mocapFadeStart or 0)) / math.max(s.mocapFadeDur or fade, 1e-3), 0, 1)
 	k = k * k * (3 - 2 * k) -- smoothstep
+	if guarding then
+		k = if s.guardW > 0.999 then 1 else s.guardW -- the guard goes up at the speed of the block, from any pose
+	end
 	local pose = if s.mocapFrom and k < 1 then MocapPlayer.blend(s.mocapFrom, target, k) else target
 	if k < 1 and s.mocapFrom and s.mocapFrom.Root and target.Root then
 		pose = table.clone(pose)
 		pose.Root = MocapPlayer.blendTurn(s.mocapFrom.Root, target.Root, k, s.mocapTurnSpin, s.mocapTurn)
+		if key == "loco" then
+			-- the free arm's goal moves when the run starts during the fade: keep the way round it started with
+			for _, name in { "LeftShoulder", "LeftElbow", "LeftWrist" } do
+				if s.mocapFrom[name] and target[name] then
+					s.armTurn[name] = s.armTurn[name] or {}
+					pose[name] = MocapPlayer.blendTurn(s.mocapFrom[name], target[name], k, 0, s.armTurn[name])
+				end
+			end
+		end
+	end
+	if k < 1 and s.sheathAction and s.sheathAction.draw and target.RightShoulder then
+		-- the draw moves this arm itself and ends in the carry
+		pose = table.clone(pose)
+		pose.RightShoulder, pose.RightElbow, pose.RightWrist = target.RightShoulder, target.RightElbow, target.RightWrist
+	elseif k < 1 and s.route then
+		pose = Route.followRoute(state, pose, s.route, target, k)
+	end
+	local bothHands = key == "loco" and (s.carryHand or 0) > 0.99
+	if bothHands and k < 1 and s.mocapFrom.LeftShoulder then
+		-- the left fist closes on the handle where the handle is now
+		local sL, eL, wL = leftOnHandle(state, pose.RightShoulder, pose.RightElbow, pose.RightWrist, GUARD.along, GUARD.poleLeft)
+		pose.LeftShoulder, pose.LeftElbow, pose.LeftWrist =
+			s.mocapFrom.LeftShoulder:Lerp(sL, k), s.mocapFrom.LeftElbow:Lerp(eL, k), s.mocapFrom.LeftWrist:Lerp(wL, k)
 	end
 	-- how fast the hips turn right now, for the next crossfade
 	if pose.Root and dt > 0 then
@@ -1260,12 +1725,17 @@ local function stepMocap(state: State, dt: number, elapsed: number, moving: bool
 		pose = FootLock.apply(state.model, pose, dt)
 	elseif grounded and (key ~= "loco" or (s.mocapRunW or 0) < 0.5) then
 		-- walking AND attacking: planted feet + procedural steps, so lunges and moving swings don't glide
-		pose = FootLock.step(state.model, pose, dt, nil, key == "loco", thrustDrop, clipFeet)
+		pose = FootLock.step(state.model, pose, dt, nil, key == "loco" or guarding, thrustDrop, clipFeet)
 	else
 		FootLock.reset(state.model)
 	end
 
-	pose = holdHandle(state, pose, dt)
+	if guarding or bothHands then
+		s.holdW, s.holdSide = 1, 1 -- letting go of the guard starts with the left fist on the handle
+	else
+		pose = holdHandle(state, pose, dt)
+	end
+	easeAnkles(state, pose, guarding or (key == "loco" and (s.mocapRunW or 0) < 0.5), dt)
 	for name, cf in target do
 		local jointPose = pose[name] or cf
 		if name == "Root" then jointPose += Vector3.xAxis * impactOffset(state, dt) end
@@ -1631,7 +2101,7 @@ local function sheathKeys(rig: ArmIK.Rig)
 	local raise = sh + Vector3.new(0.3, 0.5, -0.3)
 	local behind = fist + Vector3.new(0.1, 0.3, 0)
 	local over = sh + Vector3.new(0.4, 1.0, -0.2)
-	local left = Vector3.new(-0.9, 0.4, 0).Unit
+	local left = Vector3.new(-0.8, 0.4, 0.8).Unit -- behind the head, also when the chest is turned
 	local up = Vector3.new(0, 1, 0.2).Unit
 	_sheathKeys = {
 		draw = {
@@ -1689,10 +2159,36 @@ local function applySheathOverlay(state: State, serverNow: number)
 	local sword = state.model:FindFirstChild("WB_Sword")
 	local held = sword and sword:GetAttribute("HandC0")
 	local grip = if typeof(held) == "CFrame" then held else CFrame.Angles(math.rad(90), 0, 0)
-	local inFist = handCentre(state.model, "Right") + (grip * CFrame.new(0, -0.3, 0)).Position
+	local centre = handCentre(state.model, "Right")
+	local inFist = centre + (grip * CFrame.new(0, -0.3, 0)).Position
 	local sR, eR, wR = ArmIK.solve(rig, wrist, blade, pole)
 	for _ = 1, 2 do
 		sR, eR, wR = ArmIK.solve(rig, wrist - (sR * eR * wR).Rotation * inFist, blade, pole)
+	end
+	-- the solver's hand turns over when the forearm passes the line of the blade: roll it there in small steps instead
+	local hand = (sR * eR * wR).Rotation
+	if act.hand then
+		local kept = Route.carryHandTo(act.hand, blade)
+		local most = math.rad(900) --[[ rad/s around the handle ]] * math.max(0, serverNow - act.at)
+		hand = kept * CFrame.Angles(0, 0, math.clamp(Route.rollBetween(kept, hand), -most, most))
+		sR, eR = ArmIK.solve(rig, wrist - hand * inFist, blade, pole)
+		wR = (sR * eR).Rotation:Inverse() * hand
+	end
+	act.hand, act.at = hand, serverNow
+	-- between the carry and the keys, with the sword in the hand: around the body
+	local toCarry = act.draw and k > keys[#keys].t
+	if toCarry or (not act.draw and k < keys[1].t) then
+		local carry = table.clone(state.lastWritten)
+		local over = table.clone(carry)
+		over.RightShoulder, over.RightElbow, over.RightWrist = sR, eR, wR
+		local from, to = if toCarry then over else carry, if toCarry then carry else over
+		local a, b = Route.readHold(rig, centre, from), Route.readHold(rig, centre, to)
+		if a and b then
+			act.route = act.route or { from = a, goal = b.blade, via = Route.findRoute(state, rig, a, b, from, to) }
+			local u = if toCarry then 1 - w else w
+			local out = Route.followRoute(state, from, act.route, to, u * u * (3 - 2 * u))
+			sR, eR, wR, w = out.RightShoulder, out.RightElbow, out.RightWrist, 1
+		end
 	end
 	-- On the back the sword lies flat, in the fist its edge follows the forearm: roll from one to the other while it moves,
 	-- so it does not jump when it changes hands.
@@ -1718,6 +2214,27 @@ local function applySheathOverlay(state: State, serverNow: number)
 		if joint then
 			local current: CFrame = (joint :: any).Transform
 			writeJoint(state, name, current:Lerp(ik, w))
+		end
+	end
+end
+
+-- From the mocap / guard layer into the clip + IK layer: ease over from what was on screen instead of jumping.
+local function handOver(state: State, shown: CFPose?, dt: number)
+	local s = state :: any
+	if not s.handover then
+		return
+	end
+	s.handFrom = if s.handover == 0 then shown else s.handFrom
+	s.handover += dt / HANDOVER
+	if s.handover >= 1 or not s.handFrom then
+		s.handover, s.handFrom = nil, nil
+		return
+	end
+	local k = Ease.smooth(s.handover)
+	for name, from in s.handFrom do
+		local joint = state.joints[name]
+		if joint then
+			writeJoint(state, name, from:Lerp((joint :: any).Transform, k))
 		end
 	end
 end
@@ -1790,15 +2307,19 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 		local v = if rootPart and rootPart:IsA("BasePart") then rootPart.AssemblyLinearVelocity else Vector3.zero
 		local moving = Vector3.new(v.X, 0, v.Z).Magnitude > 3
 		local blockData = AnimClips.Block
-		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
 		setHeld(model, "Hit", broken and not state.action, 1, 1.45)
 		if hasSword and USE_MOCAP then
 			if stepMocap(state, dt, elapsed, moving, Vector3.new(v.X, 0, v.Z).Magnitude) then
 				setHeld(model, "Idle", false, 0)
+				;(state :: any).handover = 0
 				return
 			end
-			updateEdgeRoll(state, false, dt) -- block, parry, stagger: the last swing's roll eases out
+			updateEdgeRoll(state, false, dt) -- parry, stagger: the last swing's roll eases out
 		end
+		-- (the guard above replaced this clip; it is left for when the sword clips are missing)
+		setHeld(model, "Block", hasSword and state.blockW > 0.5 and not state.action, 1, blockData.hold, blockData.start)
+		easeAnkles(state, nil, false, dt)
+		local shown = if (state :: any).handover == 0 then table.clone(state.lastWritten) else nil
 		if hasSword then
 			setHeld(model, "Idle", true, if moving or state.action then 0.05 else 1)
 			-- Angled idle stance (shift lock keeps the root squared to the camera; the body turns toward the sword side)
@@ -1817,6 +2338,7 @@ local function stepModel(state: State, dt: number, serverNow: number, clockNow: 
 			local torso = model:FindFirstChild("UpperTorso")
 			if torso and torso:IsA("BasePart") and rootPart and rootPart:IsA("BasePart") then
 				applySwordArms(state, actionPose, actionW, torso.CFrame.Rotation:Inverse() * rootPart.CFrame.Rotation)
+				handOver(state, shown, dt)
 			end
 		else
 			-- No sword in hand: mocap idle/walk/jog/sprint (Quaternius) over the Roblox animations, fists on top

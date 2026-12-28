@@ -97,7 +97,9 @@ class Bones:
         for o in list(bpy.context.scene.objects):
             if o.type == "MESH" and o.parent != self.arm:
                 bpy.data.objects.remove(o)  # the importer's bone shape
-        self.flip = Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Scale(MODEL_SCALE, 4)
+        self.size = next((d["size"] for _, d in config["Dragons"].seq() if d["id"] in os.path.basename(path)), 1.0)
+        scale = MODEL_SCALE * self.size  # as DragonRig.buildFromModel
+        self.flip = Matrix.Rotation(math.pi, 4, "Z") @ Matrix.Scale(scale, 4)
         self.arm.matrix_world = self.flip @ self.arm.matrix_world
         self.stand = self.arm.matrix_world.copy()
         data = open(path, "rb").read()
@@ -108,7 +110,7 @@ class Bones:
         root.set("Parent", self.model)
         root.set("CFrame", mini.CF())
         self.model.set("PrimaryPart", root)
-        self.model.attr.update(HasDragonBones=True, DragonPose="Red")
+        self.model.attr.update(HasDragonBones=True, DragonPose="Red", DragonScale=self.size)
         self.model.set("Parent", service)
         for o in self.arm.children:
             o.data.materials.clear()
@@ -123,7 +125,7 @@ class Bones:
         for i, n in enumerate(nodes):
             if n["name"] in self.arm.data.bones:
                 w = turn * world(i)
-                w.p = w.p * MODEL_SCALE
+                w.p = w.p * scale
                 b = mini.Inst("Bone")
                 b.set("Name", n["name"])
                 b.set("WorldCFrame", w)

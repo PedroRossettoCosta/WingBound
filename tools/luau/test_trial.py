@@ -293,7 +293,7 @@ class Game:
                 "os": tab(clock=lambda: s.t), "typeof": self.typeof, "type": self.typeof, "require": require, "warn": lambda *a: s.log.append(("warn",) + a),
                 "coroutine": tab(create=Co, resume=lambda c: c.resume(), status=lambda c: c.status, close=lambda c: c.close(), **{"yield": co_yield}),
                 "task": tab(delay=lambda t, f, *a: s.delay(t, f, *a), spawn=lambda f, *a: s.spawn_task(f, *a), wait=lambda *a: co_yield()),
-                "table": tab(insert=insert, remove=remove, freeze=lambda t: t, clone=lambda t: Table(t)), "tostring": str, "tonumber": float,
+                "table": tab(find=lambda t, v, i=1: next((n for n, x in t.seq() if n >= i and x == v), None), insert=insert, remove=remove, freeze=lambda t: t, clone=lambda t: Table(t)), "tostring": str, "tonumber": float,
                 "string": tab(format=lambda f, *a: f % a), "script": Path("script")}
 
     @staticmethod
@@ -416,7 +416,8 @@ class Bot:
         self.strike = self.fires = self.goal = None
         self.fires, self.cue, self.cue_at, self.order, self.lit, self.results = [], None, 0, [], "", []
         self.again, self.lessons, self.practising = 0, [], False
-        self.nextmash = 0
+        self.last = self.nextmash = 0
+        self.seen = collections.Counter()
 
     def event(self, g, kind, d):
         if kind == "Strike":
@@ -425,6 +426,21 @@ class Bot:
         elif kind == "Stop": self.strike = None
         elif kind == "Fire": self.fires.append((g.t + self.react, d["at"] - 5000 + g.C["FireDelay"], [p.v for _, p in d["points"].seq()]))
         elif kind == "Result": self.results.append((g.t, d["result"], d.get("text"), bool(g.attr("TrialPractice"))))
+
+    def check_stones(self, g, stones, text):
+        """Done stones stay green with a number, a stone that comes again does not, a wrong one is red with an X."""
+        green = [k.p["Color"] == [90, 255, 140] for k in stones]
+        for k, t, on in zip(stones, text, green):
+            assert (k.p["Color"] == [255, 50, 40]) == (t == "X") and (not on or t.isdigit()), t
+        if g.attr("TrialCue") != "Walk": self.last = 0
+        if g.attr("TrialCue") != "Walk" or "X" in text or not (any(green) or self.last): return
+        step = max([int(t) for t, on in zip(text, green) if on] + [0])
+        step = self.last = max(step, self.last)  # the newest stone may be dark: it comes again
+        for i in set(self.order[:step]):
+            away = np.linalg.norm((g.pos - stones[i].p["Position"].v)[[0, 2]]) > 6
+            again = i in self.order[step:]
+            if away: assert green[i] != again, ("stone", i, "after step", step, self.order, text)
+            self.seen["again" if again else "done"] += away
 
     def walk(self, g, to):
         d = (to - g.pos) * [1, 0, 1]
@@ -479,11 +495,12 @@ class Bot:
                 self.lit = now
             elif cue == "Walk" and self.order:
                 done = g.attr("TrialDone") if not g.attr("TrialPractice") else sum(1 for _ in [t for t in text if t])
-                n = max([int(t) for t in text if t] + [getattr(self, "n", 0) if not getattr(self, "fresh", True) else 0])
+                n = max([int(t) for t in text if t.isdigit()] + [getattr(self, "n", 0) if not getattr(self, "fresh", True) else 0])
                 self.fresh, self.n = False, n
                 if n < len(self.order): target = stones[self.order[n]].p["Position"].v
                 if self.mode == "wrong" or clumsy: target = stones[(self.order[0] + 1) % 5].p["Position"].v
             if cue != "Walk": self.fresh = True
+            self.check_stones(g, stones, text)
         elif g.t > 0 and not burning and np.linalg.norm(g.pos - g.center) > 12:
             target = g.center + (g.pos - g.center) * 0.5
         if inside:
@@ -519,9 +536,11 @@ def main():
                 assert all(x <= 2 * entries for x in b.lessons), b.lessons
                 if mode == "late": assert r[0] == "Passed", r  # presses 0.12 s after zero, 0.04 s on the way
                 if mode == "learn": assert r[0] == "Passed" and b.lessons and set(b.lessons) == {1}, (r, b.lessons)
+            seen = sum((r[1].seen for r in runs), collections.Counter())
             res = collections.Counter(r[2][0] for r in runs)
             lost = collections.Counter(x[2] for r in runs for x in r[1].results if x[1] != "Good" and not x[3])
             prac = collections.Counter(x[1] for r in runs for x in r[1].results if x[3])
+            if seen: print("       stones seen from outside: %d times green and done, %d times dark because they come again" % (seen["done"], seen["again"]))
             print("%-6s %-5s %s  hearts %s  %3.0f s  try again %s  practice %s  misses %s  lag %s" % (name, mode, dict(res), [r[2][1] for r in runs], np.mean([r[2][2] for r in runs]), [r[1].lessons for r in runs], dict(prac), dict(lost), {k: "%.2f-%.2f" % (min(v), max(v)) for k, v in sorted(collections.ChainMap(*[r[0].lags for r in runs]).items())}), flush=True)
 
 

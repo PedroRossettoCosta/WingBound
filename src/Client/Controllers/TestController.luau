@@ -27,9 +27,12 @@ function TestController:Start()
 	local player = Players.LocalPlayer
 	local function refreshVisibility()
 		gui.Enabled = not player:GetAttribute("QuestModal") and not player:GetAttribute("Balancing")
+			and not player:GetAttribute("TrialWarning") and player:GetAttribute("TrialHearts") == nil
 	end
 	player:GetAttributeChangedSignal("QuestModal"):Connect(refreshVisibility)
 	player:GetAttributeChangedSignal("Balancing"):Connect(refreshVisibility)
+	player:GetAttributeChangedSignal("TrialWarning"):Connect(refreshVisibility)
+	player:GetAttributeChangedSignal("TrialHearts"):Connect(refreshVisibility)
 	refreshVisibility()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	local b = Instance.new("TextButton")

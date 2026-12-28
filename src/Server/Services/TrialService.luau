@@ -177,7 +177,7 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		if action == "Decline" then
 			Trial.clear(p)
 		elseif action == "Ready" and (position - a.center).Magnitude <= C.TrialRadius then
-			p:SetAttribute("TrialWarning", false)
+			-- Keep the briefing visible until the trial HUD takes over on the next step.
 			a.phase = "Ready"
 		end
 	elseif action == "CancelBond" then
@@ -667,13 +667,14 @@ function tasks.Stones(p, a, t)
 			-- Running across a stone (away from fire) does not count, stopping on it does.
 			if on ~= touching then touching, since = on, os.clock() end
 			if on and on ~= standing and os.clock() - since < C.StoneHold then continue end
-			if on ~= standing and standing then shine(stones[standing], nil) end
+			-- A done stone stays green with its number, but one that comes again goes dark when the player leaves it.
+			if on ~= standing and standing and table.find(order, standing, step) then shine(stones[standing], nil) end
 			if on and on ~= standing then
 				if on == order[step] then
 					shine(stones[on], GREEN, tostring(step))
 					step += 1
 				else
-					shine(stones[on], RED)
+					shine(stones[on], RED, "X")
 					hurt(p, a, "Wrong stone! Watch again.")
 					pause(0.8)
 					break
@@ -753,6 +754,7 @@ end
 local function begin(p: Player, a: Attempt)
 	local trial = (C.Trials :: any)[Dragons[a.index].id]
 	p:SetAttribute("TrialHearts", a.hearts)
+	p:SetAttribute("TrialWarning", false)
 	a.phase = "Run"
 	a.run = coroutine.create(function()
 		act(a.dragon, "Roar", workspace:GetServerTimeNow() + 0.6, 0.6)

@@ -8,6 +8,7 @@ export type Timing = { wind: Curve, rec: Curve }
 export type SwordSet = {
 	label: string,
 	clip: string, -- Shared/Mocap module
+	carry: string, -- how the sword is held outside the swings (CARRY in AnimController)
 	timing: { Timing }, -- one per strike in the clip
 	strikes: { number }, -- combo hit -> strike, one per hit of the light combo
 	heavyStrike: number?, -- nil = same table as the lights (combo 0)
@@ -28,6 +29,7 @@ SwordSets.sets = {
 	Current = {
 		label = "Classic",
 		clip = "TCSwordCombo",
+		carry = "Side",
 		timing = {
 			{ wind = { {0, 0.47}, {0.70, 0.64}, {1, 0.77} }, rec = { {0, 0.77}, {0.15, 0.80}, {0.5, 1.07}, {1, 1.25} } },
 			{ wind = { {0, 1.25}, {0.60, 1.40}, {1, 1.58} }, rec = { {0, 1.58}, {0.15, 1.61}, {0.5, 1.97}, {1, 2.15} } },
@@ -44,6 +46,7 @@ SwordSets.sets = {
 	Mocap = {
 		label = "Mocap",
 		clip = "TCSwordMocap",
+		carry = "Side",
 		timing = {
 			{ wind = { {0, 0.030}, {0.45, 0.400}, {1, 0.533} }, rec = { {0, 0.533}, {0.5, 0.700}, {1, 0.800} } },
 			{ wind = { {0, 0.967}, {0.45, 1.117}, {1, 1.250} }, rec = { {0, 1.250}, {0.5, 1.417}, {1, 1.517} } },
@@ -65,6 +68,7 @@ SwordSets.sets = {
 	Weight = {
 		label = "Heavy Guard",
 		clip = "TCSwordWeight",
+		carry = "Front",
 		clipFeet = true,
 		timing = {
 			{ wind = { {0, 0}, {1, 0.5} }, rec = { {0, 0.5}, {0.5, 0.75}, {1, 1} } },
@@ -86,6 +90,7 @@ SwordSets.sets = {
 	Handmade = {
 		label = "Duelist",
 		clip = "SwordHandmade",
+		carry = "Trail",
 		timing = {
 			{ wind = { {0, 0.15}, {0.42, 0.26}, {1, 0.40} }, rec = { {0, 0.40}, {0.5, 0.56}, {1, 0.76} } },
 			{ wind = { {0, 0.90}, {0.42, 1.01}, {1, 1.15} }, rec = { {0, 1.15}, {0.5, 1.31}, {1, 1.51} } },
@@ -107,6 +112,7 @@ SwordSets.sets = {
 	Wild = {
 		label = "Tempest",
 		clip = "TCSwordWild",
+		carry = "Shoulder",
 		timing = {
 			{ wind = { {0, 0.050}, {0.60, 0.190}, {1, 0.300} }, rec = { {0, 0.300}, {0.5, 0.460}, {1, 0.560} } },
 			{ wind = { {0, 0.720}, {0.45, 0.860}, {1, 0.983} }, rec = { {0, 0.983}, {0.5, 1.140}, {1, 1.240} } },
