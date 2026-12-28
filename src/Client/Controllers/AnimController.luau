@@ -275,6 +275,15 @@ type Action = {
 	frozenAt: number?,
 	frozenUntil: number,
 }
+type BalanceLeg = {
+	h0: CFrame, h1: CFrame, k0: CFrame, k1: CFrame, a0: CFrame, a1: CFrame,
+	thigh: Vector3, shin: Vector3, sole: number, pin: CFrame?,
+}
+type BalanceGait = {
+	r0: CFrame, r1: CFrame, legs: { [string]: BalanceLeg }, ankles: { [string]: Instance },
+	last: Vector3, grade: number, baseline: number, cycle: number, air: number, land: number, leading: number,
+}
+
 type State = {
 	model: Model,
 	joints: { [string]: Instance },
@@ -282,6 +291,7 @@ type State = {
 	rigL: ArmIK.Rig?,
 	balanceWeight: number?,
 	balanceLean: number?,
+	balanceGait: BalanceGait?,
 	lastWritten: { [string]: CFrame },
 	smoothed: { [string]: CFrame },
 	action: Action?,
@@ -1972,13 +1982,145 @@ local function sitInSaddle(state: State, dt: number)
 	s.mocapKey, s.mocapPrevAction, s.mocapLingerUntil, s.lastStrike = nil, nil, nil, nil -- blend from the seat afterwards
 end
 
--- T-053. Keep walk cadence while shortening strides. Yield to combat on draw.
-local function stepBalance(state: State, dt: number): boolean
+-- T-053b. The parapet drives an anchored root. Measure the rendered path, not velocity.
+local ParapetPath = require(Modules:WaitForChild("ParapetPath"))
+local STRIDE = 5.6 -- studs between successive contacts of the same foot
+local CONTACT = 0.35 -- fraction of a stride in stance
+
+local function newGait(state: State, root: BasePart): BalanceGait?
+	local frames: { [string]: CFrame } = {}
+	local ankles: { [string]: Instance } = {}
+	for _, item in state.model:GetDescendants() do
+		if item:IsA("Attachment") and item.Parent then
+			frames[item.Parent.Name .. item.Name] = item.CFrame
+		elseif (item.Name == "LeftAnkle" or item.Name == "RightAnkle")
+			and (item:IsA("Motor6D") or item:IsA("AnimationConstraint")) then
+			ankles[item.Name] = item
+		end
+	end
+	local r0 = frames.HumanoidRootPartRootRigAttachment
+	local r1 = frames.LowerTorsoRootRigAttachment
+	if not r0 or not r1 then return nil end
+	local legs: { [string]: BalanceLeg } = {}
+	for _, side in { "Left", "Right" } do
+		local hip = side .. "HipRigAttachment"
+		local knee = side .. "KneeRigAttachment"
+		local ankle = side .. "AnkleRigAttachment"
+		local h0, h1 = frames["LowerTorso" .. hip], frames[side .. "UpperLeg" .. hip]
+		local k0, k1 = frames[side .. "UpperLeg" .. knee], frames[side .. "LowerLeg" .. knee]
+		local a0, a1 = frames[side .. "LowerLeg" .. ankle], frames[side .. "Foot" .. ankle]
+		if not (h0 and h1 and k0 and k1 and a0 and a1) then return nil end
+		local thigh, shin = h1.Position - k0.Position, k1.Position - a0.Position
+		if math.min(thigh.Magnitude, shin.Magnitude) < 0.05 then return nil end
+		local foot = state.model:FindFirstChild(side .. "Foot")
+		if not foot or not foot:IsA("BasePart") then return nil end
+		legs[side] = {
+			h0 = h0, h1 = h1, k0 = k0, k1 = k1, a0 = a0, a1 = a1,
+			thigh = thigh, shin = shin, sole = foot.Size.Y / 2 + a1.Y,
+		}
+	end
+	-- Each wall has a small constant grade along Z. Remove it before detecting flight.
+	local grade = 0
+	for i = 1, 4 do
+		local a, b = ParapetPath.bounds(i)
+		if root.Position.Z >= b.Z then
+			grade = (b.Y - a.Y) / (b.Z - a.Z)
+			break
+		end
+	end
+	return {
+		r0 = r0, r1 = r1, legs = legs, ankles = ankles, last = root.Position,
+		grade = grade, baseline = root.Position.Y - grade * root.Position.Z,
+		cycle = 0.16, air = 0, land = 0, leading = 1,
+	}
+end
+
+-- Align the actual attachment axis, including any rest offsets on a scaled R15 rig.
+local function legBasis(up: Vector3): CFrame
+	local right = (Vector3.xAxis - up * up.X).Unit
+	return CFrame.fromMatrix(Vector3.zero, right, up)
+end
+
+local function placeFoot(pose: { [string]: CFrame }, side: string, leg: BalanceLeg,
+	torso: CFrame, target: CFrame)
+	local hip = torso * leg.h0
+	local delta = target.Position - hip.Position
+	local a, b = leg.thigh.Magnitude, leg.shin.Magnitude
+	local d = math.clamp(delta.Magnitude, math.abs(a - b) + 0.001, a + b - 0.001)
+	local axis = delta.Unit
+	local pole = -Vector3.zAxis
+	local forward = (pole - axis * pole:Dot(axis)).Unit
+	local along = (a*a - b*b + d*d) / (2*d)
+	local upper = axis * along + forward * math.sqrt(math.max(0, a*a - along*along))
+	local lower = axis * d - upper
+	local thigh = legBasis(-upper.Unit) * legBasis(leg.thigh.Unit):Inverse()
+	local shin = legBasis(-lower.Unit) * legBasis(leg.shin.Unit):Inverse()
+	pose[side .. "Hip"] = hip.Rotation:Inverse() * thigh * leg.h1.Rotation
+	pose[side .. "Knee"] = (thigh * leg.k0.Rotation):Inverse() * shin * leg.k1.Rotation
+	pose[side .. "Ankle"] = (shin * leg.a0.Rotation):Inverse() * target.Rotation * leg.a1.Rotation
+end
+
+local function balanceWalk(g: BalanceGait, root: BasePart, humanoid: Humanoid,
+	pose: { [string]: CFrame }, dt: number)
+	local cf = root.CFrame
+	local delta = cf.Position - g.last
+	g.last = cf.Position
+	local distance = Vector3.new(delta.X, 0, delta.Z).Magnitude
+	local height = cf.Y - g.grade * cf.Z - g.baseline
+	local air = math.clamp((height - 0.04) / 1.1, 0, 1)
+	if g.air == 0 and air > 0 then
+		g.leading = if g.cycle < 0.5 then -1 else 1
+	end
+	if g.air == 1 and air < 1 then
+		-- Bring the raised leg forward for first contact.
+		g.cycle = if g.leading == 1 then 0 else 0.5
+	end
+	if g.air > 0 and air == 0 then g.land = 1 end
+	g.air = air
+	if air == 0 then
+		g.cycle = (g.cycle + distance / STRIDE) % 1
+	end
+	local compression = math.sin(math.pi * g.land) * g.land
+	g.land = math.max(0, g.land - dt / 0.32)
+	local angle = 2 * math.pi * g.cycle
+	local turn = math.rad(11) * math.cos(angle + 0.45) * (1 - air)
+	local bob = 0.075 * math.cos(2 * (angle - math.pi * CONTACT))
+	local sink = (0.30 - bob + 0.48 * compression) * (1 - air)
+	pose.Root = CFrame.new(0, -sink, 0) * CFrame.Angles(0, turn, 0) * pose.Root
+	pose.Waist *= CFrame.Angles(-0.22 * compression - 0.12 * air, -1.9 * turn, 0)
+	pose.Neck *= CFrame.Angles(0, 0.9 * turn, 0)
+	local torso = g.r0 * pose.Root * g.r1:Inverse()
+	for side, leg in g.legs do
+		local sign = if side == "Right" then 1 else -1
+		local phase = (g.cycle + (if sign == 1 then 0 else 0.5)) % 1
+		local t = math.clamp((phase - CONTACT) / (1 - CONTACT), 0, 1)
+		-- During support local Z retreats exactly one stud per stud traveled.
+		local z = STRIDE * (phase - CONTACT/2 - t*t*(3 - 2*t))
+		local lift = math.sin(math.pi * t)
+		local floorY = -humanoid.HipHeight - root.Size.Y/2 + leg.sole
+		local foot = CFrame.new(sign * (0.19 + 0.12 * lift), floorY + 0.56 * lift, z)
+			* CFrame.Angles(-0.36 * math.sin(2 * math.pi * t), 0, 0)
+		if t == 0 and air == 0 then
+			if not leg.pin then leg.pin = cf * foot end
+			foot = cf:ToObjectSpace(leg.pin :: CFrame)
+		else
+			leg.pin = nil
+		end
+		local lead = sign == g.leading
+		local leap = CFrame.new(sign * 0.32, floorY + (if lead then 1.22 else 0.68),
+			if lead then -0.76 else 1.12) * CFrame.Angles(if lead then -0.2 else -0.78, 0, 0)
+		placeFoot(pose, side, leg, torso, foot:Lerp(leap, air))
+		local shoulder = side .. "Shoulder"
+		pose[shoulder] = pose[shoulder]:Lerp(CFrame.Angles(0, 0, sign * math.rad(106)), air)
+	end
+end
+
+local function stepBalance(state: State, humanoid: Humanoid, dt: number): boolean
 	local value = state.model:GetAttribute("Balance")
 	local active = typeof(value) == "number" and value == value
 	if not active and not state.balanceWeight then return false end
 	if state.model:GetAttribute("HasSword") == true then
-		state.balanceWeight, state.balanceLean = nil, nil
+		state.balanceWeight, state.balanceLean, state.balanceGait = nil, nil, nil
 		return false
 	end
 	local k = 1 - math.exp(-16 * dt)
@@ -1993,15 +2135,25 @@ local function stepBalance(state: State, dt: number): boolean
 	state.balanceLean = if done then nil else lean
 	if state.trail then state.trail.Enabled = false end
 	FootLock.reset(state.model)
-	for name, target in Poses.balance(lean, os.clock() * 10) do
-		local joint = state.joints[name]
+	local pose = Poses.balance(lean, os.clock() * 10)
+	local root = humanoid.RootPart
+	if root and active then
+		state.balanceGait = state.balanceGait or newGait(state, root)
+	end
+	local gait = state.balanceGait
+	if gait and root then
+		balanceWalk(gait, root, humanoid, pose, dt)
+	end
+	if done then state.balanceGait = nil end
+	for name, target in pose do
+		local joint = state.joints[name] or (gait and gait.ankles[name])
 		if joint then
 			local walk: CFrame = (joint :: any).Transform
 			if walk == state.lastWritten[name] then walk = CFrame.identity end
-			if Poses.LOWER_BODY[name] then
-				target = walk:Lerp(CFrame.identity, 0.45) * target
-			end
-			writeJoint(state, name, if done then walk else walk:Lerp(target, weight))
+			local result = if done then walk else walk:Lerp(target, weight)
+			local motor = joint :: any
+			motor.Transform = result
+			state.lastWritten[name] = result
 		end
 	end
 	return not done
@@ -2036,7 +2188,7 @@ local function onStep(dt: number)
 			sitInSaddle(state, dt)
 			continue
 		end
-		if stepBalance(state, dt) then continue end
+		if stepBalance(state, humanoid, dt) then continue end
 		local reaction = state.impact
 		local parry = state.parry
 		if (parry and clockNow < parry.release) or (reaction and clockNow < reaction.release) then
