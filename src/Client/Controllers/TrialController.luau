@@ -14,6 +14,7 @@ local C = require(Shared:WaitForChild("ConfigQuest"))
 local ConfigUI = require(Shared:WaitForChild("ConfigUI"))
 local TimingRing = require(Shared:WaitForChild("Modules"):WaitForChild("TimingRing"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
+local Sounds = require(script.Parent:WaitForChild("SoundController"))
 local M = C.Marks
 
 type Strike = { at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
@@ -53,6 +54,7 @@ local CUES: { [string]: { text: string, color: Color3, edge: boolean? } } = {
 local _player = Players.LocalPlayer
 local _ring: TimingRing.Ring
 local _strike: Strike? = nil -- the attack the ring belongs to
+local _ticks = 0 -- ring ticks played for it: halfway, and when a press starts to count
 local _marks: { Mark } = {}
 local _message: { text: string, color: Color3, ends: number }? = nil
 
@@ -240,6 +242,7 @@ local function circles(owner: Player, fire: Fire)
 		end
 		mark.hit = function()
 			flameColumn(centre)
+			Sounds.play("Breath", centre)
 		end
 	end
 end
@@ -345,8 +348,29 @@ local function showRing(strike: Strike)
 	})
 end
 
+local function tick(now: number)
+	local strike = _strike
+	if not strike then
+		return
+	end
+	local left = strike.at - now
+	if left <= 0 then
+		_strike = nil
+	elseif _ticks < 2 and left <= strike.window then
+		_ticks = 2
+		Sounds.play("RingTick", nil)
+	elseif _ticks < 1 and left <= (strike.lead + strike.window) / 2 then
+		_ticks = 1
+		Sounds.play("RingTick", nil)
+	end
+end
+
 local function onResult(data: Result)
 	local good = data.result == "Good"
+	Sounds.play(if good then "GoodPress" else "BadPress", nil)
+	if good and data.ring then
+		_strike = nil -- done with this attack
+	end
 	if not data.ring then
 		if data.text then
 			_message = { text = data.text, color = if good then GREEN else RED, ends = os.clock() + 1.4 }
@@ -424,11 +448,15 @@ function TrialController:Start()
 				lane(owner, strike)
 			end
 			if mine then
-				_strike = strike
+				_strike, _ticks = strike, 0
+				Sounds.play("GroundWarn", strike.from)
 				showRing(strike)
 			end
 		elseif kind == "Fire" then
 			circles(owner, data :: Fire)
+			if mine then
+				Sounds.play("GroundWarn", (data :: Fire).points[1])
+			end
 		elseif kind == "Result" then
 			onResult(data :: Result)
 		elseif kind == "Stop" or kind == "Clear" then
@@ -444,7 +472,9 @@ function TrialController:Start()
 	end)
 
 	RunService.RenderStepped:Connect(function()
-		drawMarks(Workspace:GetServerTimeNow())
+		local now = Workspace:GetServerTimeNow()
+		drawMarks(now)
+		tick(now)
 		local name = _player:GetAttribute("TrialCue")
 		local entry = if type(name) == "string" then CUES[name] else nil
 		edge.Enabled = entry ~= nil and entry.edge == true

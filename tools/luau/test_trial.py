@@ -1,7 +1,7 @@
 """Plays the bonding trials offline: the real TrialService, ConfigQuest, TrialController and the press rules of CombatService,
 with stand-ins for Roblox and a bot as the player. Finds crashes, unfair rules and wrong messages; shows nothing about looks.
 
-python -I tools/luau/test_trial.py [seeds]
+python -I tools/luau/test_trial.py [seeds] [dragon ...]   (start one per dragon to go faster)
 """
 import collections
 import math
@@ -14,7 +14,15 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.dont_write_bytecode = True
 import mini
-from mini import CF, V3, Any, Inst, Run, Table, cf_new, truth, np
+from mini import CF, V3, Inst, Run, Table, cf_new, truth, np
+
+class Any:
+    """Anything the test does not look at: every field and every call gives another one."""
+    def get(self, k): return self
+    def set(self, k, v): pass
+    def __call__(self, *a): return self
+    def __init__(self, n=""): pass
+
 
 mini.CLASSES.update(WedgePart=("BasePart",), Highlight=(), Model=())
 threading.stack_size(64 * 1024 * 1024)
@@ -114,11 +122,15 @@ class Part(Inst):
     def set(self, k, v):
         if self.gone and k == "Parent":
             raise RuntimeError("Parent of a destroyed instance is locked")
+        if k == "Parent" and v is not None and not hasattr(v, "kids"):
+            v = None
         super().set(k, v)
         if k == "CFrame":
             self.p["Position"] = V3(v.p)
 
-    def m_Destroy(self):
+    def m_Destroy(self, *_):
+        if self.gone:
+            return
         self.set("Parent", None)
         self.gone = True
         for k in list(self.kids):
@@ -270,7 +282,7 @@ class Game:
         return {"game": tab(GetService=lambda self_, n: services[n]), "workspace": self.workspace, "Vector3": vec, "math": m,
                 "CFrame": tab(new=lambda *a: CF(None, a if len(a) == 3 else a[0].v if a else None), lookAt=look, Angles=rot, identity=CF(),
                               fromMatrix=lambda p, x, y, z: CF(np.stack([x.v, y.v, z.v], 1), p.v)),
-                "Color3": tab(fromRGB=lambda *a: a, new=lambda *a: a), "Enum": Any("Enum"), "UDim2": Any("U"), "UDim": Any("U"), "Vector2": Any("U"),
+                "Color3": tab(fromRGB=lambda *a: list(a), new=lambda *a: list(a)), "Enum": Any("Enum"), "UDim2": Any("U"), "UDim": Any("U"), "Vector2": Any("U"),
                 "NumberSequence": Any("N"), "TweenInfo": tab(new=lambda *a: a), "RaycastParams": tab(new=lambda: Table()),
                 "Instance": tab(new=lambda c: Remote(c) if c == "RemoteEvent" else Part(c)), "Random": tab(new=rng),
                 "os": tab(clock=lambda: s.t), "typeof": self.typeof, "type": self.typeof, "require": require, "warn": lambda *a: s.log.append(("warn",) + a),
@@ -297,6 +309,7 @@ class Game:
             assert len(text.split()) <= 6, text
             self.log.append(("card", self.t, text))
         self.modules["UISkin"] = tab(trialRow=lambda g: tab(show=noop, set=noop), taskCard=lambda g: tab(show=words, hide=noop))
+        self.modules["SoundController"] = tab(play=lambda n, src=None: self.log.append(("sound", self.t, n)))
         self.modules["ConfigUI"] = tab(Colors=tab(Outline=0))
         ctl = load("src/Client/Controllers/TrialController.luau", self.g)
         ctl["Start"](ctl)
@@ -312,7 +325,7 @@ class Game:
         self.root.set("CFrame", CF(None, self.pos + [0, 3, 0]))
         for f in list(self.render): f(dt)
 
-    def play(self, limit=900):
+    def play(self, limit=300):
         T = self.Trial
         near = V3(0, 0, 0)
         T["step"](self.player, self.char, near)
@@ -347,7 +360,7 @@ class Pl:
 
 
 class RS:
-    def __init__(self, s, path): self.s, self.path = s, path
+    def __init__(self, s, path): self.s, self.path, self.kids = s, path, []
     def get(self, k):
         s = self.s
         if k == "WaitForChild":
@@ -407,7 +420,7 @@ class Bot:
         target = None
         if cue in ("Go", "Stir", "Freeze"):
             moving = cue == "Go" if g.t - self.cue_at > self.react else cue != "Go"
-            scales = [k for k in g.workspace.kids if k.p["ClassName"] == "Part" and k.p["Transparency"] == 0 and k.p.get("Color") == (90, 255, 140) and k.p["Name"] == "Part"]
+            scales = [k for k in g.workspace.kids if k.p["ClassName"] == "Part" and k.p["Transparency"] == 0 and k.p.get("Color") == [90, 255, 140] and k.p["Name"] == "Part"]
             if moving and scales: target = min((k.p["Position"].v for k in scales), key=lambda q: np.linalg.norm(q - g.pos))
         elif beams:
             stones = [k for k in g.workspace.kids if any(x.p["ClassName"] == "BillboardGui" for x in k.kids)]
@@ -446,11 +459,12 @@ def main():
     seeds = int(sys.argv[1]) if len(sys.argv) > 1 else 3
     names = ["Brown", "Green", "Navy", "Red", "White", "Black"]
     for i, name in enumerate(names, 1):
+        if len(sys.argv) > 2 and name not in sys.argv[2:]:
+            continue
         for mode in ("good", "idle", "mash", "wrong"):
             n = seeds if mode == "good" else 1
             runs = [one(i, s, client=s == 0 and mode in ("good", "idle"), mode=mode) for s in range(n)]
             res = collections.Counter(r[2][0] for r in runs)
-            free = all(not (r[2][1] is not None and False) for r in runs)
             lost = collections.Counter(x[2] for r in runs for x in r[1].results if x[1] != "Good" and not x[3])
             prac = collections.Counter(x[1] for r in runs for x in r[1].results if x[3])
             print("%-6s %-5s %s  hearts %s  %3.0f s  practice %s  misses %s" % (name, mode, dict(res), [r[2][1] for r in runs], np.mean([r[2][2] for r in runs]), dict(prac), dict(lost)), flush=True)
