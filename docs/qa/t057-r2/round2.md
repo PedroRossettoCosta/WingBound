@@ -39,3 +39,9 @@ Black **pass**. Scales 7/7, fire 10/10, stones with fire 6/6 at server time 1798
 
 T-060 checkpoint reset confirmed. Span 2 returned to factor 1 and 0.72 s after recovering from five falls and completing span 1.
 
+Focused Brown repeat **pass**. Missed once, then defended correctly on retry. Advanced directly to Real. All three missed-claw slashes appeared on the client ~16.5 ms before the advertised hit and reached 6 studs long at +50.5 ms. On the defended retry the same measurements were −17.3 and +51.2 ms. No late visual onset detected.
+
+## Scope and handoff
+
+Desktop only. Play stopped. No fixes. Unrun: phone and physical gamepad, live multiplayer replication, every approach direction, complete Green/Navy/Red trials and White bond, physical child reaction timing. Round 3 sword retakes require actual F input and an 8–10 stud camera. Round 1 remote-only screenshots do not prove a block pose.
+
