@@ -8,12 +8,14 @@
 
 Without ParapetPoses.luau it runs parapet_standin.luau. Plan and interface: docs/animation/parapet-walk.md.
 The GAME view is the real ParapetCamera.luau (place, direction, field of view), past the opening shot of the stretch.
-Not the game: no blend in or out, no Animator, no physics. The path is the real ParapetPath.luau on the planned
-sizes (30 studs, bend 1.5, 1 stud up per stretch), because the configs still have the old ones.
+Not the game: no blend in or out, no Animator, no physics. The path is the real ParapetPath.luau on the real
+sizes, with the real step lengths before and after the gap.
 """
 import argparse
 import math
 import os
+import random
+import re
 import struct
 import sys
 import time
@@ -28,9 +30,18 @@ import test_guard as T  # noqa: E402
 from test_guard import CF, G, Inst, Table, V3, mini, np, rt  # noqa: E402
 
 MODULES = os.path.join(ROOT, "src", "Shared", "Modules")
-STEP, WIDTH, GAP, MARGIN, HEIGHT, START = 1.6, 1.2, 6.0, 1.5, 4.0, 3.0  # studs; MARGIN: root to the edge, as on the server
-SET, REACH, PLANT, EDGE, LEAP, LAND, REACH_PART = 0.2, 0.4, 0.4, 1.5, 1.25, 0.9, 0.15
-STRETCH = 2
+# Sizes, times and step lengths are the real ones, read from ConfigParapet and worked out as in ParapetPath.leg.
+# WB_STRETCH=1..4 picks the stretch, WB_BEFORE_GAP=10 tries another number of steps before the gap.
+_c = open(os.path.join(ROOT, "src", "Shared", "ConfigParapet.luau"), encoding="utf-8").read()
+_v = lambda name: float(re.search(r"\b%s = ([\d.]+)" % name, _c).group(1))
+STRETCH, LENGTH = int(os.environ.get("WB_STRETCH", 2)), 30.0  # studs from pier to pier (T-078)
+WIDTH, GAP, MARGIN, HEIGHT = _v("Width"), _v("Gap"), _v("Margin"), _v("Height")  # studs; MARGIN: root to the edge
+SET, REACH, PLANT, EDGE, LEAP, LAND, REACH_PART = (_v(k) for k in ("SetTime", "ReachTime", "PlantTime", "Lead", "Leap", "LandTime", "ReachShare"))
+BEFORE = int(os.environ.get("WB_BEFORE_GAP", _v("BeforeGap")))
+STEPS = [int(n) for n in re.search(r"Steps = \{([^}]*)\}", _c).group(1).split(",")][STRETCH - 1]
+HOLE = LENGTH * _v("GapFraction") if STRETCH > 1 else math.inf  # where the gap starts
+STEP = (LENGTH + _v("ExitInset")) / STEPS if STRETCH == 1 else (HOLE - MARGIN) / BEFORE
+STEP2 = STEP if STRETCH == 1 else (LENGTH + _v("ExitInset") - HOLE - GAP - MARGIN) / (STEPS - BEFORE)  # after the gap
 SIDES = ("Right", "Left")
 # full size of every part, as in the game's blocky R15 (LIMBS in play_sword_set.py is slightly smaller, for touch checks)
 SIZES = {"Head": (1.2, 1.2, 1.2), "UpperTorso": (2, 1.6, 1), "LowerTorso": (2, 0.4, 1)}
@@ -47,8 +58,10 @@ def ease(t):
 class Show:
     """a list of poses with their times; balance runs smoothly through keys (seconds inside the step, value)"""
 
-    def __init__(self):
-        self.parts, self.keys, self.t, self.d, self.n, self.holes = [], [(0.0, 0.0)], 0.0, START, 0, []
+    def __init__(self, steps=2):
+        """starts this many steps into the stretch"""
+        self.parts, self.keys, self.t, self.d, self.n, self.holes = [], [(0.0, 0.0)], 0.0, STEP * steps, 0, [] if STRETCH == 1 else [(HOLE, HOLE + GAP)]
+        self.long = STEP
 
     def add(self, pose, dur, move=0.0, how=ease, lift=0.0):
         self.parts.append((self.t, dur, pose, self.n, self.d, move, how, lift))
@@ -61,17 +74,17 @@ class Show:
         self.n += 1
         self.balance(keys)
         self.add("Set", SET)
-        self.add("Reach", REACH, STEP * REACH_PART)
+        self.add("Reach", REACH, self.long * REACH_PART)
         if hover:
             self.add("Hover", hover)
-        self.add("Plant", PLANT, STEP * (1 - REACH_PART))
+        self.add("Plant", PLANT, self.long * (1 - REACH_PART))
 
     def jump(self):
         self.balance([(0.3, 0.08), (0.9, -0.06), (EDGE, 0.0), (EDGE + LEAP, 0.0), (EDGE + LEAP + 0.25, 0.45), (EDGE + LEAP + 0.6, -0.15), (EDGE + LEAP + LAND, 0)])
         self.add("Edge", EDGE)
-        self.holes.append((self.d + MARGIN, self.d + MARGIN + GAP))
         self.add("Leap", LEAP, GAP + 2 * MARGIN, lambda t: t, HEIGHT)
         self.add("Land", LAND)
+        self.long = STEP2
 
     def at(self, t):
         a, dur, pose, n, d, move, how, lift = next(p for p in reversed(self.parts) if t >= p[0] - 1e-9)
@@ -119,8 +132,25 @@ def fall(free=False):
     return s, [s.find(p, n, k) for n in (2, 3) for p, k in (("Reach", 0.9), ("Hover", 0.15), ("Hover", 0.35), ("Hover", 0.6), ("Hover", 0.85), ("Plant", 0.7))]
 
 
+def cross():
+    """the whole stretch: every step, the leap, tips and waits of all kinds, near-falls both ways"""
+    s, r = Show(0), random.Random(STRETCH)
+    for i in range(STEPS):
+        if i == BEFORE and STRETCH > 1:
+            s.jump()
+        way = r.choice((1, -1))
+        kind = r.random()
+        if kind < 0.6:
+            s.step(tip(way * r.uniform(0.1, 0.43)))
+        elif kind < 0.8:
+            s.step([(0.2, 0.05 * way), (0.6, 0.5 * way), (0.95, 0.45 * way), (1.2, 0.1 * way), (1.4, 0)], 0.5)
+        else:
+            s.step([(0.2, 0.05 * way), (0.55, 0.8 * way), (0.9, 0.95 * way), (1.5, 0.3 * way), (1.8, 0)], 1.0)
+    return s, [s.find("Plant", n, 0.8) for n in (1, 2, STEPS // 2, STEPS - 1, STEPS)]
+
+
 def jump():
-    s = Show()
+    s = Show(BEFORE - 2)
     s.step(tip(0.12))
     s.step(tip(-0.15))
     s.jump()
@@ -131,7 +161,9 @@ def jump():
     return s, [s.find(p, 2, k) for p, k in at]
 
 
-CASES = dict(steps=steps, hover=hover, fall=fall, fallfree=lambda: fall(True), jump=jump)
+CASES = dict(steps=steps, hover=hover, fall=fall, fallfree=lambda: fall(True), jump=jump, cross=cross)
+if STRETCH == 1:  # no gap
+    del CASES["jump"]
 
 
 # ---------------------------------------------------------------- running the module
@@ -206,8 +238,8 @@ class Walk(T.Game):
 
     def modules(self, module):
         any_ = T.Any()
-        ends = self.ends = [Table(name="P%d" % i, topCenter=V3(0, 32 + i, 200 - 39 * i), size=V3(9, 6, 9)) for i in range(5)]
-        old = open(os.path.join(ROOT, "src/Shared/ConfigParapet.luau"), encoding="utf-8").read()
+        ends = self.ends = [Table(name="P%d" % i, topCenter=V3(0, y, z), size=V3(*size)) for i, (y, z, size) in enumerate(
+            ((32, 262, (22, 6, 20)), (33, 218, (9, 6, 8)), (35, 180, (9, 6, 8)), (34, 142, (9, 6, 8)), (32, 99, (28, 6, 18))))]  # ConfigWorld
         req, _ = mini.world({})
         base = next(c.cell_contents for c in req.__closure__ if isinstance(c.cell_contents, dict) and "CFrame" in c.cell_contents)
         cache = {"ConfigWorld": Table(Bridge=Table(PLATFORMS=Table(enumerate(ends, 1))))}
@@ -237,8 +269,7 @@ class Walk(T.Game):
                             noise=lambda *a: 0.45 * math.sin(2.1 * a[0] + 1.3 * sum(a[1:])), random=lambda *a: 0.5)
         config = T.load(os.path.join(ROOT, "src/Shared/ConfigParapet.luau"), glob("ConfigParapet"))
         config = Table(config)
-        if "Bend = {12," in old:  # the planned sizes until the Developer's are in
-            config.update(Bend=Table({1: 1.5, 2: -1.5, 3: 1.5, 4: -1.5}), Width=WIDTH, Gap=GAP)
+        config["BeforeGap"] = BEFORE
         cache["ConfigParapet"] = config
         for n in "NumberSequence NumberSequenceKeypoint ColorSequence NumberRange Color3 UDim2 RaycastParams RunService".split():
             base[n] = any_

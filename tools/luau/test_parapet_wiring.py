@@ -81,7 +81,7 @@ class Game(T.Game):
         for n, s in R.SIZES.items():
             self.parts[n].p["Size"] = V3(np.array(s) * (head if n == "Head" else np.array([w, h, d])))
         self.stand_in = StandIn() if "stand-in" in sys.argv else Real(poses)
-        self.along(R.START)
+        self.along(2 * R.STEP)
         self.cache["ParapetPoses"] = Table(new=self.stand_in.new)
         self.quiet = False
         self.model.attr["HasSword"] = False
@@ -111,17 +111,17 @@ class Game(T.Game):
         for k in ("Balance", "ParapetStep", "ParapetPose", "ParapetPhase"):
             self.model.attr[k] = None
 
-    def walk(self, steps, stop=None):
-        """the made-up server; stop = (step, pose): leave the attributes there and return"""
+    def walk(self, steps, stop=None, first=2):
+        """the made-up server; stop = (step, pose): leave the attributes there and return; first = steps into the stretch"""
         self.vel = np.zeros(3)
-        self.along(R.START)  # the server puts the root back on the line
+        self.along(first * R.STEP)  # the server puts the root back on the line
         for n in range(1, steps + 1):
             for pose, long in POSES:
                 for i in range(round(long / T.DT)):
                     phase = i * T.DT / long
                     self.put(n, pose, phase, float(0.8 * np.sin(1.7 * self.t)))
                     if pose in ("Reach", "Plant"):
-                        self.d += 1.6 * (0.15 if pose == "Reach" else 0.85) * T.DT / long
+                        self.d += R.STEP * (R.REACH_PART if pose == "Reach" else 1 - R.REACH_PART) * T.DT / long
                     self.along(self.d)
                     self.frame()
                     if stop == (n, pose) and phase > 0.5:
@@ -203,7 +203,7 @@ def main():
             g.off()
             g.play({}, 0.8)
             case("out onto a stand", g, None)
-            g.walk(1)
+            g.walk(1, first=R.BEFORE - 1)  # up to the gap
             g.leap()
             case("a second crossing, with a leap", g)
             checks.append(g.stand_in.made == 2)

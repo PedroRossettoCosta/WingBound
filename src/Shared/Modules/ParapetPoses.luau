@@ -20,8 +20,8 @@ export type Attributes = { Balance: number?, ParapetStep: number?, ParapetPose: 
 export type Pose = { [string]: CFrame }
 export type Walker = { pose: (self: Walker, attributes: Attributes, rootCFrame: CFrame, dt: number) -> Pose }
 
-local STEP = C.StepLength or 1.6 -- studs from one foot to the other
-local HALF_STONE = (C.StoneWidth or 1.2) / 2
+local HALF_STONE = C.Width / 2
+local EDGE_ROOM = 0.06 -- studs a foot keeps from the edge of a gap
 local MARGIN = 0.03 -- studs a foot keeps from the edge of the stone
 local LEG = 1.93 -- leg length of a normal avatar: distances marked "leg" below are for this size
 local STRETCH = 0.985 -- a leg never gets straighter than this
@@ -140,7 +140,8 @@ function Poses.new(model: Model): Walker?
 		length = length, scale = length / LEG,
 		clock = 0, floor = 0, look = Vector3.new(0, 0, -1),
 		now = "", step = 0, held = 0, start = Vector3.zero,
-		ready = false,
+		ready = false, stride = C.StepLength,
+		ends = {} :: { [any]: number }, -- where the feet land after a leap, ahead of the root
 		hips = s(0), chest = s(0), arms = s(0), nextKick = 0, kicks = 0,
 		near = 0, side = 1, wheel = 0, worst = 0, relief = RELIEF,
 		over = s(0), saw = s(0), px = s(0), py = s(0), pz = s(0),
@@ -162,9 +163,35 @@ local function stone(p: Vector3): Vector3?
 	return nil
 end
 
+-- Which stretch a point is on, and how far along it. nil away from the parapet.
+local function place(p: Vector3): (number?, number)
+	for i = 1, #C.Bend do
+		local a, b = Path.bounds(i)
+		if p.Z <= a.Z + 4 and p.Z >= b.Z - 4 then return i, a.Z - p.Z end
+	end
+	return nil, 0
+end
+
+-- The real length of the steps here: every leg of a stretch is divided into whole strides.
+local function strideAt(p: Vector3): number
+	local i, d = place(p)
+	if not i then return C.StepLength end
+	local first, last, count = Path.leg(i, d > Path.gap(i) + C.Gap / 2)
+	return (last - first) / count
+end
+
+-- An ankle this far along the stretch, moved back so that the whole foot is on the stone and not over the gap.
+local function clearOfGap(leg: Leg, i: number, d: number): number
+	local gap = Path.gap(i)
+	if d < gap + C.Gap / 2 then return math.min(d, gap - EDGE_ROOM - leg.ankle.Z) end
+	return math.max(d, gap + C.Gap + EDGE_ROOM + leg.long - leg.ankle.Z)
+end
+
 -- Toe position that puts a flat foot's ankle this far ahead of a point, on its own side of the stone.
 local function spot(self: any, leg: Leg, from: Vector3, ahead: number, yaw: number): Vector3
 	local p = from + self.look * ahead
+	local i, d = place(p)
+	if i then p += Vector3.new(0, 0, d - clearOfGap(leg, i, d)) end
 	local at = stone(p) or Vector3.new(p.X, self.floor, p.Z)
 	local right = Vector3.new(-self.look.Z, 0, self.look.X)
 	-- a turned foot sticks out further: stand closer to the middle
@@ -265,6 +292,8 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	local gap = pose == "Edge" or pose == "Leap" or pose == "Land"
 
 	local lost = pose ~= "Leap" and math.abs((standing.toe - ground):Dot(self.look)) > 2.2 + S
+	if not self.ready or ((pose == "Set" or pose == "Land") and pose ~= self.now) then self.stride = strideAt(position) end
+	local STEP: number = self.stride -- studs from one foot to the other
 	if not self.ready or (lost and pose ~= "Land") then
 		local front, back = if gap then moving else standing, if gap then standing else moving
 		stand(self, front, ground, STEP / 2)
@@ -276,7 +305,19 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 		for _, leg in self.legs do
 			leg.from, leg.fromYaw, leg.fromPitch = if pose == "Hover" then leg.base else leg.toe, leg.yaw, leg.pitch
 		end
-		if pose == "Land" then
+		if pose == "Leap" then
+			local i = place(position)
+			local first = if i then Path.leg(i, true) else 0
+			if i then
+				local a, b, n = Path.leg(i, true)
+				STEP = (b - a) / n
+				self.stride = STEP
+			end
+			for _, leg in self.legs do
+				local e = if leg == moving then STEP / 2 else -0.3 * STEP
+				self.ends[leg] = if i then clearOfGap(leg, i, first + e) - first else e
+			end
+		elseif pose == "Land" then
 			for _, leg in self.legs do
 				-- feet come down where they are, on the line
 				local at = spot(self, leg, leg.toe + self.facing * Vector3.new(leg.ankle.X, 0, leg.ankle.Z), 0, leg.yaw)
@@ -520,7 +561,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 				local drive = if lead then Vector3.new(leg.sign * 0.02 * L, -0.4 * L, -0.42 * L) else Vector3.new(leg.sign * 0.02 * L, -0.86 * L, 0.46 * L)
 				local reachOut = if lead then Vector3.new(leg.sign * 0.02 * L, -0.42 * L, -0.86 * L) else Vector3.new(leg.sign * 0.03 * L, -0.42 * L, 0.88 * L)
 				local at = leg.from:Lerp(drive, air):Lerp(reachOut, split)
-				local ends = Vector3.new(leg.sign * leg.side, leg.ankle.Y - height, if lead then -STEP / 2 else 0.3 * STEP) - hip
+				local ends = Vector3.new(leg.sign * leg.side, leg.ankle.Y - height, -(self.ends[leg] or 0)) - hip
 				at = at:Lerp(ends, down2)
 				-- the leg behind swings through under her, not through the stone
 				at += Vector3.new(0, (if lead then 0.06 else 0.2) * L * math.sin(math.pi * down2), 0)
