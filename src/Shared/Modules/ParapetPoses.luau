@@ -202,11 +202,15 @@ local function restBasis(up: Vector3): CFrame
 end
 
 -- Two-bone leg: hip, knee and ankle that put the foot at target (root space), knee towards pole.
-local function solveLeg(out: Pose, side: string, leg: Leg, torso: CFrame, target: CFrame, pole: Vector3)
+local function solveLeg(out: Pose, side: string, leg: Leg, torso: CFrame, target: CFrame, pole: Vector3, loose: number)
 	local hip = torso * leg.h0
 	local delta = target.Position - hip.Position
 	local a, b = leg.thigh.Magnitude, leg.shin.Magnitude
-	local d = math.clamp(delta.Magnitude, math.abs(a - b) + 0.001, (a + b) * 0.999)
+	local d = delta.Magnitude
+	-- loose (0 to 1): a leg thrown out in a near-fall never goes quite straight, or the knee would snap
+	local far = 0.72 * (a + b)
+	if d > far then d = mix(d, far + 0.2 * (a + b) * (1 - math.exp((far - d) / (0.2 * (a + b)))), loose) end
+	d = math.clamp(d, math.abs(a - b) + 0.001, (a + b) * 0.999)
 	local axis = delta.Unit
 	local forward = (pole - axis * pole:Dot(axis)).Unit
 	local along = (a * a - b * b + d * d) / (2 * d)
@@ -564,7 +568,7 @@ function Poses.pose(self: any, attributes: Attributes, rootCFrame: CFrame, dt: n
 	for side, leg in self.legs do
 		-- the hip opens to bring the knee round the other leg
 		local wide = if gap then 0.35 elseif leg == moving and pose == "Reach" then 0.16 + 0.75 * hill(0, 0.22, 0.6, 0.95, u) else 0.16
-		solveLeg(out, side, leg, torso, feet[side], Vector3.new(leg.sign * wide, 0, -1))
+		solveLeg(out, side, leg, torso, feet[side], Vector3.new(leg.sign * wide, 0, -1), if leg.down or pose == "Leap" then 0 else math.min(1, near * 2))
 	end
 	out.Root = self.r0:Inverse() * torso * self.r1
 
