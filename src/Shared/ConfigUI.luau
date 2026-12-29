@@ -114,6 +114,10 @@ return {
 		ResultWidth = 240,
 		Target = 88, Start = 176, Thickness = 7,
 		LateGrace = 0.6, ResultTime = 0.7,
+		-- a held ring stops this long before it turns green (docs/balance/block-rhythm.md)
+		HoldAt = 0.35,
+		WaitText = "WAIT", WaitBeat = 9, WaitSwell = 0.7, -- the waiting ring turns white and throbs
+		ReleaseTime = 0.22, ReleaseTo = 1.45, -- the signal as it lets go: a ring that jumps outwards
 		KeyText = 22, ResultText = 30,
 		-- touch: the ring surrounds the real button and the word sits above it, clear of the thumb
 		TouchMargin = 14, TouchMinTarget = 72, TouchStart = 2, -- closing ring starts at this times the target
