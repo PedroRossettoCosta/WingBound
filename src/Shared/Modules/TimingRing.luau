@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local ConfigUI = require(script.Parent.Parent:WaitForChild("ConfigUI"))
 local UISkin = require(script.Parent:WaitForChild("UISkin"))
 local TouchLayout = require(script.Parent:WaitForChild("TouchLayout"))
+local DangerSign = require(script.Parent:WaitForChild("DangerSign"))
 local R = ConfigUI.Ring
 
 export type Kind = "Jump" | "Block" | "Dash"
@@ -89,6 +90,11 @@ function TimingRing.new(parent: Instance): Ring
 	icon.ZIndex = 3
 	icon.Parent = root
 
+	-- the dash cue wears the "cannot block" rune instead of a picture
+	local rune = DangerSign.rune(root, R.Target * 0.5, 3)
+	rune.Position = UDim2.fromScale(0.5, 0.36)
+	rune.Visible = false
+
 	local key = words(root, R.KeyText, 4)
 	key.Size = UDim2.fromScale(1, 0.3)
 
@@ -147,6 +153,7 @@ function TimingRing.new(parent: Instance): Ring
 			root.Position = UDim2.fromOffset(middle.X, middle.Y)
 			-- the button itself shows through, with its own picture
 			icon.Visible = false
+			rune.Visible = false
 			disc.BackgroundTransparency = 0.7
 			-- the word and the verdict go above the ring at its widest, kept on screen
 			local textSize = math.round(R.TouchText * scale)
@@ -166,8 +173,9 @@ function TimingRing.new(parent: Instance): Ring
 			local offset = (if kind == "Jump" then R.JumpSide else R.Side) * scale
 			offset = math.min(offset, math.max(0, screen.X / 2 - R.Start * scale / 2 - 8))
 			root.Position = UDim2.new(0.5, offset, R.PositionY, 0)
-			local picture = icon.Image ~= ""
-			icon.Visible = true
+			rune.Visible = kind == "Dash"
+			icon.Visible = kind ~= "Dash"
+			local picture = kind == "Dash" or icon.Image ~= ""
 			disc.BackgroundTransparency = 0.2
 			key.TextSize = R.KeyText
 			key.Size = UDim2.fromScale(1, 0.3)
