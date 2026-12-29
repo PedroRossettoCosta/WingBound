@@ -49,18 +49,20 @@ local G = table.freeze({
 	HeelMost = rad(42), -- it stands on its toes at most this far
 })
 
--- The touch-down, by seconds after it: hind feet, front feet, knees and trunk give, it stands up, the wings fold.
+-- The touch-down, by seconds after it: hind feet, front feet, knees and trunk give, it stands up. The wings: SPREAD.
 local LANDING: { { at: number, pose: DragonActs.Pose } } = {
-	{ at = 0, pose = { pitch = 9, drop = 0.12, neck = 6, wings = 1, wingUp = 50, tailLow = 0.2 } },
-	{ at = 0.12, pose = { pitch = 5, drop = 0.55, neck = 5, wings = 1, wingUp = 54, wingBack = -4, tailLow = 0.4 } },
-	{ at = 0.24, pose = { pitch = -7, drop = 0.92, neck = 0, wings = 1, wingUp = 57, wingBack = -4, tailLow = 0.5 } },
-	{ at = 0.42, pose = { pitch = -4, drop = 0.62, neck = 0, wings = 1, wingUp = 48, wingBack = 6, tailLow = 0.3 } },
-	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2, wings = 0.55, wingUp = 48, wingBack = 14 } },
+	{ at = 0, pose = { pitch = 9, drop = 0.12, neck = 6, tailLow = 0.2 } },
+	{ at = 0.12, pose = { pitch = 5, drop = 0.55, neck = 5, tailLow = 0.4 } },
+	{ at = 0.24, pose = { pitch = -7, drop = 0.92, neck = 0, tailLow = 0.5 } },
+	{ at = 0.42, pose = { pitch = -4, drop = 0.62, neck = 0, tailLow = 0.3 } },
+	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2 } },
 	{ at = 1, pose = {} },
 }
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
+-- The wings have their own time: wide open through the squash, the best picture of the scene, then they fold.
+local SPREAD = { hold = 0.55, over = 1.25, up = 40 }
 -- As it stands up: a look at the player from close by, head low and tilted, until the roar gathers itself.
-local LOOK = { from = 0.55, full = 0.92, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
+local LOOK = { from = 0.6, full = 1.18, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
 
 -- The roar, by seconds after its hit. It gathers low, the chest swells and leads, the neck shoots forward and up joint by
 -- joint, the head arrives last with its mouth on the player; then it trembles, sweeps and empties, and settles with a heavy breath.
@@ -295,6 +297,13 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	s.gazing += math.clamp(want - s.gazing, -G.GazeIn * dt, G.GazeIn * dt)
 	local looking = s.gazing * smooth((g.landed - LOOK.from) / (LOOK.full - LOOK.from)) * (1 - smooth((g.landed - LOOK.out) / (LOOK.over - LOOK.out)))
 	if looking > 0 and g.landed < LOOK.over then p = mix(p, LOOK.pose, looking * (1 - landing)) end
+	local spread = (1 - smooth((g.landed - SPREAD.hold) / (SPREAD.over - SPREAD.hold))) * (1 - cry)
+	if spread > 0 then
+		p.wings = math.max(p.wings * (1 - landing), spread)
+		p.wingUp += (SPREAD.up - p.wingUp) * spread
+		p.wingBack *= 1 - spread
+		p.open += (1 - p.open) * spread
+	end
 	if g.gaze then
 		local d = g.gaze - s.headAt
 		local flat = math.max(Vector3.new(d.X, 0, d.Z).Magnitude, 0.5)
