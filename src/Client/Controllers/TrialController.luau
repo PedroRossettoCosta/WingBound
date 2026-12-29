@@ -18,7 +18,7 @@ local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 local Sounds = require(script.Parent:WaitForChild("SoundController"))
 local M = C.Marks
 
-type Strike = { hold: number?, attacker: Model?, at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
+type Strike = { radius: number, hold: number?, attacker: Model?, at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
 type Fire = { at: number, lead: number, points: { Vector3 } }
 type Result = { result: string, text: string?, ring: boolean }
 type Mark = {
@@ -111,14 +111,14 @@ end
 
 -- Owner-only ground line. Sample terrain once when the trial starts.
 local boundary: {BasePart} = {}
-local function drawBoundary(center: Vector3?)
+local function drawBoundary(center: Vector3?, leash: number?)
 	for _, part in boundary do part:Destroy() end
 	boundary = {}
-	if not center then return end
-	local start = center + Vector3.xAxis * C.Leash
+	if not center or not leash then return end
+	local start = center + Vector3.xAxis * leash
 	for i = 1, C.BoundarySegments do
 		local angle = 2 * math.pi * i / C.BoundarySegments
-		local finish = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * C.Leash
+		local finish = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * leash
 		local mid = (start + finish) * 0.5
 		local at = Vector3.new(mid.X, level({start, mid, finish}), mid.Z)
 		local line = Instance.new("Part")
@@ -192,7 +192,7 @@ local function tail(owner: Player, strike: Strike)
 	mark.window, mark.hold = strike.window, strike.hold
 	local line = flat(strike.to - strike.from)
 	local forward = if line.Magnitude > 0.5 then line.Unit else Vector3.zAxis
-	local radius = C.TrialRadius + M.ArcPast
+	local radius = strike.radius + M.ArcPast
 	local centre = CFrame.lookAt(strike.from, strike.from + forward)
 	local function at(share: number, distance: number): Vector3 -- share -1..1 across the arc
 		return (centre * CFrame.Angles(0, math.rad(M.ArcAngle / 2) * share, 0) * CFrame.new(0, 0, -distance)).Position
@@ -486,7 +486,7 @@ function TrialController:Start()
 		end
 		local mine = owner == _player
 		if kind == "Boundary" and mine then
-			drawBoundary(data :: Vector3)
+			drawBoundary(data.center, data.leash)
 		elseif kind == "Strike" then
 			local strike = data :: Strike
 			if strike.dash then
@@ -525,7 +525,7 @@ function TrialController:Start()
 				_strike = nil
 				_ring:hide()
 				if kind == "Clear" then
-					drawBoundary(nil)
+					drawBoundary(nil, nil)
 					_message = nil
 				end
 			end

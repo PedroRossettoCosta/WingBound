@@ -7,6 +7,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ConfigWorld = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigWorld"))
+local Dragons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigDragon"))
 local WorldParts = require(script.Parent:WaitForChild("WorldParts"))
 local WorldTerrain = require(script.Parent:WaitForChild("WorldTerrain"))
 
@@ -76,44 +77,12 @@ local function buildTrailLantern(ctx: WorldParts.BuilderContext, parent: Instanc
 	light.Parent = lamp
 end
 
-local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Instance, clearing: ConfigWorld.ClearingDef)
+local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Instance, clearing: ConfigWorld.ClearingDef, index: number)
 	local c = clearing.center
 	local r = clearing.radius
 
-	-- Raised clearings (Difficulty 3) sit atop a natural stone shelf with a wide walkable ramp on the west side.
-	if c.Y > WOODS.FLOOR_Y + 0.5 then
-		local shelfH = c.Y - WOODS.FLOOR_Y + 1.0
-		WorldParts.cylinder(
-			ctx,
-			parent,
-			clearing.name .. "_Plateau",
-			Vector3.new(c.X, WOODS.FLOOR_Y - 1.0, c.Z),
-			r + 4,
-			shelfH,
-			if clearing.theme == "Obsidian" then PALETTE.ObsidianRock else PALETTE.BasaltCliff,
-			Enum.Material.Slate,
-			true,
-			true
-		)
-		-- Walkable west approach ramp: rotated +90 deg around Y so local -Z (low) is West (-X) and local +Z (tall) is East (+X).
-		local rampRise = c.Y - WOODS.FLOOR_Y
-		local rampLen = 22
-		local rampCenterX = c.X - (r + 1) - rampLen * 0.5 + 4
-		WorldParts.wedge(
-			ctx,
-			parent,
-			clearing.name .. "_Ramp",
-			Vector3.new(16, rampRise, rampLen),
-			CFrame.new(rampCenterX, WOODS.FLOOR_Y + rampRise * 0.5, c.Z) * CFrame.Angles(0, math.rad(90), 0),
-			PALETTE.StoneMid,
-			Enum.Material.Slate,
-			true,
-			false
-		)
-	end -- low clearings are painted into the ground (WorldTerrain.forestFloor)
-
-	-- Theme landmarks arranged cleanly around the outer perimeter (radius ~ r - 4) so the center stays clear for combat.
-	local ringR = r - 4
+	-- The full marked ground stays level, with landmarks beyond its edge.
+	local ringR = r + 9
 	if clearing.theme == "Meadow" then
 		for i = 0, 5 do
 			local angle = math.rad(i * 60 + 20)
@@ -197,7 +166,21 @@ local function buildClearingLandmark(ctx: WorldParts.BuilderContext, parent: Ins
 		WorldParts.brazier(ctx, parent, clearing.name .. "_BrazierS", c + Vector3.new(ringR - 6, 0, 14), clearing.accentColor, 1.0, 30)
 	end
 
-	WorldParts.registerMarker(ctx, clearing.marker, c, clearing.lookAt)
+	-- Markers point to the fight, in front of the standing dragon.
+	local field = Dragons.Fields[Dragons.Dragons[index].id]
+	local toward = (clearing.lookAt - c).Unit
+	local ring = c + toward * (field.stand or 0)
+	WorldParts.registerMarker(ctx, clearing.marker, ring, ring + toward)
+	local count = 48
+	local length = 2 * field.ring * math.tan(math.pi / count)
+	for n = 1, count do
+		WorldParts.part(ctx, {
+			name = "TrialRing", parent = parent, size = Vector3.new(length + 0.03, 0.12, 0.35),
+			cframe = CFrame.new(ring) * CFrame.Angles(0, 2 * math.pi * n / count, 0) * CFrame.new(0, 0.18, -field.ring),
+			color = Color3.fromRGB(255, 207, 113), material = Enum.Material.Neon,
+			canCollide = false, canQuery = false, castShadow = false, transparency = 0.25,
+		})
+	end
 end
 
 local function buildMossyBoulder(
@@ -405,17 +388,19 @@ local function buildValleyRidges(ctx: WorldParts.BuilderContext, parent: Instanc
 		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 300 + i, bulge = 3, rise = 6, grass = true })
 	end
 
-	-- Surrounding valley cliff walls (North, South, East) creating a natural secluded forest bowl.
-	local perimeterBluffs = {
-		{ name = "NorthCliffW", pos = Vector3.new(210, 26, WOODS.MIN_Z - 14), size = Vector3.new(240, 58, 34) },
-		{ name = "NorthCliffE", pos = Vector3.new(430, 30, WOODS.MIN_Z - 14), size = Vector3.new(210, 66, 34) },
-		{ name = "SouthCliffW", pos = Vector3.new(210, 26, WOODS.MAX_Z + 14), size = Vector3.new(240, 58, 34) },
-		{ name = "SouthCliffE", pos = Vector3.new(430, 30, WOODS.MAX_Z + 14), size = Vector3.new(210, 66, 34) },
-		{ name = "EastCliffN", pos = Vector3.new(WOODS.MAX_X + 16, 34, -100), size = Vector3.new(38, 74, 230) },
-		{ name = "EastCliffS", pos = Vector3.new(WOODS.MAX_X + 16, 34, 100), size = Vector3.new(38, 74, 230) },
-	}
-	for i, bluff in perimeterBluffs do
-		WorldTerrain.cliff(CFrame.new(bluff.pos), bluff.size, { seed = 310 + i, bulge = 6, rise = 12, grass = true })
+	-- A low saddle behind each ground leaves an outward flight path.
+	local plaza = Vector3.new(500, 0, 0)
+	for i = 1, 36 do
+		local angle = math.rad(i * 10)
+		local outward = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		if outward.X < -0.99 then continue end -- west gate
+		local height = 56 + 14 * math.sin(angle * 3)
+		for _, clearing in WOODS.CLEARINGS do
+			if outward:Dot((clearing.center - plaza).Unit) > 0.96 then height = 14 end
+		end
+		local mid = plaza + outward * 385 + Vector3.yAxis * (height / 2 - 2)
+		WorldTerrain.cliff(CFrame.lookAt(mid, mid + outward), Vector3.new(76, height, 28),
+			{seed = 310 + i, bulge = 4, rise = 6, grass = true})
 	end
 
 	-- Rock has slopes, so invisible walls along the ridges keep players on foot inside.
@@ -491,21 +476,24 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	WorldParts.registerMarker(ctx, "WoodsEntrance", WOODS.ENTRANCE_POS, WOODS.ENTRANCE_LOOK)
 
 	-- Branching trail network from WoodsEntrance through central crossroads to all 6 clearings.
-	local hub1 = Vector3.new(160, WOODS.FLOOR_Y, 0)
-	local hub2 = Vector3.new(280, WOODS.FLOOR_Y, 0)
-	local hub3 = Vector3.new(365, WOODS.FLOOR_Y, 0)
-
-	local trailSpecs: { TrailSpec } = {
-		{ from = WOODS.ENTRANCE_POS, to = hub1, width = 12 },
-		{ from = hub1, to = hub2, width = 10 },
-		{ from = hub2, to = hub3, width = 10 },
-		{ from = hub1, to = WOODS.CLEARINGS[1].center, width = 9 },
-		{ from = hub1, to = WOODS.CLEARINGS[2].center, width = 9 },
-		{ from = hub2, to = WOODS.CLEARINGS[3].center, width = 9 },
-		{ from = hub2, to = WOODS.CLEARINGS[4].center, width = 9 },
-		{ from = hub3, to = Vector3.new(395, WOODS.FLOOR_Y, -56), width = 9 },
-		{ from = hub3, to = Vector3.new(398, WOODS.FLOOR_Y, 64), width = 9 },
-	}
+	local plaza = Vector3.new(500, WOODS.FLOOR_Y, 0)
+	local trailSpecs: {TrailSpec} = {{from = WOODS.ENTRANCE_POS, to = plaza, width = 16}}
+	for _, ground in WOODS.CLEARINGS do
+		table.insert(trailSpecs, {from = plaza, to = ground.center, width = 10})
+		local direction = (ground.center - plaza).Unit
+		local side = direction:Cross(Vector3.yAxis)
+		for n = 1, 3 do
+			local at = plaza + direction * (n * 30) + side * 8
+			WorldParts.part(ctx, {name = "BannerPole", parent = trailsFolder, size = Vector3.new(0.3, 10, 0.3),
+				cframe = CFrame.new(at + Vector3.yAxis * 5), color = PALETTE.StoneMid, material = Enum.Material.Wood, canCollide = false})
+			WorldParts.part(ctx, {name = "Banner", parent = trailsFolder, size = Vector3.new(3, 5, 0.15),
+				cframe = CFrame.lookAt(at + Vector3.yAxis * 7, plaza + Vector3.yAxis * 7),
+				color = ground.accentColor, material = Enum.Material.Fabric, canCollide = false})
+		end
+	end
+	WorldParts.part(ctx, {name = "Beacon", parent = trailsFolder, size = Vector3.new(5, 24, 5),
+		cframe = CFrame.new(plaza + Vector3.new(0, 12, 12)), color = PALETTE.StoneLight, material = Enum.Material.Slate})
+	WorldParts.brazier(ctx, trailsFolder, "BeaconLight", plaza + Vector3.new(0, 24, 12), PALETTE.FlameAmber, 3, 55)
 
 	local trailSegments: { Segment2D } = {}
 	local painted: { WorldTerrain.Trail } = {}
@@ -541,8 +529,8 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	end
 
 	-- Build all 6 Dragon Clearings and register DragonSpot1..6.
-	for _, clearing in WOODS.CLEARINGS do
-		buildClearingLandmark(ctx, clearingsFolder, clearing)
+	for index, clearing in WOODS.CLEARINGS do
+		buildClearingLandmark(ctx, clearingsFolder, clearing, index)
 	end
 
 	-- Deterministic pine groves placed strictly outside all clearing radii and trail corridors.
@@ -603,7 +591,6 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 	end
 
 	buildMossyBoulders(ctx, decorFolder, trailSegments)
-	buildFallenLogs(ctx, decorFolder)
 	buildRimPines(ctx, treesFolder)
 	buildValleyRidges(ctx, woodsFolder)
 	WorldTerrain.snow(
@@ -611,14 +598,6 @@ function WoodsBuilder.build(ctx: WorldParts.BuilderContext, rootFolder: Folder):
 		Vector3.new(WOODS.MAX_X + 60, 110, WOODS.MAX_Z + 60),
 		ConfigWorld.Snow.LINE
 	)
-
-	-- Knee-high fog between the trees, away from the clearings where people fight.
-	local fog = ConfigWorld.Fog
-	local fogFolder = WorldParts.folder(woodsFolder, "Fog")
-	for i, spot in { Vector2.new(140, -50), Vector2.new(140, 55), Vector2.new(215, 0), Vector2.new(262, -70), Vector2.new(265, 70), Vector2.new(335, 0) } do
-		WorldTerrain.fogBank(fogFolder, `WoodsFog_{i}`, Vector3.new(spot.X, 1, spot.Y), Vector3.new(48, 1, 40), fog.WOODS_SIZE, fog.WOODS_RATE)
-		ctx.partCount += 1
-	end
 
 	return woodsFolder
 end

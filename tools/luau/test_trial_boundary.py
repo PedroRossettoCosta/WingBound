@@ -24,6 +24,8 @@ def instrument(path, glob, src=None):
             src = (Path(sim.ROOT) / path).read_text(encoding="utf8")
         # Expose the attempt and the real fire judge only inside mini.py.
         src = src.replace("return Trial\n", "Trial.active = active\nTrial.burn = burn\nreturn Trial\n")
+    if before and path.endswith("ConfigQuest.luau"):
+        src = subprocess.check_output(["git", "show", "770b45c:" + path], cwd=sim.ROOT).decode()
     return original(path, glob, src)
 
 
@@ -109,7 +111,7 @@ def limits(index):
         g, a = pick(index)
         a.update(phase=phase, run=Co(lambda: co_yield()))
         assert step(g, 34, 0) is None and g.attr("TrialReturnAt")
-        assert step(g, 32.99, 3.9) is None and not g.attr("TrialReturnAt") and a["hearts"] == 3
+        assert step(g, a["leash"] - .01, 3.9) is None and not g.attr("TrialReturnAt") and a["hearts"] == 3
         step(g, 35, 1)
         for h in (2, 1, 0):
             assert step(g, 40, 3.95) is None and a["hearts"] == h + 1
