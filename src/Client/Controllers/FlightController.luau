@@ -61,7 +61,8 @@ local function sampleRide(ride: Ride, dt: number): CFrame?
 		drive.velocity = (cf.Position - last.Position) / dt
 		drive.turn = math.atan2(a:Cross(b).Y, a:Dot(b)) / dt
 	else
-		drive.velocity, drive.turn = Vector3.zero, 0
+		-- Keep the last speed across a playback reset to avoid a false brake.
+		drive.turn = 0
 	end
 	return cf
 end
@@ -70,6 +71,35 @@ local function steadySeat(dragon: Model): CFrame
 	local height = (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number
 	local forward = (dragon:GetAttribute("RiderForward") or 0) :: number
 	return CFrame.new(0, height, -forward)
+end
+
+-- Spread the six dragons across frames. Keep the root and rider moving every
+-- frame, even when the distant skeleton holds its previous pose.
+local phases: {[Model]: number} = setmetatable({}, {__mode = "k"}) :: any
+local slot = 0
+local function poseDue(dragon: Model, position: Vector3, camera: Camera?, dt: number): boolean
+	if not camera then return false end
+	local distance = (position - camera.CFrame.Position).Magnitude
+	if distance >= C.PoseDistance then return false end
+	if distance <= C.PoseDistance / 4 then return true end
+
+	local _, visible = camera:WorldToViewportPoint(position)
+	-- The rig integrates at most 0.1 seconds per pose.
+	local share = if not visible then dt * 10
+		elseif distance <= C.PoseDistance / 2 then math.max(0.5, dt * 12)
+		else dt * 12
+	local phase = phases[dragon]
+	if not phase then
+		phase = slot / 6
+		slot = (slot + 1) % 6
+	end
+	phase += math.min(1, share)
+	if phase < 1 - 1e-6 then
+		phases[dragon] = phase
+		return false
+	end
+	phases[dragon] = math.max(0, phase - 1)
+	return true
 end
 
 local function showRides(dt: number)
@@ -86,7 +116,7 @@ local function showRides(dt: number)
 		root.CFrame = cf
 		local id = dragon:GetAttribute("Rider")
 		local rider = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
-		if rider == player or (camera and (cf.Position - camera.CFrame.Position).Magnitude < C.PoseDistance) then
+		if rider == player or poseDue(dragon, cf.Position, camera, dt) then
 			Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true, ride.drive)
 			ride.saddle = Rig.seat(dragon)
 		end
@@ -393,11 +423,11 @@ function Controller:Start()
 			remote:FireServer("Steer", Vector3.new(move.X, (if held.Up then 1 else 0) - (if held.Down then 1 else 0), move.Z))
 		end
 	end)
-	Run.PreSimulation:Connect(function()
+	Run.PreSimulation:Connect(function(dt)
 		local now = workspace:GetServerTimeNow()
 		for _, dragon in Tags:GetTagged("WingDragon") do
-			if dragon:IsA("Model") and not tracks[dragon] and dragon.PrimaryPart and workspace.CurrentCamera
-				and (dragon.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < C.PoseDistance then
+			if dragon:IsA("Model") and not tracks[dragon] and dragon.PrimaryPart
+				and poseDue(dragon, dragon.PrimaryPart.Position, workspace.CurrentCamera, dt) then
 				Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true)
 			end
 		end

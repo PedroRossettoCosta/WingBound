@@ -119,7 +119,8 @@ end
 
 local function mode(player: Player, r: Ride, value: string)
 	r.mode = value
-	r.landingY = nil
+	-- A ground packet can outrun Airborne=false. Retain touchdown until the next takeoff.
+	if value ~= "Ground" then r.landingY = nil end
 	r.dragon:SetAttribute("Airborne", value ~= "Ground")
 	player:SetAttribute("FlightMode", value)
 end

@@ -285,12 +285,15 @@ local function updateMotion()
 	for _, dragon in Tags:GetTagged("WingDragon") do
 		dragonAct(dragon, now)
 		if dragon:GetAttribute("Airborne") then
-			local rate = if dragon:GetAttribute("HasDragonBones") then S.BoneBeat else S.MotorBeat
-			local wild = dragon:GetAttribute("SkyAt") ~= nil
-			local beat = if wild then Rig.beats(dragon) else math.floor((now * rate - math.pi / 2) / (2 * math.pi))
+			local beat = Rig.beats(dragon)
+			if not beat and not dragon:GetAttribute("SkyAt") then
+				-- Legacy rides have no phase counter. A wild glide is silent.
+				local rate = if dragon:GetAttribute("HasDragonBones") then S.BoneBeat else S.MotorBeat
+				beat = math.floor((now * rate - math.pi / 2) / (2 * math.pi))
+			end
 			if beat and beats[dragon] ~= beat then
+				if beats[dragon] ~= nil then play("Wing", dragon) end
 				beats[dragon] = beat
-				play("Wing", dragon)
 			end
 		else
 			beats[dragon] = nil
