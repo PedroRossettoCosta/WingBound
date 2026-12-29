@@ -70,6 +70,44 @@ def fly(a):
     return out, p - home.p, left
 
 
+def real(a):
+    """the same flight with the whole dragon in its real pose: every joint and finger end against trees, player and ground"""
+    began, way, fps, spot, glb, size = a
+    import preview_flight as F
+    if glb:
+        F.load_glb(glb, size)
+    d = F.Dragon(size)
+    land = d.require("ConfigDragon")["Landing"]
+    c, to = CLEAR[spot]
+    home = mini.look_at(mini.V3(c[0], 0, c[1]), mini.V3(to[0], 0, to[1]))
+    goal = mini.CF(mini.axis(1, way), home.p)
+    player = goal.p + goal.r @ np.array([0, 3, -land["PlayerAt"]])
+    begin, down = 1000.0, began + land["Dive"]
+    d.model.attr.update(SkyAt=begin, SkyHome=home, Airborne=True)
+    worst = {"began": began, "way": math.degrees(way), "spot": spot, "trees": 99.0, "player": 99.0, "ground": 99.0}
+    for i in range(int((began - 2) * fps), int(down * fps)):
+        t = i / fps
+        left = down - t
+        if t >= began:
+            d.model.attr.update(LandAt=begin + down)
+        cf = d.path["dive"](home, goal, began, left) if t >= began else d.path["sky"](home, t)
+        w = d.frame(begin + t, cf, True)["w"]
+        if t < began:
+            continue
+        q = {n: j.p for n, j in w.items()}
+        for n, e in F.ENDS.items():
+            for one in ([n] if n in w else ["WingL_" + n, "WingR_" + n]):
+                m = -1 if one.startswith("WingL_") else 1
+                q[one + "_end"] = (w[one] * mini.V3(*(np.array(e) * (m * d.k, d.k, d.k) - d.at[one]))).v
+        for n, x in q.items():
+            away = np.hypot(*(x - home.p)[[0, 2]])
+            for name, gap in (("trees", x[1] - 42.0 * min(1, (away - land["ClearRadius"]) / land["TreeEdge"]) if away > land["ClearRadius"] else 99.0),
+                              ("player", float(np.linalg.norm(x - player))), ("ground", x[1])):
+                if gap < worst[name]:
+                    worst.update({name: float(gap), name + " at": "%s left %.1f" % (n, left)})
+    return worst
+
+
 def picture(flights, path):
     import test_parapet as P
     img = np.ones((620, 1240, 3))
@@ -98,13 +136,25 @@ def main():
     a.add_argument("--spots", type=int, nargs="*", default=[3])
     a.add_argument("--first", type=float, default=14.0)
     a.add_argument("--one", type=float, nargs=2, help="began, direction in degrees: draws only this flight")
+    a.add_argument("--real", nargs="?", const="", help="measures the whole posed dragon; optional: a .glb with its joints")
+    a.add_argument("--size", type=float, default=1.24)
+    a.add_argument("--jobs", type=int, default=8)
     a.add_argument("--draw")
     a.add_argument("--list", action="store_true")
     o = a.parse_args()
     jobs = [(o.first + i * 10.6 / o.starts, w * 2 * math.pi / o.ways, o.fps, s) for s in o.spots for i in range(o.starts) for w in range(o.ways)]
     if o.one:
         jobs = [(o.one[0], math.radians(o.one[1]), o.fps, o.spots[0])]
-    with ProcessPoolExecutor(8) as pool:
+    if o.real is not None:
+        with ProcessPoolExecutor(o.jobs) as pool:
+            rows = list(pool.map(real, [j + (o.real, o.size) for j in jobs]))
+        for q in rows:
+            if o.list or q["trees"] < 0 or q["player"] < 6:
+                print("began %.1f way %.0f spot %d" % (q["began"], q["way"], q["spot"]), *("| %s %.1f %s" % (n, q[n], q.get(n + " at", "")) for n in ("trees", "player", "ground")))
+        print("%d real flights, size %.2f: trees %.1f, player %.1f, ground %.1f; in the trees %d, closer than 6 to the player %d" % (
+            len(rows), o.size, *(min(q[n] for q in rows) for n in ("trees", "player", "ground")), sum(q["trees"] < 0 for q in rows), sum(q["player"] < 6 for q in rows)))
+        return
+    with ProcessPoolExecutor(o.jobs) as pool:
         flights = list(pool.map(fly, jobs, chunksize=2))
     rows = [f[0] for f in flights]
     if o.list:

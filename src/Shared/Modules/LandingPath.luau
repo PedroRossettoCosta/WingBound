@@ -107,28 +107,47 @@ local function inTrees(home: CFrame, at: Vector3): number -- studs below the tre
 	return L.TreeTop * math.clamp((away - L.ClearRadius) / L.TreeEdge, 0, 1) - (at.Y - home.Position.Y)
 end
 
-local function cost(p: Plan): number
+local function cost(p: Plan, least: number): number
 	local step = p.flight / SAMPLES
 	local player = p.goal.Position + p.goal.LookVector * L.PlayerAt + Vector3.yAxis * 3
 	local turning, rolling, low, fast, push, near = 0, 0, 0, 0, 0, 0
-	local last, lastWay, lastBank = p.knots[1].p, p.knots[1].v * step, 0
+	local places: { Vector3 }, ways: { Vector3 }, turns: { number } = {}, {}, {} -- turns: radians per second at each sample
+	local last, lastWay = p.knots[1].p, p.knots[1].v * step
 	for i = 1, SAMPLES do
 		local here = plannedPoint(p, i * step)
 		local way = here - last
-		local rate = shortest(heading(way) - heading(lastWay)) / step
-		local flat = (way * FLAT).Magnitude / step
-		local bank = math.clamp(math.atan(flat * rate / L.BankGravity), -L.Bank, L.Bank)
-		turning = math.max(turning, math.abs(rate))
-		if i > 1 then rolling = math.max(rolling, math.abs(bank - lastBank) / step) end
+		places[i], ways[i] = here, way
+		turns[i] = shortest(heading(way) - heading(lastWay)) / step
+		turning = math.max(turning, math.abs(turns[i]))
 		fast = math.max(fast, way.Magnitude / step)
 		push = math.max(push, (way - lastWay).Magnitude / (step * step))
-		local body = here + Vector3.yAxis * 3.3
-		local wing = CFrame.Angles(0, heading(way), 0) * CFrame.Angles(0, 0, bank) * Vector3.new(L.WingLong, 0, 0)
-		low = math.max(low, inTrees(p.home, here), inTrees(p.home, body + wing), inTrees(p.home, body - wing))
-		near = math.max(near, L.WingRoom - math.min((body + wing - player).Magnitude, (body - wing - player).Magnitude))
-		last, lastWay, lastBank = here, way, bank
+		last, lastWay = here, way
 	end
-	return turning + rolling * 0.35 + low * 0.35 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
+	-- every part only adds up: worse than the best one already, so the rest is not worth working out
+	local known = turning + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
+	if known >= least then return known end
+	-- it rolls as softly as in `attitude`, so the wings are where they will really be
+	local wide = math.max(1, math.floor(L.BankLook / step + 0.5))
+	local lastBank: number? = nil
+	for i = 1, SAMPLES do
+		local rate = 0
+		for j = i - wide, i + wide do
+			rate += turns[math.clamp(j, 1, SAMPLES)] / (2 * wide + 1)
+		end
+		local flat = (ways[i] * FLAT).Magnitude / step
+		local bank = math.clamp(math.atan(flat * rate / L.BankGravity), -L.Bank, L.Bank)
+		if lastBank then rolling = math.max(rolling, math.abs(bank - lastBank) / step) end
+		lastBank = bank
+		local body = places[i] + Vector3.yAxis * 3.3
+		local flying = CFrame.Angles(0, heading(ways[i]), 0)
+		local wing = flying * CFrame.Angles(0, 0, bank) * Vector3.new(L.WingLong, 0, 0)
+		-- for the trees each wing counts at its full reach and its lowest, as it may roll a little less or more
+		local reach, drop = flying * Vector3.new(L.WingLong, 0, 0), Vector3.yAxis * math.abs(wing.Y)
+		low = math.max(low, inTrees(p.home, places[i]),
+			inTrees(p.home, body + reach - drop * (if wing.Y < 0 then 1 else 0)), inTrees(p.home, body - reach - drop * (if wing.Y > 0 then 1 else 0)))
+		near = math.max(near, L.WingRoom - math.min((body + wing - player).Magnitude, (body - wing - player).Magnitude))
+	end
+	return turning + rolling * 0.35 + low * 1.5 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
 end
 
 local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan
@@ -167,7 +186,7 @@ local function planFor(home: CFrame, goal: CFrame, began: number, flight: number
 					table.insert(knots, touch)
 					settle(knots)
 					local plan: Plan = { home = home, goal = goal, began = began, flight = flight, knots = knots }
-					local c = cost(plan)
+					local c = cost(plan, least)
 					if c < least then
 						best, least = plan, c
 					end
