@@ -118,6 +118,10 @@ function TimingRing.new(parent: Instance): Ring
 
 	local startSize, targetSize = R.Start, R.Target
 
+	local function touching(): boolean
+		return UserInputService.PreferredInput == Enum.PreferredInput.Touch and parent:IsA("GuiBase2d")
+	end
+
 	-- A button near a corner: the wide closing ring leans inward to stay on screen, and lands centred.
 	local function lean(diameter: number)
 		local x, y = 0, 0
@@ -129,10 +133,6 @@ function TimingRing.new(parent: Instance): Ring
 			y = math.clamp(middle.Y, half, math.max(half, screen.Y - half)) - middle.Y
 		end
 		closing.Position = UDim2.new(0.5, x, 0.5, y)
-	end
-
-	local function touching(): boolean
-		return UserInputService.PreferredInput == Enum.PreferredInput.Touch and parent:IsA("GuiBase2d")
 	end
 
 	-- Touch: around the real button, where the thumb must go. Mouse and gamepad: beside the player.
