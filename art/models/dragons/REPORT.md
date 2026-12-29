@@ -1,5 +1,64 @@
 # Dragon Models Report (3D Artist)
 
+## T-083 Red V3 (48-bone skeleton + 10 look-sheet upgrades): READY FOR REVIEW
+
+- **Status:** `READY FOR REVIEW` (Red V3 built from scratch via `art/models/dragons/build_dragon_v3.py`, 4 iterative visual rounds rendered & inspected via `art/models/dragons/render_v3_checks.py`; V1 and V2 dragon files left 100% untouched; ready for Art Director review before building the remaining five V3 dragons).
+- **Branch:** `agent/artist-3d` (rebased/fast-forwarded on `origin/feat/demo2`; separate prior T-078 follow-up commit `04f8d4c` already pushed).
+- **Tools & guardrails:** Blender 5.3.0 **headless CLI only** (`--background --factory-startup`; Pedro's open Blender window untouched; zero ForgeGUI, zero downloads, zero paid tools, zero Studio).
+- **Verified Roblox current 3D importer limits (`create.roblox.com`):**
+  - Max triangles per MeshPart: **20,000** -> `WB_DragonV3_Medium_Red.glb` has **19,158** tris (`<= 20,000`).
+  - Max bone influences per vertex: **4** -> strictly capped & renormalized (`max_inf = 4`).
+  - Texture resolution: up to `4096×4096` supported -> **6 × `1024×1024` PNG** baked PBR maps (mobile-first budget: Body `albedo`/`normal`/`roughness` + Wings `albedo`/`normal`/`roughness`).
+
+### Rig & Skeleton Contract (`docs/dragon-v3-plan.md` + Lead Animator Pivots)
+- **Bones:** Exact **49 bones** (`Root` + exact **48-bone contract**: `Body`, `Chest`, `Hips`, `Neck..Neck3`, `Head`, `Jaw`, `Tail1..Tail6`, `Wing{L,R}_Shoulder/Forearm/Outer/Finger1..4/Finger1..4_Tip`, `LegF{L,R}/_Shin/_Foot`, `LegB{L,R}/_Shin/_Foot`).
+- **Lead Animator exact rest pivots (Blender = game studs / `0.6264`, matching `dragon_standin.py`):**
+  - `Body`: `(0.00, 2.35, 5.05)` -> game `(0.00, 3.16, 1.47)`
+  - `Chest`: `(0.00, -0.48, 5.43)` -> game `(0.00, 3.40, -0.30)`
+  - `Hips`: `(0.00, 1.12, 5.27)` -> game `(0.00, 3.30, 0.70)`
+  - Elbows & knees slightly bent at rest; feet grounded cleanly at `minZ = 0.00`; `.glb` exported from clean unposed Frame 0 (`export_animations = False`).
+- **Hard skinning invariants verified programmatically & visually:**
+  - `haunch_on_wing = 0.0000` (ZERO haunch vertices weighted to ANY wing bone; verified in Folded Haunch Close-Up).
+  - `saddle_err = 0.0000` (Saddle 100% weighted to `Body`; verified unstretched in S-Bend & Deep Crouch).
+  - Inner wing membrane top edge (`bi = 3`) follows the muscular wing arm (`wrist -> elbow -> root`) and stays welded cleanly across all flight & fold poses (no floating membrane triangles or elbow clipping).
+
+### All 10 Art Director Look-Sheet Checks (`docs/art/dragon-v3-look.md`, commit `c2c9f45`)
+1. **Wing arm:** `upper_wing_arm = 1.79` (**`1.10×`** front lower-leg width `1.63`, `>= 1.0×`), `mid_forearm = 1.56` (**`0.96×`**, `>= 0.7×`), clear elbow bend, flat wrist knuckle (NO round ball), ONE hooked dark thumb claw, 4 tapering fingers ending in sharp dark claws.
+2. **Chest & shoulders:** Deep forward-projecting keel chest (**`5.29` studs = `1.49×` V2's `3.56`**, `>= 1.40×`, without shifting feet `minZ = 0.00` or saddle height) + muscular deltoid/pectoral shoulder mass flowing seamlessly into wing root.
+3. **Wing membrane:** Under Standard view transform & V2 studio lighting (`az=54°, el=5°`):
+   - **Mid-wing rendered RGB:** **`(83.3, 34.9, 30.2)`** (target `~(85, 33, 28) ±15` -> within `2.2`!).
+   - **Inner-wing near arm:** **`(90.3, 40.9, 35.1)`** (clearly lighter translucent warm glow).
+   - **Trailing edge:** **`(78.3, 36.2, 30.8)`** (darker crimson rim), branching veins & curved tension creases visible at full size, deep pointed scallops (`sag = 0.27`, `>= 0.20`) ending in dark claws.
+4. **Face:** Heavy frowning overhanging brow crest shading a slanted fiery amber-orange eye with dark vertical slit pupil (reads clearly in quarter-size preview), shorter deeper snout with nostril bumps, strong jaw, 4 curved cheek/jaw spikes per side + chin spike.
+5. **Horns:** Two thick smooth-shaded ridged S-curved flame horn pairs (upper back-and-up, lower out-and-forward at tip), dark charcoal base -> fiery orange-red tips; **front spread = `5.25` (`1.73×` head width `3.03`, `>= 1.6×`)**, **upper base diameter = `0.88` (`0.37×` head height `2.36`, `>= 0.25×`)**.
+6. **Neck & breast plates:** Tapered forward-swept S-curve neck (**base `5.58` / top `1.81` = `3.09×`**, `>= 1.6×`), **12** broad overlapping warmer lighter crimson-terracotta breast plates (`>= 10`, `>= 0.6×` width) from throat to belly, smooth curved side profile (NO sawtooth outline).
+7. **Scales & saddle:** 3 distinct raised scale sizes — BIG curved armor plates on shoulders & hips (`0.94×1.14`, clearly readable at quarter size), MIDDLE diamond shields on flanks/neck/tail (`0.56×0.70`), SMALL fine scales on face & lower legs (`0.34×0.42`); low smooth saddle with NO sharp peak, 100% on `Body`.
+8. **Two-tone colours:**
+   - **Flank rendered RGB:** **`(49.7, 22.9, 22.6)`** (target `~(55, 15, 13) ±15`, darker back/flanks/leg-backs).
+   - **Chest plates rendered RGB:** **`(122.9, 47.5, 42.0)`** on the brightest front keel highlight (`~105–112` across the central breast column vs target `~(105, 45, 39) ±15`), near-black claws, dark horn bases.
+9. **Tail:** Thick root (**`2.97 / 3.41 = 0.87×`** hind thigh depth, `>= 0.50×`), 18 chunky beveled dorsal armor back plates shrinking smoothly toward tip, overlapping warmer ventral belly plates along tail underside, sleek 5-prong barbed flame-blade tip (**`2.78 / 0.79 = 3.53×`** pre-blade tail width, `>= 2.0×`).
+10. **Legs & feet:** Stockier muscular legs showing clear thigh, knee, and hock in side view, slightly bent elbows & knees at rest, curved fin spike on every elbow and hock, broad splayed toes (`1.28–1.40`), shorter thick near-black claws (`0.66`, `<= 0.52×` toe length, `<= 0.6×`).
+
+### Deliverables & Review Pictures (`art/models/dragons/`)
+- **Assets:** `WB_DragonV3_Medium_Red.blend` (bind pose on Frame 0 + deform test poses on Frames `1, 10, 20, 30, 40, 50, 60`), `WB_DragonV3_Medium_Red.glb` (`19,158` tris, `49` bones, `40.0W × 27.6L × 15.7H`, `minZ = 0.00`), and 6 × `1024×1024` PBR PNGs in `textures/`.
+- **Renders (`art/models/dragons/renders/`):**
+  - `WB_DragonV3_Medium_Red_hero.png` & `WB_DragonV3_Medium_Red_compare.png` (side-by-side next to `art/concepts/dragon_03_red_epic.png`)
+  - `WB_DragonV3_Medium_Red_side.png` & `WB_DragonV3_Medium_Red_front.png`
+  - `WB_DragonV3_Medium_Red_closeups.png` (2×2 sheet: Head 3/4, Chest+Shoulder+Wing Arm, Wing Skin+Veins, Quarter-Size Readability Preview)
+  - `WB_DragonV3_Medium_Red_deform_sheet.png` (3×2 sheet: Fr20 Wings Up, Fr30 Wings Down, Fr40 Wings Folded, Fr40 Folded Haunch/Arm Close-Up, Fr50 Neck/Trunk/Tail S-Bend + Rigid Saddle, Fr60 Deep Crouch Knees/Elbows)
+
+### Honest Visual Notes & What Was NOT Tested
+- **Honest observations of remaining minor flaws:**
+  1. **Lower keel breastplate turn-under:** At close-up zoom (`_closeups.png` top-right & `_front.png`), the lowest chest plate (#8–#9) turning underneath the convex sternum still shows a small tight dark crease/seam at the bottom curve.
+  2. **Shoulder big-plate transition & UV density:** Body UV fill is `42.6%` (`27.2 px/stud`, `0` failed unwrap islands) — crisp at game & hero distances, slightly softer at extreme close-up, and a faint transition border is visible where the big curved shoulder plates meet the middle flank scales.
+  3. **Hero framing vs concept:** Because V3's wide arched wings fill the 16:9 width, the dragon's standing body in `_compare.png` renders slightly smaller in vertical pixel height than the concept art on the left.
+  4. **Flank G/B floor:** Lit flank sampled `(49.7, 22.9, 22.6)` (`G/B` ~8–9 points warmer/greyer than `15, 13` from studio fill & Fresnel reflection, still within `±15`), and the brightest front keel highlight on the chest reached `R = 122.9` (`+17.9` above `105` right on the specular apex, `~105–112` over the rest of the breast column).
+- **Not tested:**
+  - **Not imported into Roblox Studio** (no Studio turn).
+  - **Not tested in-engine** under live Roblox lighting/skyboxes, with T-084 `DragonFlight`/`DragonGround` runtime animations, rider saddle fit, or on a phone screen.
+
+---
+
 ## Review 3 & 4 final fixes (Navy, Black, Brown): DONE
 
 - **Status:** `DONE` (applied all four non-blocking fixes from `docs/T-030-review-3.md` and `docs/T-030-review-4.md` in `art/models/dragons/build_dragon_v2.py` and re-exported **Navy, Black, and Brown** under the exact same filenames, keeping 17 bones, scale, pivot `minZ = 0.00`, and `<= 20,000` tris; **Red, Green, and White 100% untouched**).

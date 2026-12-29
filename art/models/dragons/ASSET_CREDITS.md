@@ -1,6 +1,11 @@
-# WingBound Dragon Assets — Source & Licence Ledger (T-012, T-022, T-030 & S7)
+# WingBound Dragon Assets — Source & Licence Ledger (T-012, T-022, T-030, S7 & T-083)
 
 All assets in `art/models/dragons/` are **100% original procedural 3D models and baked procedural textures** created in Blender 5.3 headless from scratch, with zero external models, downloads, ForgeGUI calls, or third-party assets.
+
+## v3 Realistic 48-Bone Rigged Dragons (T-083 Red First)
+| Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Skeleton & Skinning | Baked Textures (<=1024px) | Source | Author | Licence |
+| --- | --- | --- | ---: | --- | --- | --- | --- | --- |
+| `WB_DragonV3_Medium_Red` | Ember Crest v3 | Medium (`1.00x` ref, `40.0W×27.6L×15.7H`, `minZ=0.00`) | 19,158 | 49 bones (`Root` + exact 48-bone contract), `<=4` weights/vert, `0.0000` haunch-on-wing, `100%` Body saddle | 6 × 1024×1024 PNG (Body: `albedo`, `normal`, `roughness` @ `27.2 px/stud`; Wings: `albedo`, `normal`, `roughness`) | Procedural (`build_dragon_v3.py` + 3-size NumPy scale/vein synthesis & Cycles tangent-normal/AO bake) | 3D Artist | Original / Project-proprietary (WingBound) |
 
 ## v2 Realistic & Epic (T-022, T-030 & S7 Shared Script)
 | Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Baked Textures (<=1024px) | Source | Author | Licence |
