@@ -24,6 +24,8 @@ def instrument(path, glob, src=None):
             src = (Path(sim.ROOT) / path).read_text(encoding="utf8")
         # Expose the attempt and the real fire judge only inside mini.py.
         src = src.replace("return Trial\n", "Trial.active = active\nTrial.burn = burn\nreturn Trial\n")
+    if before and path.endswith("ConfigQuest.luau"):
+        src = subprocess.check_output(["git", "show", "770b45c:" + path], cwd=sim.ROOT).decode()
     return original(path, glob, src)
 
 
@@ -109,7 +111,7 @@ def limits(index):
         g, a = pick(index)
         a.update(phase=phase, run=Co(lambda: co_yield()))
         assert step(g, 34, 0) is None and g.attr("TrialReturnAt")
-        assert step(g, 32.99, 3.9) is None and not g.attr("TrialReturnAt") and a["hearts"] == 3
+        assert step(g, a["leash"] - .01, 3.9) is None and not g.attr("TrialReturnAt") and a["hearts"] == 3
         step(g, 35, 1)
         for h in (2, 1, 0):
             assert step(g, 40, 3.95) is None and a["hearts"] == h + 1
@@ -124,6 +126,15 @@ def limits(index):
     assert a["hearts"] == 3 and g.Trial["started"](g.player)
     step(g, 34, g.C["PracticeReturnSeconds"])
     assert a["hearts"] == 3 and not g.Trial["started"](g.player)
+
+    g, a = pick(index)
+    a.update(phase="Run", practice=True, realStarted=True, hearts=1, run=Co(lambda: co_yield()))
+    step(g, 34, 0)
+    assert step(g, 34, g.C["PracticeReturnSeconds"] - .1) is None
+    assert step(g, 0, .01) is None and a["hearts"] == 1
+    step(g, 34, 0)
+    assert step(g, 34, g.C["PracticeReturnSeconds"] + .1) == "Fail"
+    g.Trial["clear"](g.player)
 
     g, a = pick(index)
     a["phase"] = "Bond"

@@ -13,8 +13,7 @@ return table.freeze({
 	FallDepth = 24, -- return a living enemy this far below its spawn
 	BridgeRadius = 12,
 	ChooseRadius = 18,
-	TrialRadius = 19,
-	Leash = 33,
+	LeashMargin = 3,
 	ReturnSeconds = 4, -- lose one heart per uninterrupted interval outside
 	PracticeReturnSeconds = 12, -- abandon the lesson without spending real hearts
 	BoundarySegments = 40,
@@ -126,8 +125,9 @@ return table.freeze({
 	DashAgain = 1.1, -- shortest time between two sweeps (the dash cooldown is 0.9)
 	EarlyPressPenalty = 0.45, -- pressing too early delays the accepted window, so mashing never works
 	BondSeconds = 2,
+	WildReturn = 30, -- leave room for a newly bonded rider
 	LandingRadius = 25,
-	FlightMinSeconds = 20,
+	FlightMinSeconds = 15,
 	Waves = {{1, 3}, {2, 4}},
 	Names = {"Pip", "Juniper", "Storm", "Kite", "Vale", "Echo"},
 })
