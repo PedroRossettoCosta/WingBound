@@ -85,7 +85,7 @@ return {
 		-- on the way it passes the player and turns back above the clearing, at PassAt and TopAt
 		PlayerAt = 18, -- studs from the landing place to the player
 		PassOut = 11, PassHeight = 10.5, PassSpeeds = table.freeze({ 24, 31, 38, 45 }), PassSpread = math.rad(144), PassWays = 7, PassLeast = 1.6, -- beside the player, above the ground
-		TopBack = 34, TopHeight = 46, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
+		TopBack = 34, TopHeight = 48, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
 		ApproachBack = 18, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, -- where the flare begins
 		DiveSpeed = 48, -- faster than this only if nothing else fits
 		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
