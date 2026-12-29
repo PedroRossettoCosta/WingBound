@@ -1,4 +1,4 @@
-# Giant dragons: how a small player meets one (T-095, Director, 2026-12-29, revision 2)
+# Giant dragons: how a small player meets one (T-095, Director, 2026-12-29, revision 3)
 
 **The rule: the dragon grows, the child's game does not.** Player speed, buttons, timing rings, press windows and fire circles keep their size. Only what reaches into the fight is huge: one claw, the tail tip, the lowered head, fire. Whatever must be read is on the ground or below 15 studs, in front of the player.
 
@@ -11,7 +11,7 @@ Sizes: Pedro's back heights, 26 to 52 studs. Measured by the Lead Animator (±20
 | --- | --- | --- |
 | Meet | Woods gate, then the plaza of the big valley | Keeper Linnet talks at the gate as now. Walk through the stone arch beside her, short fade, and you stand on the plaza with six giants around you. Pick one on the existing card, or walk up to it. |
 | Land | That dragon's own ground | It leaves over its open side while the child walks to the ring, and comes back in. Shadow over the player, wind, touch-down, head comes down to look, roar. The landing scene we have, restaged. Skip stays. |
-| Fight | A marked ring on that ground, in front of the dragon's chest | The dragon stands still and reaches in. Its body stays outside the ring. |
+| Fight | A marked ring on that ground, in front of the dragon's chest | The dragon stands beside the ring, half turned, and reaches in: at most one heavy step per chain. Its body stays outside. |
 | Bond | Same ring | It lays its chin on the ground. The child walks to the nose and holds the bond button we have. |
 | Ride | Same ground | Press Mount: it lies down, short fade, the child sits on a small saddle at the neck base. No climbing. |
 | Arrive | Outpost | The pad is too small to stand on. The dragon hovers beside it, short fade, the child stands on the pad and the dragon flies off. The outpost fights stay as they are. |
@@ -39,8 +39,10 @@ Centre **(1200, 0)**, round, radius 560: about six times today's woods. A plaza 
 
 Brown, Red and Black are measured; the other three are in between by size.
 - **Wings never meet on the ground:** at least 67 studs between two grounds, about 95 between wingtips with both dragons' wings fully open.
+- **Room to land beside a neighbour:** Red needs 210 studs from middle to middle, Black 260 (measured). The closest pairs here have 265 (Brown and Green) to 392 (White and Black), so all pairs have enough.
+- **Fixed places:** all six rest on their own ground, wings folded. Two neighbours never take off or land at the same moment: the second waits until the first is down, at most about 7 seconds, while it lifts its head and roars. A trial next door never has to wait.
 - **Open side:** always outwards, away from the plaza. Each dragon flies straight out and straight back in, so the lanes spread apart. It turns far outside, in the haze. No circling above the valley.
-- **Facing in:** every dragon looks at the plaza. Its ring lies 40 to 75 studs in front of the ground's centre (Lead Animator measures).
+- **Facing in:** every dragon looks at the plaza. The ring's centre is 52 studs from Red's chest and 58 from Black's (measured); the others in between by size.
 - **Cliffs:** a rim at radius 510 to 560, with a low gap (at most 20 high) behind each ground, as wide as its wings. High peaks stand only between the gaps. An invisible wall stops people on foot, not dragons.
 - **What moves:** only the dragon grounds. **Citadel, bridge, yard, woods gate and outpost stay where they are.** The arch stands at the gate (106, 0). Today's woods stay as scenery behind it, closed to walkers, with the clearings planted over.
 
@@ -78,7 +80,9 @@ Ring: radius 30 with a visible edge. Claws and tail aim at the inner 19, as toda
 
 - The red danger sign (T-093) sits above the **paw or tail that strikes**, not above the head: the head is out of the picture.
 - Wind-ups follow the block rhythm table. If a paw looks rushed, start the paw earlier; never shorten the ring.
-- If the tail cannot reach the ring, a low sideways paw does it, with the same sign and Dash.
+- **Paw:** the body stands turned 40 degrees, with the neck bent back to the ring. The first hit of a chain has one heavy step (15 to 18 studs) in its wind-up: a thump and dust, so the step itself warns the child. For the quick hits it stays forward. If the paw still ends a little short, a crack in the ground runs down the lane to the child. After the chain it steps back.
+- **Tail:** the body must turn about 45 degrees more. So the tail only comes as the first hit of a chain, or with a wind-up of at least 1.5 seconds. Quicker dash hits are a low sideways paw, with the same sign and Dash. Balance checks this against the rhythm table.
+- **Head:** reaches about the ring's centre, enough for fire, the stones, the sleeping eye and the bond.
 
 ## Camera (phone first)
 - **Fight:** 16 studs behind the player, view angle 80 (now 70), tilted a little up. That shows the player's feet and about 60 studs of dragon at the claw. During attacks the neck stays low; the raised head (Red 88 high) belongs to the landing scene.
@@ -88,7 +92,7 @@ Ring: radius 30 with a visible edge. Claws and tail aim at the inner 19, as toda
 ## First proof: Red, one evening's play, nothing new in art
 Red because the stand-in shape exists, the measurements are his, and he has claw, dash and fire. Scaled up he will look blurry: this tests size, not beauty. New place file; Demo 4 stays untouched.
 1. **Stand and look (unchanged, goes on now).** In today's woods: field at (330, 0), radius 170, Red standing at 8x, ring marked, fight camera. Black at 10x for one picture. *Stop here and show Pedro.*
-2. **Fight.** One paw with ring and lane, block and dash, then 3 fire waves, 3 hearts. No full trial, no year restart.
+2. **Fight.** One paw with the heavy step, ring and lane; block, and dash from the low sideways paw; then 3 fire waves, 3 hearts. No full trial, no year restart.
 3. **Bond, mount, fly** one loop and land on the field. No outpost yet.
 4. **The big valley in plain shapes:** flat ground, rim, plaza, tower, arch, six scaled-up stand-ins. Check walk, view and phone speed with all six, then two players in two trials.
 
@@ -98,7 +102,7 @@ Red because the stand-in shape exists, the measurements are his, and he has claw
 **After it:** the valley's look, the outpost arrival, then Brown and Black (smallest and largest), then the other three. New models (T-094) go in when ready; nothing here waits for them.
 
 ## Who (Producer decides)
-Developer: field, ring, camera, flight numbers, valley, arch, far models. Lead Animator: paw, tail, neck, landing, distance from chest to ring. Balance: ring and wind-ups. UI Designer: sign on the paw. QA: phone frames and the list above.
+Developer: field, ring, camera, flight numbers, valley, arch, far models. Lead Animator: low paw pose, heavy step, tail turn, neck, landing. Balance: ring and wind-ups. UI Designer: sign on the paw. QA: phone frames and the list above.
 
 ## Not known yet
-Whether paw and tail reach the inner 19 studs; phone cost of a dragon filling the screen; phone speed with six giants, and how Roblox swaps near and far versions of a moving model; whether the haze still lets you see 500 studs across the valley; whether the camera squeezes in when a wing passes. Camera and layout numbers are calculated, not seen. Written from code, `design.md` and the team's sheets; the Trello board did not load today. Nothing was tested in Studio.
+Whether the new low paw pose, the step and the turn look right (reach is worked out, no pose is built); phone cost of a dragon filling the screen; phone speed with six giants, and how Roblox swaps near and far versions of a moving model; whether the haze still lets you see 500 studs across the valley; whether the camera squeezes in when a wing passes. Camera and layout numbers are calculated, not seen. Written from code, `design.md` and the team's sheets; the Trello board did not load today. Nothing was tested in Studio.
