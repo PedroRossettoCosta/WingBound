@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.join(REPO, "tools", "luau"))
 import mini  # noqa: E402
 
 MOD = os.path.join(REPO, "src", "Shared", "Modules")
-FILES = {n: os.path.join(MOD, n + ".luau") for n in ("DragonRig", "DragonActs", "DragonPoses")}
+FILES = {n: os.path.join(MOD, n + ".luau") for n in ("DragonRig", "DragonActs", "DragonPoses", "DragonFlight", "DragonGround")}
 FILES["ConfigDragon"] = os.path.join(REPO, "src", "Shared", "ConfigDragon.luau")
 B = np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]])  # Roblox -> Blender axes
 MODEL_SCALE = 0.58

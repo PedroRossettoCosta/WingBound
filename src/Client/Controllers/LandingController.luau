@@ -15,22 +15,19 @@ local Quest = require(Shared:WaitForChild("ConfigQuest"))
 local UI = require(Shared:WaitForChild("ConfigUI"))
 local Impact = require(Shared:WaitForChild("Config")).Impact
 local Path = require(Shared:WaitForChild("Modules"):WaitForChild("LandingPath"))
+local Shots = require(Shared:WaitForChild("Modules"):WaitForChild("LandingShots"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local Sounds = require(script.Parent:WaitForChild("SoundController")) :: any
 local L = C.Landing
 
 local LandingController = {}
 local player = Players.LocalPlayer
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local FLAT = Vector3.new(1, 0, 1)
 
-type Flight = { home: CFrame, landing: number?, shadow: Part?, wind: ParticleEmitter? }
+type Flight = { home: CFrame, ready: number?, -- LandAt of the dive that is worked out
+	 landing: number?, shadow: Part?, wind: ParticleEmitter? }
 local flights: { [Model]: Flight } = {}
 local shakeFrom, shakeSize = -math.huge, 0
-
-local function smooth(k: number): number
-	k = math.clamp(k, 0, 1)
-	return k * k * (3 - 2 * k)
-end
 
 local function shake(size: number)
 	if Impact.ReducedMotion then return end
@@ -126,6 +123,15 @@ local function announce(dragon: Model, flight: Flight, goal: CFrame, left: numbe
 	shadow.Transparency = 1 - 0.5 * k
 end
 
+-- From the moment it decides to land until its scene is over, a dragon looks at the player it lands for.
+local function look(dragon: Model, now: number)
+	local landAt = dragon:GetAttribute("LandAt")
+	local id = dragon:GetAttribute("LandFor")
+	local who = if type(landAt) == "number" and type(id) == "number" and now < landAt + L.Settle then Players:GetPlayerByUserId(id) else nil
+	local head = who and who.Character and who.Character:FindFirstChild("Head")
+	Rig.gaze(dragon, if head and head:IsA("BasePart") then head.Position else nil)
+end
+
 local function fly(dragon: Model, now: number)
 	local root = dragon.PrimaryPart
 	if not root then return end
@@ -152,7 +158,9 @@ local function fly(dragon: Model, now: number)
 		end
 		local flight: Flight = flights[dragon] or { home = home }
 		flights[dragon] = flight
-		root.CFrame = Path.dive(home, goal, landAt - L.Dive - skyAt, left)
+		-- choosing the dive takes some frames; until then it circles on, which is also how the dive begins
+		if flight.ready ~= landAt and Path.prepare(home, goal, landAt - L.Dive - skyAt) then flight.ready = landAt end
+		root.CFrame = if flight.ready == landAt then Path.dive(home, goal, landAt - L.Dive - skyAt, left) else Path.sky(home, now - skyAt)
 		dragon:SetAttribute("Airborne", left > L.LegsOut)
 		announce(dragon, flight, goal, left)
 	else
@@ -165,8 +173,8 @@ end
 -- ===== the scene =====
 
 type Scene = {
-	dragon: Model, landAt: number, goal: CFrame, began: number, from: CFrame, fov: number,
-	aim: Vector3, controls: any, titled: boolean, roared: boolean,
+	dragon: Model, landAt: number, goal: CFrame, began: number, fov: number,
+	search: Shots.Search?, shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
 }
 local scene: Scene? = nil
 local shownFor = 0 -- LandAt of the last scene, so a skipped one does not start again
@@ -226,8 +234,8 @@ local function begin(dragon: Model, landAt: number, goal: CFrame)
 	player:SetAttribute("Cutscene", true)
 	player:SetAttribute("QuestModal", true) -- hides the buttons and frees the pointer
 	scene = {
-		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), from = camera.CFrame, fov = camera.FieldOfView,
-		aim = camera.CFrame.Position + camera.CFrame.LookVector * 40, controls = controls, titled = false, roared = false,
+		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), fov = camera.FieldOfView,
+		search = nil, shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 	bars(true)
@@ -257,6 +265,23 @@ local function clearView(subject: Vector3, eye: Vector3, ignore: { Instance }): 
 	return eye
 end
 
+-- No pine around the lens and nothing in front of what it shows. Branches cannot be found by rays or boxes, their trunks can.
+local function roomFor(eye: Vector3, shown: { Vector3 }, ignore: { Instance }): boolean
+	local near = OverlapParams.new()
+	near.FilterDescendantsInstances = ignore
+	for _, part in workspace:GetPartBoundsInRadius(eye, L.Shots.LandRoom, near) do
+		if part.CanCollide and string.sub(part.Name, -6) == "_Trunk" then return false end -- WorldParts.pineTree
+	end
+	if #workspace:GetPartBoundsInRadius(eye, 3, near) > 0 then return false end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	for _, point in shown do
+		if workspace:Raycast(eye, point - eye, params) then return false end
+	end
+	return true
+end
+
 local function film(dt: number)
 	local s = scene
 	if not s then return end
@@ -271,25 +296,35 @@ local function film(dt: number)
 		return
 	end
 	local id = tostring(s.dragon:GetAttribute("DragonId"))
-	local tall = C.SeatHeight[id] or 5
 	local size = sizeOf(s.dragon)
-	local toward = (s.goal.Position - body.Position) * FLAT
-	toward = if toward.Magnitude > 1 then toward.Unit else -s.goal.LookVector
-	local side = toward:Cross(Vector3.yAxis)
+	local shots = s.shots
+	if not shots then
+		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
+		if typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return end
+		-- the flight first, then the place to film it from: a little every frame, the camera waits where it is
+		local flight = flights[s.dragon]
+		if not flight or flight.ready ~= s.landAt then return end
+		local search = s.search or Shots.start(s.goal, function(left: number): CFrame
+			return if left <= 0 then s.goal else Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+		end)
+		s.search = search
+		if not Shots.search(search) then return end
+		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, search, function(eye: Vector3): boolean
+			return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
+		end)
+		s.shots = shots
+	end
+	local v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
+	-- the lens stays out of cliffs and trees: seen from the player, in the last shot from the dragon's face
 	local ignore: { Instance } = { character, s.dragon }
-
-	-- first over the player's shoulder, looking up at it; then close to the face for the roar
-	local wideEye = clearView(body.Position + Vector3.yAxis * 1.5, body.Position - toward * L.WideBack + side * L.WideSide + Vector3.yAxis * L.WideUp, ignore)
-	local pivot = s.dragon:GetPivot()
-	local wideAim = pivot.Position + Vector3.yAxis * tall * 0.75
-	local push = math.max(0, after - L.CloseAt) * L.Push
-	local faceAim = s.goal.Position + s.goal.LookVector * 4.5 * size + Vector3.yAxis * tall * L.FaceHeight
-	local closeEye = clearView(faceAim, s.goal.Position + s.goal.LookVector * (L.CloseFront * size - push) + side * L.CloseSide + Vector3.yAxis * L.CloseUp, ignore)
-	local k = smooth((after - L.CloseAt) / L.CloseMove)
-	local eye = s.from.Position:Lerp(wideEye:Lerp(closeEye, k), smooth((os.clock() - s.began) / L.CutIn))
-	fade(character, if k > 0.45 then 1 else 0) -- the lens passes right by the player
-	s.aim = s.aim:Lerp(wideAim:Lerp(faceAim, k), 1 - math.exp(-L.AimFollow * dt))
-	local view = CFrame.lookAt(eye, s.aim)
+	local subject = if v.shot == 3 then v.aim else body.Position + Vector3.yAxis * 1.5
+	local eye = clearView(subject, v.eye, ignore)
+	local near = (eye - body.Position).Magnitude < 3.5
+	if near ~= s.hidden then
+		s.hidden = near
+		fade(character, if near then 1 else 0)
+	end
+	local view = CFrame.lookAt(eye, v.aim)
 
 	local t = os.clock() - shakeFrom
 	if t < L.ShakeTime then
@@ -297,7 +332,13 @@ local function film(dt: number)
 		view *= CFrame.Angles(math.noise(t * 22, 1) * power, math.noise(t * 22, 2) * power, math.noise(t * 22, 3) * power * 0.7)
 	end
 	camera.CFrame = view
-	camera.FieldOfView = L.WideFov + (L.CloseFov - L.WideFov) * k
+	camera.FieldOfView = v.fov
+
+	if not s.passed and -after <= L.PassAt then -- it sweeps by: the air hits the ground around the player
+		s.passed = true
+		dust(CFrame.new(body.Position.X, s.goal.Position.Y, body.Position.Z), size, 34, 1.3, 0):Emit(L.PassDust)
+		shake(L.PassShake)
+	end
 
 	if after >= L.TitleAt and not s.titled then
 		s.titled = true
@@ -377,6 +418,7 @@ function LandingController:Start()
 				and typeof(goal) == "CFrame" and landAt > now then
 				begin(dragon, landAt, goal)
 			end
+			look(dragon, now)
 			fly(dragon, now)
 		end
 	end)
