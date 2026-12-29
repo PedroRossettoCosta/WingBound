@@ -7,14 +7,14 @@
 ## Before the scene
 The player picks a dragon at the woods entrance: it takes off and circles until the player reaches the clearing. Crouch 0.55 s, hind legs throw it up, three heavy first beats with the whole trunk working, then the climbing turn. The circle must not look like a rail: sinks and gains, climbs and slows, beats in groups, sails between, looks around.
 
-## The scene, 10.5 s (now 7.8, at most 10.8)
-`left` = seconds until the feet touch, as in the code. `Dive` 4.6 becomes 6.8, `Settle` 3.2 becomes 3.7. The server only reads these numbers and is not edited.
+## The scene, 10.8 s (was 7.8, limit 10.8)
+`left` = seconds until the feet touch, as in the code. `Dive` 4.6 becomes 7.1, `Settle` 3.2 becomes 3.7. The server only reads these numbers and is not edited.
 | Time | Dragon | Camera |
 | --- | --- | --- |
 | left 6.8 to 5.6 | **Notices.** Head turns to the player first, one beat stops short, then neck, chest and wings follow into the turn. | **Shot 1**, low behind the player's shoulder, looking up. The eye stands still, it only pans. |
 | 5.6 to 4.0 | **Pass.** Swoops into the clearing, banked, head on the player all the way. Closest at **left 4.6**: 13 to 17 studs from the player, body about 13 up. Wind and dust. | Same shot, the pan is a little late: the dragon almost leaves the picture. |
-| 4.0 to 2.9 | Three deep beats, climbs out over the trees and round. **Top at left 2.9:** nearly still for a moment. | Same shot until it is small against the sky, then a **cut at the top**, when nothing moves fast. |
-| 2.9 to 1.35 | **Dive**, wings tucked, neck long, straight at us. | **Shot 2**, low beside the landing place, player small in the front of the picture. Held. |
+| 4.0 to 2.9 | Three deep beats, climbs out over the trees and round. **Top at left 2.9:** nearly still for a moment. | The eye leaves the shoulder at left 3.7 and moves slowly, low behind the player, to the landing side (there at 1.5). No cut: a cut at the top looked like a jump, the two views were too alike. |
+| 2.9 to 1.35 | **Dive**, wings tucked, neck long, straight at us. | End of the move, low beside the landing place, player small in the front of the picture. Held. |
 | 1.35 to 0 | **Brake.** Chest up, wings cupped, two short hard beats, legs reach. | Held, the whole wingspan fits. |
 | after 0 to 0.9 | **Weight.** Hind feet, then front feet, knees and trunk give, neck and tail late. Wings fold. | Held, shake. |
 | 0.9 to 1.8 | **Looks** at the player: head low, tilts, one breath. | Slow move in, no cut. |

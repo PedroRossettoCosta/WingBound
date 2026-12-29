@@ -196,6 +196,10 @@ function DragonActs.sample(state: State, act: string, at: number?, windup: numbe
 		end
 	end
 	state.shown = pose
+	if pose and strike and act == "Roar" then
+		pose = table.clone(pose)
+		pose.roarAt = time - at :: number -- seconds after the hit: DragonGround plays the roar by its own clock
+	end
 	return pose
 end
 

@@ -28,6 +28,7 @@ export type State = {
 	neckUp: number, neck: { Piece }, tail: { Piece },
 	late: number, lateSpeed: number, -- a weight on a spring that follows the trunk: neck and tail hang on it
 	gazeYaw: number, gazePitch: number, gazing: number, headAt: Vector3,
+	roarAt: number, roaring: number, -- the roar's own clock (seconds after RoarAt), and how much of it shows
 }
 
 local rad = math.rad
@@ -59,6 +60,25 @@ local LANDING: { { at: number, pose: DragonActs.Pose } } = {
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
 -- As it stands up: a look at the player from close by, head low and tilted, until the roar gathers itself.
 local LOOK = { from = 0.55, full = 0.92, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
+
+-- The roar, by seconds after its hit. It gathers low, the chest swells and leads, the neck shoots forward and up joint by
+-- joint, the head arrives last with its mouth on the player; then it trembles, sweeps and empties, and settles with a heavy breath.
+local ROAR = table.freeze({
+	Gather = { pitch = -8, drop = 0.24, low = 0.7, lowAt = 0.75, head = -14, chest = 1.12, wings = 1, open = 0.34, wingUp = 44, tailLow = 0.5 },
+	Cry = { pitch = 6, fwd = 0.13, drop = 0.06, wings = 1, open = 0.6, wingUp = 44, wingBack = -8 },
+	Chest = { -0.3, 0.27 }, Neck = { { -0.26, 0.26 }, { -0.23, 0.27 }, { -0.2, 0.27 } }, Head = { -0.18, 0.26 }, Jaw = { -0.14, 0.2 }, -- begin, length
+	Bend = { rad(-7), rad(-15), rad(-12) }, -- the neck at the top, joint by joint: up, then arched forward
+	Over = rad(9), OverFade = 7, -- it shoots a little too far and comes back
+	Snout = rad(6.5), JawOpen = 50, NoGaze = rad(-8), -- snout above the line to the player's head
+	Swell = 1.36, Empty = 0.92, -- size of the chest at the hit and when the air is out
+	Hold = 1.15, Settle = 0.6, -- the cry ends, and the time it takes to stand easy again
+	Sweep = rad(6), -- to each side
+	Fast = 53, Slow = 36, -- tremble, radians per second
+	ShakeChest = rad(0.45), ShakeNeck = rad(0.8), ShakeHead = rad(1.5), ShakeRoll = rad(1.4),
+	WingsOpen = 0.24, -- further open while it cries
+	Lash = rad(10), LashRate = 6.6, LashLate = 0.22,
+	Breath = 0.13, BreathAt = 1.15, BreathLong = 0.65, BreathNod = rad(7),
+})
 
 local REST: DragonActs.Pose = {
 	pitch = 0, yaw = 0, roll = 0, drop = 0, fwd = 0,
@@ -99,6 +119,10 @@ local function through(keys: { { at: number, pose: DragonActs.Pose } }, t: numbe
 		out[name] = p0 * (2 * u3 - 3 * u2 + 1) + m0 * (u3 - 2 * u2 + u) + p1 * (3 * u2 - 2 * u3) + m1 * (u3 - u2)
 	end
 	return out
+end
+
+local function stage(t: number, part: { number }): number
+	return smooth((t - part[1]) / part[2])
 end
 
 -- The smallest turn that brings one direction to another.
@@ -189,7 +213,7 @@ function DragonGround.new(body: DragonFlight.Body): State
 		body = body, unit = unit, hip = hind.Y, hind = Vector3.new(0, hind.Y, hind.Z), legs = legs,
 		fold = folded(at), wingUp = elevation(at.WingR_Outer - at.WingR_Shoulder),
 		neckUp = elevation(at.Head - at.Neck), neck = row({ "Neck", "Neck2", "Neck3", "Head" }, G.Neck), tail = tail,
-		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head,
+		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head, roarAt = 99, roaring = 0, -- long over (never math.huge: its sine is not a number)
 	}
 end
 
@@ -243,7 +267,27 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local p = mix(g.act or REST, REST, 0)
 	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
 	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
-	local busy = if g.landed < LOOK.out then 0 else p.still -- the roar gathers itself from LOOK.out on
+	local called = g.act and g.act.roarAt
+	if called then s.roarAt = called else s.roarAt += dt end
+	local roar = s.roarAt
+	-- it goes on by itself to its last breath, unless another act wants the body
+	local shown = if called or not g.act then smooth((roar + 0.46) / 0.2) * (1 - smooth((roar - ROAR.Hold) / ROAR.Settle)) else 0
+	s.roaring = if called or not g.act then shown else math.max(0, s.roaring - 5 * dt)
+	local cry = s.roaring
+	local hold = smooth((roar + 0.04) / 0.1) * (1 - smooth((roar - ROAR.Hold + 0.1) / 0.3)) * cry -- the voice
+	if cry > 0 then
+		local up = mix(ROAR.Gather, ROAR.Cry, stage(roar, ROAR.Chest))
+		up.low, up.lowAt, up.head = ROAR.Gather.low, ROAR.Gather.lowAt, ROAR.Gather.head -- the neck rises by its own joints, below
+		up.open += ROAR.WingsOpen * smooth(roar / 1.05)
+		up.tailLow *= 1 - smooth((roar - ROAR.LashLate + 0.3) / 0.3)
+		up.still = 1
+		local air = smooth(math.clamp(roar, 0, ROAR.Hold) / ROAR.Hold)
+		up.chest += (ROAR.Swell - up.chest) * smooth((roar + 0.42) / 0.36)
+		up.chest += (ROAR.Empty - up.chest) * air
+		p = mix(p, up, cry)
+	end
+	if roar < 3 then p.chest += ROAR.Breath * math.sin(math.pi * math.clamp((roar - ROAR.BreathAt) / ROAR.BreathLong, 0, 1)) ^ 2 end
+	local busy = if g.landed < LOOK.out then 0 else p.still * (1 - cry) -- the roar gathers itself from LOOK.out on
 
 	-- the look: only at somebody, and only until the next act begins
 	local want = if g.gaze then (1 - busy) else 0
@@ -267,6 +311,10 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local sway = (math.sin(time * 0.53) + 0.5 * math.sin(time * 0.31 + 1)) * live
 	local shake = p.shake * math.sin(time * 47)
 	local pitch, sink = rad(p.pitch + shake * 0.5), p.drop * G.Sink * hip
+	-- the voice runs through the body from the chest to the head: later and stronger the further out
+	local function tremble(late: number): number
+		return (math.sin(time * ROAR.Fast - late * 1.1) + 0.6 * math.sin(time * ROAR.Slow - late * 0.8 + 1)) * hold
+	end
 	local heading = CFrame.Angles(0, rad(p.yaw), 0)
 	local tilt = CFrame.Angles(pitch * G.BodyShare, 0, rad(p.roll) * 0.6 + sway * G.ShiftRoll)
 	local body = CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
@@ -274,7 +322,7 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * tilt
 	local full = p.chest - 1 -- a deep breath lifts and opens the chest
 	turns.Chest = CFrame.new(0, (breath * G.BreathLift * live + full * 0.9) * unit, -full * 0.5 * unit)
-		* CFrame.Angles(pitch * G.ChestShare + breath * G.BreathPitch * live + full * 0.35, 0, rad(p.roll) * 0.4 - sway * G.ShiftRoll * 0.6)
+		* CFrame.Angles(pitch * G.ChestShare + breath * G.BreathPitch * live + full * 0.35 + tremble(0) * ROAR.ShakeChest, 0, rad(p.roll) * 0.4 - sway * G.ShiftRoll * 0.6)
 	turns.Hips = CFrame.Angles(pitch * G.HipsShare, 0, 0)
 	local chest, hips = body * pivot(at.Chest, turns.Chest), body * pivot(at.Hips, turns.Hips)
 	for _, leg in s.legs do
@@ -310,9 +358,19 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local neckYaw, headYaw = rad(p.neckYaw) + wander * 0.5, rad(p.neckYaw + p.headYaw) + wander
 	neckYaw += (s.gazeYaw * 0.55 - neckYaw) * gazing
 	headYaw += (s.gazeYaw - headYaw) * gazing
+	local sweep = -ROAR.Sweep * math.cos(math.pi * smooth((roar - 0.05) / (ROAR.Hold - 0.1))) * stage(roar, ROAR.Head) * cry
+	neckYaw += sweep * 0.6
+	headYaw += sweep
+	if roar < 3 then bend -= ROAR.BreathNod * math.sin(math.pi * math.clamp((roar - ROAR.BreathAt - 0.12) / ROAR.BreathLong, 0, 1)) ^ 2 end
+	local over = if roar > -0.02 then ROAR.Over * math.sin(math.min((roar + 0.02) * 9, math.pi)) * math.exp(-(roar + 0.02) * ROAR.OverFade) * 2 else 0
 	local now = chest
-	for _, piece in s.neck do
-		local turn = CFrame.Angles(0, neckYaw * piece.share, 0) * CFrame.Angles(bend * piece.share, 0, 0)
+	for i, piece in s.neck do
+		local up = bend * piece.share
+		if cry > 0 then
+			up += (ROAR.Bend[i] + over * piece.share - up) * stage(roar, ROAR.Neck[i]) * cry
+			up += tremble(i) * ROAR.ShakeNeck
+		end
+		local turn = CFrame.Angles(0, neckYaw * piece.share, 0) * CFrame.Angles(up, 0, 0)
 		turns[piece.name] = turn
 		now *= pivot(at[piece.name], turn)
 	end
@@ -320,10 +378,23 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	-- the head keeps its own level: where it looks does not depend on what the neck does under it
 	local nose = (chestUp + bend) * 0.7 * (1 - p.low) + rad(p.head) - lag * G.LateNeck * 0.6
 	nose += (s.gazePitch + rad(p.head) - nose) * gazing
-	local face = CFrame.Angles(0, headYaw, 0) * CFrame.Angles(nose + rad(shake * 1.5), 0, 0) * CFrame.Angles(0, 0, rad(p.headRoll))
+	if cry > 0 then -- the mouth opens at the player: the snout a little above the line to their head
+		local aim = ROAR.NoGaze + (s.gazePitch - ROAR.NoGaze) * gazing + ROAR.Snout + over * 0.4
+		local low = rad(ROAR.Gather.head)
+		nose += (low + (aim - low) * stage(roar, ROAR.Head) - nose) * cry
+		nose += tremble(4) * ROAR.ShakeHead
+	end
+	local face = CFrame.Angles(0, headYaw, 0) * CFrame.Angles(nose + rad(shake * 1.5), 0, 0) * CFrame.Angles(0, 0, rad(p.headRoll) + tremble(5.5) * ROAR.ShakeRoll)
 	turns.Head = now.Rotation:Inverse() * face
-	turns.Jaw = CFrame.Angles(-rad(math.max(0, p.jaw + shake * 3)), 0, 0)
+	local jaw = p.jaw + shake * 3
+	if cry > 0 then
+		local wide = ROAR.JawOpen * stage(roar, ROAR.Jaw) * (1 - smooth((roar - ROAR.Hold + 0.05) / 0.4))
+		jaw += (wide + tremble(6) * 1.5 - jaw) * cry
+	end
+	turns.Jaw = CFrame.Angles(-rad(math.max(0, jaw)), 0, 0)
 
+	local lash = ROAR.Lash * smooth((roar - ROAR.LashLate + 0.2) / 0.3) * (1 - smooth((roar - ROAR.Hold - 0.2) / 0.6))
+	if g.act and not called then lash *= cry end -- another act has the body
 	-- tail: each piece has a slope of its own above the ground, and follows the one before it late
 	local height, before = (hips * at.Tail1).Y, pitch * (G.BodyShare + G.HipsShare)
 	for i, piece in s.tail do
@@ -334,7 +405,8 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		up = math.max(up, math.asin(math.clamp(floor / piece.long, -1, 0.6)))
 		height += piece.long * math.sin(up)
 		local turned = piece.up - up
-		turns[piece.name] = CFrame.Angles(0, rad(p.tailCurl) * 0.67 + math.sin(time * 0.9 - i * 0.65) * (0.03 + 0.012 * i) * live, 0) * CFrame.Angles(turned - before, 0, 0)
+		turns[piece.name] = CFrame.Angles(0, rad(p.tailCurl) * 0.67 + math.sin(time * 0.9 - i * 0.65) * (0.03 + 0.012 * i) * live
+			+ lash * math.sin((roar - ROAR.LashLate) * ROAR.LashRate - i * 0.75) * (0.5 + 0.18 * i), 0) * CFrame.Angles(turned - before, 0, 0)
 		before = turned
 	end
 
