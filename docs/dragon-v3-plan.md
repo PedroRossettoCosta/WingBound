@@ -78,3 +78,4 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-083:** round 1 of Red V3 rendered, 3D Artist still correcting (short legs, broken-looking elbow, stuck-on chest plates seen by the Producer); not yet with the Art Director.
 - **T-084 / T-089 (62a47ed):** glide, climb, bank, dive, brake, hover and film 3 passed by the Lead Animator, full motion test green on the Red stand-in; with the Art Director. Open: take-off (Kestrel), rider seems to float above the back (Lead Animator).
 - **T-086:** Engineer's review started on 62a47ed and agent/developer a55e614.
+- **Art Director:** film 3 of T-089 PASSED; T-084 clips passed except the ridden dive (too level, wings must tuck). Wing skin in rear views to be rechecked on V3.
