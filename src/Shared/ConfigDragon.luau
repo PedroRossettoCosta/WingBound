@@ -9,6 +9,7 @@ return {
 		{ id = "White", size = 1.16, color = Color3.fromRGB(238, 247, 255), difficulty = 3 },
 		{ id = "Black", size = 1.24, color = Color3.fromRGB(28, 20, 39), difficulty = 3 },
 	},
+	GiantFrom = 2, -- a dragon larger than this moves as a giant: slower by the root of its size, with its own leap and landing (DragonGround, DragonRig)
 	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
 	-- Rider's root on the uploaded models, measured from their backs: height and studs toward the head.
 	SeatForward = 0.8,
