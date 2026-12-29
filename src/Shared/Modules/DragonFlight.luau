@@ -187,7 +187,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local flare = smooth((FLY.FlareFrom - left) / FLY.FlareOver)
 	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), if flare > 0 then FLY.SnapOpen else 6, dt)
 	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
-	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
+	-- a ridden dragon that sinks slowly is about to land, that is no dive
+	local rushing = mix(1, smooth((air.speed - FLY.DiveSpeed[1]) / (FLY.DiveSpeed[2] - FLY.DiveSpeed[1])), level)
+	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare) * rushing, if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
 	local climb = follow(state, "climb", smooth((slope - 0.08) / 0.35), 4, dt)
 	local effort = follow(state, "effort", smooth(air.push / 25), 4, dt)
 	local calm = slope < 0.12 and hover < 0.3 and brake < 0.3 and effort < 0.4 and air.since > 2.5

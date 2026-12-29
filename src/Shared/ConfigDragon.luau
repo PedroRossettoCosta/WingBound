@@ -69,7 +69,7 @@ return {
 		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
 		TailGuardFrom = 2, SinkShare = 0.35, TouchSink = 5, TailRoom = table.freeze({ 2.2, 1.1 }), TailEnd = 1.2, TailCurl = 0.6, TailAhead = 0.12, TailSoft = 24, -- the tail stays above the ground: root and tip of it, studs
-		FlareFrom = 1.5, FlareOver = 0.35, TuckIn = 8, SnapOpen = 11, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
+		FlareFrom = 1.5, FlareOver = 0.35, TuckIn = 8, SnapOpen = 11, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35, DiveSpeed = table.freeze({ 16, 30 }),
 	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
