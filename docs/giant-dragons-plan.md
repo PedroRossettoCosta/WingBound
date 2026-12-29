@@ -38,7 +38,7 @@ GATE ----->      PLAZA              RED r100
                     (552, 224)
 ```
 
-- **Room:** neighbours are 175 to 269 studs apart, middle to middle. The largest need, one landing beside a Black, is 180, and Black's neighbours are 239 and 269 away. Wingtips stay about 64 studs apart or more, even with both dragons' wings open.
+- **Room:** neighbours are 174 to 269 studs apart, middle to middle. The largest need, one landing beside a Black, is 180, and Black's neighbours are 240 and 269 away. Wingtips stay about 63 studs apart or more, even with both dragons' wings open.
 - **Fixed places:** all rest with folded wings, facing the plaza, open side outwards. Two neighbours never take off or land at the same moment; the second waits at most about 7 seconds and roars. A trial next door never waits.
 - **Nothing else moves:** citadel, bridge, yard, gate and outpost stay. The woods and the six old clearings make way; their pines and rocks go to the rim and between the grounds. Cliffs stand at radius 360 to 400, with a low gap behind each ground.
 - **The stone arch and the second valley far away are dropped.** At this size nobody needs them.
@@ -74,7 +74,7 @@ Tasks stay. The red danger sign sits above the paw or tail that strikes, not abo
 
 ## On a phone, and several children
 - Black's approved model has only about 15,500 triangles. Six like that are about 95,000, so **no separate far models for now**. If the skin repairs need more, stay under 30,000 each.
-- Full motion for the dragon of your own trial and any within 150 studs; the rest 10 to 12 steps a second. Today's code stops moving them beyond 240 studs; across the valley it is up to about 560.
+- Full motion for the dragon of your own trial and any within 150 studs; the rest 10 to 12 steps a second. Today's code stops moving them beyond 240 studs; across the valley it is up to about 460.
 - One child per dragon, six trials side by side: yes by design, never tested with two players. Danger marks go only to children near that ground. At most six children per server until tested. After a child rides off, the wild dragon returns after 30 seconds.
 
 ## Proof
