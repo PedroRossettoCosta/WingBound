@@ -87,13 +87,20 @@ return {
 		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
 		TouchSpeed = 3, TouchSink = 9,
 		LegsOut = 0.2, ShadowTime = 1.8,
-		RoarAt = 1.5, Settle = 3.2, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
+		RoarAt = 1.9, Settle = 3.7, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
 		DustCount = 70, Stones = 12,
-		-- camera of the scene
-		CutIn = 0.7, SkipAfter = 0.6, AimFollow = 7, Bars = 0.1,
-		WideBack = 8, WideSide = 9, WideUp = 0.4, WideFov = 72,
-		CloseAt = 0.75, CloseMove = 0.8, CloseFront = 11, CloseSide = 8, CloseUp = 2.2, CloseFov = 70, FaceHeight = 1.15, Push = 0.9,
-		TitleAt = 1.3,
+		PassAt = 4.6, TopAt = 2.9, -- seconds before the touch-down: closest to the player, and top of the climb after it
+		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
+		-- camera of the scene (LandingShots): Pass = first shot, Wide = landing, Close = face
+		Shots = table.freeze({
+			PassBack = 7, PassSide = 3.5, PassUp = 2.2, PassTilt = 0.12, PassFov = 72, PassLag = 0.28,
+			WideBack = 9, WideSide = 10, WideUp = 1.6, WideFov = 74, WideLag = 0.2,
+			CloseAt = 0.95, CloseTime = 1, CloseFront = 13, CloseSide = 6.5, CloseUp = 2.4, CloseBow = 2.5, CloseFov = 62, Push = 0.8,
+			FaceFront = 3.5, FaceHeight = 1.05,
+		}),
+		CutIn = 0.7, SkipAfter = 0.6, Bars = 0.1,
+		PassDust = 30, PassShake = 0.05,
+		TitleAt = 2.1,
 		Shake = 0.16, RoarShake = 0.07, ShakeTime = 0.9,
 	}),
 	Accel = 4, -- how quickly the speed follows the stick (per second)

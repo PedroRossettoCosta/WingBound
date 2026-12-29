@@ -15,6 +15,8 @@ local Quest = require(Shared:WaitForChild("ConfigQuest"))
 local UI = require(Shared:WaitForChild("ConfigUI"))
 local Impact = require(Shared:WaitForChild("Config")).Impact
 local Path = require(Shared:WaitForChild("Modules"):WaitForChild("LandingPath"))
+local Shots = require(Shared:WaitForChild("Modules"):WaitForChild("LandingShots"))
+local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
 local Sounds = require(script.Parent:WaitForChild("SoundController")) :: any
 local L = C.Landing
 
@@ -126,6 +128,15 @@ local function announce(dragon: Model, flight: Flight, goal: CFrame, left: numbe
 	shadow.Transparency = 1 - 0.5 * k
 end
 
+-- From the moment it decides to land until its scene is over, a dragon looks at the player it lands for.
+local function look(dragon: Model, now: number)
+	local landAt = dragon:GetAttribute("LandAt")
+	local id = dragon:GetAttribute("LandFor")
+	local who = if type(landAt) == "number" and type(id) == "number" and now < landAt + L.Settle then Players:GetPlayerByUserId(id) else nil
+	local head = who and who.Character and who.Character:FindFirstChild("Head")
+	Rig.gaze(dragon, if head and head:IsA("BasePart") then head.Position else nil)
+end
+
 local function fly(dragon: Model, now: number)
 	local root = dragon.PrimaryPart
 	if not root then return end
@@ -166,7 +177,7 @@ end
 
 type Scene = {
 	dragon: Model, landAt: number, goal: CFrame, began: number, from: CFrame, fov: number,
-	aim: Vector3, controls: any, titled: boolean, roared: boolean,
+	shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
 }
 local scene: Scene? = nil
 local shownFor = 0 -- LandAt of the last scene, so a skipped one does not start again
@@ -227,7 +238,7 @@ local function begin(dragon: Model, landAt: number, goal: CFrame)
 	player:SetAttribute("QuestModal", true) -- hides the buttons and frees the pointer
 	scene = {
 		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), from = camera.CFrame, fov = camera.FieldOfView,
-		aim = camera.CFrame.Position + camera.CFrame.LookVector * 40, controls = controls, titled = false, roared = false,
+		shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 	bars(true)
@@ -271,25 +282,25 @@ local function film(dt: number)
 		return
 	end
 	local id = tostring(s.dragon:GetAttribute("DragonId"))
-	local tall = C.SeatHeight[id] or 5
 	local size = sizeOf(s.dragon)
-	local toward = (s.goal.Position - body.Position) * FLAT
-	toward = if toward.Magnitude > 1 then toward.Unit else -s.goal.LookVector
-	local side = toward:Cross(Vector3.yAxis)
+	local shots = s.shots
+	if not shots then
+		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size)
+		s.shots = shots
+	end
+	local v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
+	-- the lens stays out of cliffs and trees: seen from the player, later from the dragon's face
 	local ignore: { Instance } = { character, s.dragon }
-
-	-- first over the player's shoulder, looking up at it; then close to the face for the roar
-	local wideEye = clearView(body.Position + Vector3.yAxis * 1.5, body.Position - toward * L.WideBack + side * L.WideSide + Vector3.yAxis * L.WideUp, ignore)
-	local pivot = s.dragon:GetPivot()
-	local wideAim = pivot.Position + Vector3.yAxis * tall * 0.75
-	local push = math.max(0, after - L.CloseAt) * L.Push
-	local faceAim = s.goal.Position + s.goal.LookVector * 4.5 * size + Vector3.yAxis * tall * L.FaceHeight
-	local closeEye = clearView(faceAim, s.goal.Position + s.goal.LookVector * (L.CloseFront * size - push) + side * L.CloseSide + Vector3.yAxis * L.CloseUp, ignore)
-	local k = smooth((after - L.CloseAt) / L.CloseMove)
-	local eye = s.from.Position:Lerp(wideEye:Lerp(closeEye, k), smooth((os.clock() - s.began) / L.CutIn))
-	fade(character, if k > 0.45 then 1 else 0) -- the lens passes right by the player
-	s.aim = s.aim:Lerp(wideAim:Lerp(faceAim, k), 1 - math.exp(-L.AimFollow * dt))
-	local view = CFrame.lookAt(eye, s.aim)
+	local subject = if v.close > 0.5 then v.aim else body.Position + Vector3.yAxis * 1.5
+	local eye = clearView(subject, v.eye, ignore)
+	local came = smooth((os.clock() - s.began) / L.CutIn)
+	eye = s.from.Position:Lerp(eye, came)
+	local near = (eye - body.Position).Magnitude < 3.5
+	if near ~= s.hidden then
+		s.hidden = near
+		fade(character, if near then 1 else 0)
+	end
+	local view = s.from.Rotation:Lerp(CFrame.lookAt(eye, v.aim).Rotation, came) + eye
 
 	local t = os.clock() - shakeFrom
 	if t < L.ShakeTime then
@@ -297,7 +308,13 @@ local function film(dt: number)
 		view *= CFrame.Angles(math.noise(t * 22, 1) * power, math.noise(t * 22, 2) * power, math.noise(t * 22, 3) * power * 0.7)
 	end
 	camera.CFrame = view
-	camera.FieldOfView = L.WideFov + (L.CloseFov - L.WideFov) * k
+	camera.FieldOfView = s.fov + (v.fov - s.fov) * came
+
+	if not s.passed and -after <= L.PassAt then -- it sweeps by: the air hits the ground around the player
+		s.passed = true
+		dust(CFrame.new(body.Position.X, s.goal.Position.Y, body.Position.Z), size, 34, 1.3, 0):Emit(L.PassDust)
+		shake(L.PassShake)
+	end
 
 	if after >= L.TitleAt and not s.titled then
 		s.titled = true
@@ -377,6 +394,7 @@ function LandingController:Start()
 				and typeof(goal) == "CFrame" and landAt > now then
 				begin(dragon, landAt, goal)
 			end
+			look(dragon, now)
 			fly(dragon, now)
 		end
 	end)
