@@ -290,17 +290,17 @@ local function work(q: Search): boolean
 	return true
 end
 
-local searches: { [number]: Search } = {} -- by `began`; only a memory, so it is not worked out again every frame
-local kept = 0
+-- The last few searches: the same dive is asked for every frame, and several dragons may land at once.
+local searches: { Search } = {}
+local newest = 0
 local function searchFor(home: CFrame, goal: CFrame, began: number, flight: number): Search
-	local q = searches[began]
-	if q and q.goal == goal and q.home == home then return q end
-	if kept > 20 then
-		searches, kept = {}, 0
+	for _, q in searches do
+		if q.began == began and q.goal == goal and q.home == home then return q end
 	end
-	kept += 1
-	searches[began] = begin(home, goal, began, flight)
-	return searches[began]
+	local q = begin(home, goal, began, flight)
+	newest = newest % L.PlansKept + 1
+	searches[newest] = q
+	return q
 end
 
 local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan

@@ -1,4 +1,4 @@
-"""T-086 fault 1: what choosing the flight of a dive costs (LandingPath), counted in interpreter steps.
+"""T-086 faults 1 and 2: what choosing the flight of a dive costs (LandingPath), counted in interpreter steps.
 
     python tools/luau/test_landing_search.py [--shared <folder with ConfigDragon.luau>]
 The old search took 4,989,107 steps in one frame. Exit code 1 if a check fails.
@@ -47,6 +47,13 @@ def main():
     check("whole search in one call", first <= OLD / 10, "%d steps, %.1f %% of the old one (limit 10)" % (first, 100 * first / OLD))
     again, _ = cost(path["dive"], home, goal, 16.0, 4.9)
     check("the same dive in the next frame", again <= AGAIN, "%d steps" % again)
+
+    far = mini.CF(mini.axis(1, 0.5), mini.V3(300, 0, 40).v)
+    far_goal = mini.CF(mini.axis(1, 2.0), far.p)
+    for h, g in ((home, goal), (far, far_goal)):  # both are asked for right after the take-off, so both begin at 1.5
+        path["dive"](h, g, 0.7, 5.0)
+    worst = max(cost(path["dive"], h, g, 0.7, 5.0)[0] for h, g in ((home, goal), (far, far_goal), (home, goal)))
+    check("two early dives in two clearings, every next frame", worst <= AGAIN, "%d steps" % worst)
 
     other = fresh()
     if other.get("prepare") is None:
