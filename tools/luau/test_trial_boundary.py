@@ -128,6 +128,15 @@ def limits(index):
     assert a["hearts"] == 3 and not g.Trial["started"](g.player)
 
     g, a = pick(index)
+    a.update(phase="Run", practice=True, realStarted=True, hearts=1, run=Co(lambda: co_yield()))
+    step(g, 34, 0)
+    assert step(g, 34, g.C["PracticeReturnSeconds"] - .1) is None
+    assert step(g, 0, .01) is None and a["hearts"] == 1
+    step(g, 34, 0)
+    assert step(g, 34, g.C["PracticeReturnSeconds"] + .1) == "Fail"
+    g.Trial["clear"](g.player)
+
+    g, a = pick(index)
     a["phase"] = "Bond"
     g.Trial["input"](g.player, "BeginBond", None, V3(g.pos))
     step(g, 34, 1)
