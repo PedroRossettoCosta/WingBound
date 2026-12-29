@@ -29,7 +29,7 @@ Two distances decide everything: **5 studs** (a player beside a foot or in the s
 - **Scales (studs):** face 0.5 to 1; feet and shins 0.6 to 1.2; neck and flanks 1 to 2; back armour 2.5 to 4; belly bands 2 to 3 high. Overlapping, with a shadow edge.
 - **Claws:** separate solid shapes, curved, growth rings, chipped tips, dirt at the root; knuckle wrinkles and a pad under each toe.
 - **Eyes:** a real eyeball with its own small texture (iris rings, slit pupil, one highlight), upper and lower lid, wet against matte skin. Never a flat neon dot.
-- **Saddle:** sized to the player, not the dragon: seat about 3 x 2, leather with stitching, buckles, straps round the base of the neck, stirrups. Leave a gap in the crest of about 6 x 8. **Moving the seat to neck or shoulders changes today's "weighted to `Body`" rule: Lead Animator and Developer must agree the bone first** (suggest `Chest`).
+- **Saddle:** sized to the player, not the dragon: seat about 3 x 2, leather with stitching, buckles, straps round the base of the neck, stirrups. Leave a gap in the crest of about 6 x 8. **Decided (Producer, 2026-12-29): the seat is at the neck base, weighted to `Chest`, not `Body`.**
 
 ### From 300 studs (a phone shows about 1 pixel per stud)
 - Shape features at least 5 studs thick or long: horns (base 3 or more), crest spines, tail end (at least `L`/15), claws as a dark foot edge. Fewer, bigger spines beat many small ones.
