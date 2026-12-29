@@ -147,7 +147,7 @@ local function cost(p: Plan, least: number): number
 			inTrees(p.home, body + reach - drop * (if wing.Y < 0 then 1 else 0)), inTrees(p.home, body - reach - drop * (if wing.Y > 0 then 1 else 0)))
 		near = math.max(near, L.WingRoom - math.min((body + wing - player).Magnitude, (body - wing - player).Magnitude))
 	end
-	return turning + rolling * 0.35 + low * 0.7 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
+	return turning + rolling * 0.35 + low * 1.5 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
 end
 
 local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan

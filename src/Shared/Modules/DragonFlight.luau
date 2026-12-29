@@ -43,7 +43,7 @@ export type State = {
 	trailYaw: { number }, trailPitch: { number }, -- where each tail segment still points
 	wings: { Wing }, legs: { Leg },
 	neck: { string }, neckUp: { number }, neckLong: { number },
-	tail: { string }, tailDown: { number },
+	tail: { string }, tailDown: { number }, tailEnd: Vector3, -- tailEnd: from the last joint to the tip
 }
 
 local rad, sin, cos = math.rad, math.sin, math.cos
@@ -100,7 +100,7 @@ function DragonFlight.new(body: Body): State
 		hz = FLY.Beat * body.size ^ -FLY.BeatBySize, deep = body.size ^ FLY.DepthBySize,
 		flown = false, sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
 		trailYaw = {}, trailPitch = {}, wings = {}, legs = {},
-		neck = {}, neckUp = {}, neckLong = {}, tail = {}, tailDown = {},
+		neck = {}, neckUp = {}, neckLong = {}, tail = {}, tailDown = {}, tailEnd = Vector3.zAxis,
 	}
 	for _, side in { -1, 1 } do
 		local name = if side < 0 then "WingL" else "WingR"
@@ -156,6 +156,8 @@ function DragonFlight.new(body: Body): State
 			table.insert(state.tailDown, down)
 		end
 	end
+	local last = #state.tail
+	if last > 1 then state.tailEnd = (at["Tail" .. last] - at["Tail" .. (last - 1)]) * FLY.TailEnd end
 	return state
 end
 
@@ -182,10 +184,10 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	if math.abs(air.pitch) > 0.04 or math.abs(air.roll) > 0.04 then state.flown = true end
 	local level = follow(state, "level", if state.flown then 0 else 1, 6, dt) -- 1 = the body has to do all the leaning
 	local slope = air.climb / math.max(air.speed, 10)
-	local flare = smooth((FLY.FlareFrom - left) / 0.6)
-	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), 6, dt)
+	local flare = smooth((FLY.FlareFrom - left) / FLY.FlareOver)
+	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), if flare > 0 then FLY.SnapOpen else 6, dt)
 	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
-	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then 8 else 4.5, dt)
+	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
 	local climb = follow(state, "climb", smooth((slope - 0.08) / 0.35), 4, dt)
 	local effort = follow(state, "effort", smooth(air.push / 25), 4, dt)
 	local calm = slope < 0.12 and hover < 0.3 and brake < 0.3 and effort < 0.4 and air.since > 2.5
@@ -303,6 +305,11 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local heading, aim = air.yaw, trunk
 	local leap = 1 - smooth((air.since - 0.2) / 0.7)
 	local side, sink = 0, 0
+	-- Before the touch-down no segment may reach into the ground: it curls up as the ground comes near.
+	local guard = smooth((FLY.TailGuardFrom - left) / 0.4)
+	local ground = -math.max(left - FLY.TailAhead, 0) * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink) -- how far below the root it is a moment later, from what is left to fall
+	local lean = CFrame.Angles(air.pitch, 0, 0)
+	local place = if #state.tail > 0 then at.Body + bodyTurn * (at.Hips - at.Body) + bodyTurn.Rotation * (turns.Hips * (at.Tail1 - at.Hips)) else Vector3.zero
 	for i, name in state.tail do
 		local k = i / #state.tail
 		if first then state.trailYaw[i], state.trailPitch[i] = heading, aim end
@@ -318,6 +325,22 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		local idle = rad(FLY.TailIdle) * k * sin(air.time * 1.5 - i * 0.6)
 		local whole = turned(side - bend * rad(FLY.Rudder) * k + idle, restPitch + down + beat + sink - state.tailDown[i] * FLY.TailStraight, -bankSpeed * rad(FLY.TailTwist) * k)
 		whole = calmTrunk * whole
+		if guard > 0 then
+			local along = at["Tail" .. (i + 1)]
+			along = if along then along - at[name] else state.tailEnd
+			local room = ground + mix(FLY.TailRoom[1], FLY.TailRoom[2], k)
+			local reach = lean * (whole * along)
+			local lowest = math.asin(math.clamp((room - (lean * place).Y) / along.Magnitude, -1, FLY.TailCurl))
+			local now = math.asin(math.clamp(reach.Y / along.Magnitude, -1, 1))
+			-- softly: from a little above the limit on it gives way
+			local soft = rad(FLY.TailSoft)
+			local over = lowest + soft - now
+			if over > 0 then
+				local raise = (if over < 2 * soft then over * over / (4 * soft) else over - soft) * guard
+				whole = CFrame.Angles(-raise, 0, 0) * whole
+			end
+			place += whole * along
+		end
 		turns[name] = before:Inverse() * whole
 		before = whole
 	end
