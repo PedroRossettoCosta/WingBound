@@ -6,6 +6,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
 local DragonActs = require(script.Parent:WaitForChild("DragonActs"))
+local DragonFlight = require(script.Parent:WaitForChild("DragonFlight"))
+local DragonGround = require(script.Parent:WaitForChild("DragonGround"))
 local DragonPoses = require(script.Parent:WaitForChild("DragonPoses")) :: { [string]: { [string]: { number } } }
 
 local DragonRig = {}
@@ -198,7 +200,17 @@ type Flight = {
 }
 local AIR, LANDING = ConfigDragon.Air, ConfigDragon.Landing
 
-type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }? }
+-- A dragon on the 48-bone skeleton: DragonFlight and DragonGround move all of it, wild and ridden alike.
+type Whole = {
+	name: { [string]: string }, -- bone -> its name by where it is (left is left)
+	flying: DragonFlight.State, standing: DragonGround.State,
+	at: Vector3, yaw: number, velocity: Vector3, turn: number, push: number, fresh: boolean,
+	since: number?, landed: number, -- times: left the ground, touched it
+	sky: { [string]: CFrame }, -- last pose in the air, to fade out of
+}
+export type Drive = { velocity: Vector3, turn: number } -- what a flight controller knows better than the root shows
+
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole? }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
 
 type PartRig = { motors: { [string]: Motor6D }, shape: Shape, chest: { [BasePart]: Vector3 }, swollen: boolean }
@@ -321,8 +333,27 @@ local function boneRig(model: Model): BoneRig?
 	end
 	local wing = if joint.WingL_Shoulder == "WingR" then at.WingL_Outer else at.WingR_Outer
 	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32, 0.17) else nil
-	rig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0 }
-	_bones[model] = rig
+	local made: BoneRig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0, at = at, body = CFrame.identity }
+	rig = made
+	if at.Chest and at.Hips then
+		local name: { [string]: string } = {}
+		local where: { [string]: Vector3 } = {}
+		for own, position in at do
+			local kind, tail = string.match(own, "^(Wing)[LR](.*)$")
+			if not kind then kind, tail = string.match(own, "^(Leg[FB])[LR](.*)$") end
+			local known = if kind and tail then kind .. (if position.X < 0 then "L" else "R") .. tail else own
+			name[own], where[known] = known, position
+		end
+		local body: DragonFlight.Body = {
+			id = (model:GetAttribute("DragonPose") or "Red") :: string, size = (model:GetAttribute("DragonScale") or 1) :: number, at = where,
+		}
+		made.whole = {
+			name = name, flying = DragonFlight.new(body), standing = DragonGround.new(body),
+			at = root.Position, yaw = 0, velocity = Vector3.zero, turn = 0, push = 0, fresh = true,
+			since = nil, landed = -math.huge, sky = {},
+		}
+	end
+	_bones[model] = made
 	return rig
 end
 
@@ -444,15 +475,79 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	return turns
 end
 
+-- Every bone of the 48, in the air and on the ground. The same for a wild and a ridden dragon.
+local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt: number, airborne: boolean, wild: number?, left: number, drive: Drive?)
+	local root = model.PrimaryPart
+	if not root then return end
+	local look, side = root.CFrame.LookVector, root.CFrame.RightVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	if dt > 0 and not w.fresh then
+		local moved = if drive then drive.velocity else (root.Position - w.at) / dt
+		if moved.Magnitude < 200 then
+			local before = w.velocity.Magnitude
+			w.velocity = w.velocity:Lerp(moved, 1 - math.exp(-6 * dt))
+			w.push = ease(w.push, (w.velocity.Magnitude - before) / dt, 5, dt)
+			w.turn = ease(w.turn, math.clamp(if drive then drive.turn else wrap(yaw - w.yaw) / dt, -2.5, 2.5), 6, dt)
+		end
+	end
+	w.at, w.yaw, w.fresh = root.Position, yaw, false
+	if airborne then
+		local since = w.since
+		if not since then
+			since = if wild then time - wild else time
+			w.since = since
+			w.flying = DragonFlight.new(w.flying.body)
+		end
+		w.sky = DragonFlight.pose(w.flying, {
+			time = time, dt = dt, since = time - (since :: number), left = left,
+			velocity = w.velocity, speed = w.velocity.Magnitude, climb = w.velocity.Y, turn = w.turn, push = w.push,
+			yaw = yaw, pitch = math.asin(math.clamp(look.Y, -1, 1)), roll = math.asin(math.clamp(side.Y, -1, 1)),
+		})
+	elseif w.since then
+		w.since, w.landed = nil, time
+	end
+	local air = rig.air
+	local stand = if air < 0.999
+		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed })
+		else {}
+	for own, list in rig.bones do
+		local name = w.name[own]
+		local turn = (stand[name] or CFrame.identity):Lerp(w.sky[name] or CFrame.identity, if air < 0.001 then 0 else air)
+		for _, bone in list do
+			local rest = rig.rest[bone]
+			bone.Transform = rest:Inverse() * turn * rest
+		end
+		if own == "Body" then rig.body = turn end
+	end
+end
+
+-- Where the rider sits now, measured from the root: the saddle point moved and turned with the body.
+-- Set the rider's root to root.CFrame * DragonRig.seat(model), after DragonRig.pose of the same frame.
+function DragonRig.seat(model: Model): CFrame
+	local height, forward = model:GetAttribute("RiderHeight"), model:GetAttribute("RiderForward")
+	local saddle = Vector3.new(0, if type(height) == "number" then height else 5, if type(forward) == "number" then -forward else 0)
+	local rig, parts = _bones[model], _parts[model]
+	local middle, turn = Vector3.zero, CFrame.identity
+	if rig and rig.at.Body then
+		middle, turn = rig.at.Body, rig.body
+	elseif parts then
+		local motor = parts.motors.Body
+		middle, turn = motor.C0.Position, motor.Transform
+	end
+	return CFrame.new(middle) * turn * CFrame.new(saddle - middle)
+end
+
 -- Wing beats counted so far by a wild dragon in the air (for the sound), nil for all others.
 function DragonRig.beats(model: Model): number?
 	local rig = _bones[model]
+	local w = rig and rig.whole
+	if w then return if w.since then math.floor(w.flying.beats) else nil end
 	local f = rig and rig.flight
 	return if f and f.power > 0.4 then math.floor((f.phase - math.pi / 2) / (2 * math.pi)) else nil
 end
 
 -- Turns are given around the dragon's own axes (X right, Y up, -Z forward) on top of the flying pose.
-local function poseBones(model: Model, time: number, airborne: boolean)
+local function poseBones(model: Model, time: number, airborne: boolean, drive: Drive?)
 	local rig = boneRig(model)
 	if not rig then
 		return
@@ -463,6 +558,10 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 	local wild = since ~= nil
 	airborne = if model:GetAttribute("SkyAt") then wild else airborne
 	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if wild or rig.turns then 9 else 4))
+	if rig.whole then
+		poseWhole(rig, rig.whole, model, time, dt, airborne, since, left, drive)
+		return
+	end
 	local air = rig.air
 	local flying = DragonPoses[model:GetAttribute("DragonPose") :: string]
 	local beat = time * 4.2
@@ -516,7 +615,9 @@ local function poseBones(model: Model, time: number, airborne: boolean)
 		end
 		for _, bone in list do
 			local rest = rig.rest[bone]
-			bone.Transform = if turn then rest:Inverse() * turn * rest * base else base
+			local own = if turn then rest:Inverse() * turn * rest * base else base
+			bone.Transform = own
+			if name == "Body" then rig.body = rest * own * rest:Inverse() end
 		end
 	end
 end
@@ -564,9 +665,10 @@ local function partRig(model: Model): PartRig?
 	return rig
 end
 
-function DragonRig.pose(model: Model, time: number, airborne: boolean)
+-- drive: optional, for a ridden dragon whose real speed and turn are known; otherwise measured from the root.
+function DragonRig.pose(model: Model, time: number, airborne: boolean, drive: Drive?)
 	if model.Parent and model:GetAttribute("HasDragonBones") then
-		poseBones(model, time, airborne)
+		poseBones(model, time, airborne, drive)
 		return
 	end
 	if not model.Parent or not model:GetAttribute("HasDragonRigMotors") then
