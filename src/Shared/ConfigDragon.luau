@@ -76,13 +76,17 @@ return {
 		Crouch = 0.55, LeapEase = 0.32, LeapTurn = 0.95, -- take-off: it gathers itself, then the legs throw it forward and up
 		ClimbRadius = 23, ClimbOut = 1.35, ClimbTurn = 1.7, ClimbTurnTime = 2, -- the climbing turn inside the clearing
 		Rise = 3, WidenAfter = 3.4, Widen = 5, -- climbs slower and slower, then out to the wide circle
-		Radius = 53, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
+		Radius = 40, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
 		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, RadiusTurn = math.rad(-90), -- sinks and speeds up, climbs and slows down
 		Bank = math.rad(48), BankGravity = 30, MaxPitch = math.rad(50), PitchShare = 0.85,
 		DiveFrom = 1.5, -- a dive asked for sooner after the take-off starts here, and is shorter
-		Dive = 4.6, FlareTime = 1.35, FlareTurn = 0.85, -- seconds from the circle to the feet on the ground, and the last part of it
-		ApproachBack = 20, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, PullUp = 8, -- where the flare begins
-		Sides = 24, SpiralStep = math.rad(25), DiveSpeed = 45, -- approaches it chooses from
+		Dive = 7.1, FlareTime = 1.35, -- seconds from the circle to the feet on the ground, and the last part of it
+		-- on the way it passes the player and turns back above the clearing, at PassAt and TopAt
+		PlayerAt = 18, -- studs from the landing place to the player
+		PassOut = 11, PassHeight = 10.5, PassSpeeds = table.freeze({ 30, 37, 44 }), PassSpread = math.rad(90), PassWays = 5, PassLeast = 1.6, -- beside the player, above the ground
+		TopBack = 34, TopHeight = 46, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
+		ApproachBack = 18, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, -- where the flare begins
+		DiveSpeed = 48, -- faster than this only if nothing else fits
 		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
 		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
 		TouchSpeed = 3, TouchSink = 9,

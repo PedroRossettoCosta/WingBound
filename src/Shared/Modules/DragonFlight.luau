@@ -36,6 +36,7 @@ export type State = {
 	body: Body, beats: number,
 	phase: number, -- 0 = wings up, half a turn (pi) = wings down
 	hz: number, deep: number, -- beats per second and depth of this body
+	flown: boolean, -- its root pitches and banks by itself (a wild dragon); a ridden root stays level
 	sailing: boolean, turnover: number, -- beats or seconds left before it changes between beating and sailing
 	high: number, -- studs climbed since the leap
 	soft: { [string]: Soft },
@@ -97,7 +98,7 @@ function DragonFlight.new(body: Body): State
 	local state: State = {
 		body = body, beats = 0, phase = 0,
 		hz = FLY.Beat * body.size ^ -FLY.BeatBySize, deep = body.size ^ FLY.DepthBySize,
-		sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
+		flown = false, sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
 		trailYaw = {}, trailPitch = {}, wings = {}, legs = {},
 		neck = {}, neckUp = {}, neckLong = {}, tail = {}, tailDown = {},
 	}
@@ -178,9 +179,11 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	state.high = math.max(0, state.high + air.climb * dt)
 
 	-- What kind of flight is this?
+	if math.abs(air.pitch) > 0.04 or math.abs(air.roll) > 0.04 then state.flown = true end
+	local level = follow(state, "level", if state.flown then 0 else 1, 6, dt) -- 1 = the body has to do all the leaning
 	local slope = air.climb / math.max(air.speed, 10)
 	local flare = smooth((FLY.FlareFrom - left) / 0.6)
-	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12)), 6, dt)
+	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), 6, dt)
 	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
 	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then 8 else 4.5, dt)
 	local climb = follow(state, "climb", smooth((slope - 0.08) / 0.35), 4, dt)
@@ -215,13 +218,14 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local bank = follow(state, "bank", wantBank * (1 - brake) * smooth(left / 0.6), 4, dt)
 	local bankSpeed = (state.soft.bank :: Soft).v
 	-- a root that is already banked and pitched needs only what is missing
-	local missingRoll = bank - follow(state, "rootRoll", air.roll, 14, dt)
+	bank = mix(air.roll, bank, level)
+	local missingRoll = bank - air.roll
 	local path = math.asin(math.clamp(slope, -0.95, 0.95))
 	local trunkGoal = path * FLY.PathShare + rad(FLY.CruiseUp) * (1 - dive)
 	trunkGoal = mix(trunkGoal, rad(FLY.HoverUp), hover * (1 - flare))
 	trunkGoal = mix(trunkGoal, rad(FLY.BrakeUp), brake)
 	local trunk = follow(state, "trunk", trunkGoal, 5, dt)
-	local missingPitch = (trunk - air.pitch) * smooth(left / 0.5)
+	local missingPitch = mix(rad(FLY.CruiseUp) * (1 - dive), trunk - air.pitch, level) * smooth(left / 0.5)
 	trunk = air.pitch + missingPitch
 	-- the rider leans with Body, so chest, hips and tail take a part of it
 	local bodyPitch = missingPitch * FLY.BodyShare

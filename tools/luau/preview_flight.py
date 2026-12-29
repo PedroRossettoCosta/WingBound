@@ -165,7 +165,7 @@ FLAT = {  # ridden: speed, climb, turn of a level root, as functions of the seco
     "bank": lambda t: (34, 0, 0 if t < 2.5 else 1.1 if t < 5.5 else -1.1), "dive": lambda t: (36, 0, 0) if t < 2.5 else (31, -18, 0),
     "start": lambda t: (36 * (1 - math.exp(-4 * t)), 18 * (1 - math.exp(-8 * t)), 0), "brake": lambda t: (36, 0, 0) if t < 2.5 else (36 * math.exp(-1.6 * (t - 2.5)), 0, 0),
 }
-SPAN = {"beat": (3, 7), "glide": (3, 7), "start": (0, 3), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (12.5, 17.5)}
+SPAN = {"beat": (3, 7), "glide": (3, 7), "start": (0, 3), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (11.5, 19.6)}
 BEATING = ("beat",)
 
 

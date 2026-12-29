@@ -43,22 +43,26 @@ local function curve(p0: Vector3, v0: Vector3, a0: Vector3, p1: Vector3, v1: Vec
 		+ a1 * (length * length * (u3 - 2 * u4 + u5) / 2)
 end
 
+-- The scene (docs/animation/landing-scene.md): off the circle, past the player, up over the clearing, down to the feet.
+type Knot = { at: number, p: Vector3, v: Vector3, a: Vector3 } -- at = seconds after leaving the circle
 type Plan = {
 	home: CFrame, goal: CFrame, began: number,
 	flight: number, -- seconds from the circle to the flare
-	from: Vector3, fromSpeed: Vector3, fromPush: Vector3, -- leaving the circle
-	gate: Vector3, gateSpeed: Vector3, gatePush: Vector3, -- where the flare begins
-	turn: number, -- what is left to turn in the flare, + = left
-	touchSpeed: Vector3,
+	knots: { Knot }, -- circle, pass, top, gate (where the flare begins), feet on the ground
 }
 local plans: { [number]: Plan } = {} -- by `began`; only a memory, so it is not worked out again every frame
 local planned = 0
 
 local function plannedPoint(p: Plan, s: number): Vector3
-	if s < p.flight then
-		return curve(p.from, p.fromSpeed, p.fromPush, p.gate, p.gateSpeed, p.gatePush, p.flight, s)
+	local knots = p.knots
+	for i = 1, #knots - 1 do
+		local from, to = knots[i], knots[i + 1]
+		if s < to.at or i == #knots - 1 then
+			s = math.min(s, to.at)
+			return curve(from.p, from.v, from.a, to.p, to.v, to.a, to.at - from.at, s - from.at)
+		end
 	end
-	return curve(p.gate, p.gateSpeed, p.gatePush, p.goal.Position, p.touchSpeed, Vector3.zero, L.FlareTime, math.min(s - p.flight, L.FlareTime))
+	return p.goal.Position
 end
 
 local function heading(v: Vector3): number
@@ -69,23 +73,62 @@ local function shortest(angle: number): number
 	return (angle + math.pi) % (2 * math.pi) - math.pi
 end
 
--- How bad an approach is: hard turns, speed, and anything lower than the woods around the clearing.
-local SAMPLES = 13
+-- The pushes at the inner knots for the smoothest flight (no jump in how the push changes); those at both ends are given.
+local function settle(knots: { Knot })
+	local n = #knots
+	local weight: { number }, want: { Vector3 }, link: { number } = {}, {}, {}
+	for i = 2, n - 1 do
+		local from, here, to = knots[i - 1], knots[i], knots[i + 1]
+		local h, l = here.at - from.at, to.at - here.at
+		local w = 9 / h + 9 / l
+		local b = (to.p - here.p) * (60 / l ^ 3) - (here.v * 36 + to.v * 24) / (l * l)
+			- (here.p - from.p) * (60 / h ^ 3) + (from.v * 24 + here.v * 36) / (h * h)
+		if i == 2 then
+			b += from.a * (3 / h)
+		else
+			local k = 3 / h / weight[i - 1]
+			w -= k * link[i - 1]
+			b += want[i - 1] * k
+		end
+		if i == n - 1 then b += to.a * (3 / l) end
+		weight[i], want[i], link[i] = w, b, 3 / l
+	end
+	for i = n - 1, 2, -1 do
+		local after = if i < n - 1 then knots[i + 1].a * link[i] else Vector3.zero
+		knots[i].a = (want[i] + after) / weight[i]
+	end
+end
+
+-- How bad a flight is: hard turns and rolls, hard pushes, speed, a wing close to the player, and anything lower than
+-- the woods around the clearing.
+local SAMPLES = 44
+local function inTrees(home: CFrame, at: Vector3): number -- studs below the tree tops that may stand there
+	local away = ((at - home.Position) * FLAT).Magnitude
+	return L.TreeTop * math.clamp((away - L.ClearRadius) / L.TreeEdge, 0, 1) - (at.Y - home.Position.Y)
+end
+
 local function cost(p: Plan): number
 	local step = p.flight / SAMPLES
-	local turning = math.abs(p.turn) * 1.5 / (L.FlareTime * L.FlareTurn) -- radians per second in the flare
-	local low, fast = 0, 0
-	local last, lastYaw = p.from, heading(p.fromSpeed)
+	local player = p.goal.Position + p.goal.LookVector * L.PlayerAt + Vector3.yAxis * 3
+	local turning, rolling, low, fast, push, near = 0, 0, 0, 0, 0, 0
+	local last, lastWay, lastBank = p.knots[1].p, p.knots[1].v * step, 0
 	for i = 1, SAMPLES do
 		local here = plannedPoint(p, i * step)
-		local yaw = heading(here - last)
-		turning = math.max(turning, math.abs(shortest(yaw - lastYaw)) / step)
-		fast = math.max(fast, (here - last).Magnitude / step)
-		local away = ((here - p.home.Position) * FLAT).Magnitude
-		low = math.max(low, L.TreeTop * math.clamp((away - L.ClearRadius) / L.TreeEdge, 0, 1) - (here.Y - p.home.Position.Y))
-		last, lastYaw = here, yaw
+		local way = here - last
+		local rate = shortest(heading(way) - heading(lastWay)) / step
+		local flat = (way * FLAT).Magnitude / step
+		local bank = math.clamp(math.atan(flat * rate / L.BankGravity), -L.Bank, L.Bank)
+		turning = math.max(turning, math.abs(rate))
+		if i > 1 then rolling = math.max(rolling, math.abs(bank - lastBank) / step) end
+		fast = math.max(fast, way.Magnitude / step)
+		push = math.max(push, (way - lastWay).Magnitude / (step * step))
+		local body = here + Vector3.yAxis * 3.3
+		local wing = CFrame.Angles(0, heading(way), 0) * CFrame.Angles(0, 0, bank) * Vector3.new(L.WingLong, 0, 0)
+		low = math.max(low, inTrees(p.home, here), inTrees(p.home, body + wing), inTrees(p.home, body - wing))
+		near = math.max(near, L.WingRoom - math.min((body + wing - player).Magnitude, (body - wing - player).Magnitude))
+		last, lastWay, lastBank = here, way, bank
 	end
-	return turning + low * 0.4 + math.max(0, fast - L.DiveSpeed) * 0.04 + math.abs(p.turn) * 0.15
+	return turning + rolling * 0.35 + low * 0.35 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
 end
 
 local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan
@@ -96,27 +139,39 @@ local function planFor(home: CFrame, goal: CFrame, began: number, flight: number
 	end
 	local from, fromSpeed = sky(began), slope(sky, began, 0.05)
 	local fromPush = (sky(began + 0.1) - from * 2 + sky(began - 0.1)) / 0.01
-	local goalYaw = heading(goal.LookVector)
+	local look, up = goal.LookVector, Vector3.yAxis
+	local side = goal.RightVector
+	local player = goal.Position + look * L.PlayerAt
+	local touchSpeed = look * L.TouchSpeed - up * L.TouchSink
+	local passes = flight + L.FlareTime - L.PassAt -- seconds from the circle to the pass and to the top
+	local tops = flight + L.FlareTime - L.TopAt
 	local best: Plan? = nil
 	local least = math.huge
-	-- it keeps turning the way it circles and spirals in: try the flare from all around the landing place,
-	-- flying straight at it or still partly past it
-	for i = 1, L.Sides do
-		local inward = CFrame.Angles(0, 2 * math.pi * i / L.Sides, 0)
-		for past = 0, 3 do
-			local yaw = heading(inward.LookVector) - past * L.SpiralStep
-			local along = CFrame.Angles(0, yaw, 0).LookVector
-			local plan: Plan = {
-				home = home, goal = goal, began = began, flight = flight, from = from, fromSpeed = fromSpeed, fromPush = fromPush,
-				gate = goal.Position - inward.LookVector * L.ApproachBack + Vector3.yAxis * L.ApproachHeight,
-				gateSpeed = along * L.ApproachSpeed - Vector3.yAxis * L.ApproachSink,
-				gatePush = Vector3.yAxis * L.PullUp,
-				turn = shortest(goalYaw - yaw),
-				touchSpeed = goal.LookVector * L.TouchSpeed - Vector3.yAxis * L.TouchSink,
-			}
-			local c = cost(plan)
-			if c < least then
-				best, least = plan, c
+	-- it passes the player on the side of the landing place, some way round, and turns back at the top to either side
+	for i = -L.PassWays, L.PassWays do
+		local around = i / L.PassWays * L.PassSpread
+		local out = side * math.sin(around) - look * math.cos(around) -- from the player to the pass
+		for _, speed in L.PassSpeeds do
+			for _, way in { -1, 1 } do
+				for _, round in { -1, 1 } do
+					local touch: Knot = { at = flight + L.FlareTime, p = goal.Position, v = touchSpeed, a = Vector3.zero }
+					local knots: { Knot } = { { at = 0, p = from, v = fromSpeed, a = fromPush } }
+					if passes > L.PassLeast then
+						table.insert(knots, {
+							at = passes, p = player + out * L.PassOut + up * L.PassHeight,
+							v = out:Cross(up) * (way * speed), a = Vector3.zero, -- straight across: here it is closest
+						})
+					end
+					table.insert(knots, { at = tops, p = goal.Position - look * L.TopBack + up * L.TopHeight, v = side * (round * L.TopSpeed), a = Vector3.zero })
+					table.insert(knots, { at = flight, p = goal.Position - look * L.ApproachBack + up * L.ApproachHeight, v = look * L.ApproachSpeed - up * L.ApproachSink, a = Vector3.zero })
+					table.insert(knots, touch)
+					settle(knots)
+					local plan: Plan = { home = home, goal = goal, began = began, flight = flight, knots = knots }
+					local c = cost(plan)
+					if c < least then
+						best, least = plan, c
+					end
+				end
 			end
 		end
 	end
@@ -132,10 +187,10 @@ end
 local function attitude(point: (number) -> Vector3, t: number): (number, number, number)
 	local v = slope(point, t, 0.05)
 	local flat = (v * FLAT).Magnitude
-	local before, after = slope(point, t - 0.18, 0.05), slope(point, t + 0.18, 0.05)
+	local before, after = slope(point, t - L.BankLook, 0.05), slope(point, t + L.BankLook, 0.05)
 	local bank = 0
 	if (before * FLAT).Magnitude > 1 and (after * FLAT).Magnitude > 1 then
-		local rate = shortest(heading(after) - heading(before)) / 0.36
+		local rate = shortest(heading(after) - heading(before)) / (2 * L.BankLook)
 		bank = math.clamp(math.atan(flat * rate / L.BankGravity), -L.Bank, L.Bank) * smooth(flat / (L.Speed * 0.6))
 	end
 	return heading(v), math.clamp(math.atan2(v.Y, math.max(flat, 0.01)) * L.PitchShare, -L.MaxPitch, L.MaxPitch), bank
@@ -164,13 +219,14 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 	if left > dive then return LandingPath.sky(home, began - (left - dive)) end
 	local flight = dive - L.FlareTime
 	local p = planFor(home, goal, began, flight)
+	local gate = p.knots[#p.knots - 1]
 	local s = math.clamp(dive - left, 0, dive)
 	local function point(at: number): Vector3
 		return if at < 0 then skyPoint(home, began + at) else plannedPoint(p, at)
 	end
 	-- while it dives it does not know the flare yet: looking ahead goes straight on
 	local function diving(at: number): Vector3
-		return if at > flight then p.gate + p.gateSpeed * (at - flight) else point(at)
+		return if at > flight then gate.p + gate.v * (at - flight) else point(at)
 	end
 	local rest = heading(goal.LookVector)
 	local yaw, pitch, bank = 0, 0, 0
@@ -183,10 +239,11 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 			bank = circling + (bank - circling) * smooth(s / L.RollIn)
 		end
 		bank *= 1 - smooth((s - flight + L.RollOut) / L.RollOut) -- wings level before the flare
+		-- down from the top it goes straight for the landing place, however steep
+		yaw += shortest(rest - yaw) * smooth((L.TopAt - 0.1 - left) / 0.8)
 	else
-		local flare = s - flight
 		local _, gatePitch = attitude(diving, flight)
-		yaw = rest - p.turn * (1 - smooth(flare / (L.FlareTime * L.FlareTurn)))
+		yaw = rest
 		pitch = gatePitch
 	end
 	-- the flare: chest up, wings against the air, level again as the feet touch
