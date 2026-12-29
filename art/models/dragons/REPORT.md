@@ -1,5 +1,35 @@
 # Dragon Models Report (3D Artist)
 
+## T-094 Black V4 (Repair + 48-Bone Skeleton, 36 Studs Back): READY FOR REVIEW
+
+- **Status:** `READY FOR REVIEW` (repaired and rigged strictly on a local scratch copy of `C:/Users/USER/Documents/Roblox Games/WingBound-dev/dragon-models/black/black_v4_model.glb`; original file 100% untouched; approved appearance, colors, hide, snout, teeth, proportions, and `2048×2048` PBR textures kept verbatim).
+- **Script:** `art/models/dragons/repair_and_rig_black_v4.py` & `art/models/dragons/render_black_v4_checks.py` (Blender 5.3.0 headless CLI only, no ForgeGUI, no Studio).
+- **Outputs (`art/models/dragons/`):**
+  - `WB_DragonV4_Black.blend` (Frame 0 bind pose + deform test poses on Frames `10, 20, 30, 40, 50`)
+  - `WB_DragonV4_Black.glb` (`17,514` tris `<= 20,000`, single MeshPart, `49` bones = `Root` + exact 48-bone contract, `max_inf = 4`, all 3 original `2048×2048` PBR textures preserved)
+  - `WB_DragonV4_Black.fbx` (`17,514` tris, exact `49` bones with `add_leaf_bones=False`, `minZ = 0.00`, `maxZ = 71.43`, embedded `2048×2048` Albedo + Normal maps; note glTF-packed Metallic/Roughness channel stays complete in `.glb`)
+- **Scale & Bounds:**
+  - Standing mid-back height: **`35.93` studs** (target **`36.0`** studs; feet grounded cleanly at `minZ = 0.00`).
+  - Head top: `56.8` studs; Full bounds: `180.6W × 160.1L × 71.4H` studs (verified visually beside a `5.2`-stud Roblox player stand-in + `36`-stud ruler in `WB_DragonV4_Black_scale_player.png`).
+- **Repairs Completed (`docs/art/black-v4-fixlist.md`, commit `72ca159`):**
+  1. **Wing roots & holes:** Welded glTF UV-split coincident vertices (`dist = 1e-4`, preserving 100% of loop UVs), removed `21` protruding loose triangles and `48` occluded inside wing-root faces, filled all `42` open holes (`+131` tris with neighbor-interpolated UVs & neighbor-aligned normals, `rem_boundary = 0`), and restored exact original smooth custom split normals on all unmodified surfaces (`DATA_TRANSFER` `NEAREST_POLYNOR`) so wing shading matches BEFORE verbatim.
+  2. **Straightened tail:** Unbent all `1,028` geodesic tail vertices cleanly along `X = 0` (`y: +0.1169 -> +0.5717`, preserving horizontal arc length, vertical curve, dorsal spines, and barbed 5-prong tip without altering UVs or touching `LegBR`).
+  3. **Separable jaw & leg separation:** Bisected and split the front mouth slit (`171` edges) with separate upper/lower inner caps and deterministic flood-filled `_JawMask` (`496` lower-jaw verts), so `Jaw` rotates `-28°` wide open with zero stretched teeth. Verified `0` edges bridge legs to belly or across `X = 0` between legs.
+  4. **Clean joint loops:** Cut `20` localized circumferential bisect loops at Neck (`Neck..Neck3`), Tail (`Tail1..Tail5`), Wing Elbows & Wrists, Front Elbows & Wrists, and Hind Knees & Ankles (`+1,380` tris, total `17,514 <= 20,000`).
+- **Skeleton & Skinning Verification:**
+  - Exact **49 bones** (`Root` + all 48 contract names from `docs/dragon-v3-plan.md`), verified by round-trip re-import on both `.glb` and `.fbx`.
+  - Neck-base saddle zone weighted `100%` to `Chest` (`saddle_on_chest = 1.0000`).
+  - `haunch_on_wing = 0.0000` (zero wing weights on haunches or legs); `root_w = 0.0000`; `max_inf = 4` (`<= 4`).
+- **Review Pictures (`art/models/dragons/renders/`):**
+  - Before/After side-by-side (identical camera, scale & studio light): `WB_DragonV4_Black_before_after_front.png`, `WB_DragonV4_Black_before_after_side.png`, `WB_DragonV4_Black_before_after_top.png`, `WB_DragonV4_Black_before_after_details.png` (Head, Wing Root, Legs)
+  - Scale check beside `5.2`-stud player: `WB_DragonV4_Black_scale_player.png`
+  - 6-panel Deform Test Sheet: `WB_DragonV4_Black_deform_sheet.png` (Wings Up, Wings Down, Wings Folded, Neck/Tail/Jaw S-Bend, Jaw-Open Close-Up, Knees/Ankles/Elbows Bent + Ground Check)
+- **Honest Notes & Not Tested:**
+  - **Minor honest notes:** (1) Right behind `LegBR`'s upper hip in `before_after_top.png`, there is still a small triangular silhouette transition ridge where the tail unbent off the side of the croup (invisible in front/side/3/4 views). (2) In `scale_player.png` on the inner wing trailing edge behind the near elbow, 2 tiny flat triangle facets from the original source mesh catch bright rim light (all holes are closed, `rem_boundary = 0`, zero see-through skin). (3) `.fbx` embeds 2 of the 3 `2048×2048` PBR maps (Albedo + Normal) because Blender's FBX exporter skips glTF-split Metallic/Roughness nodes; `.glb` preserves all 3 `2048×2048` maps identically.
+  - **Not tested:** Not imported into Roblox Studio; not tested with live Roblox lighting, `DragonFlight`/`DragonGround` runtime animations, rider seat fit, or phone performance.
+
+---
+
 ## T-083 Red V3 (48-bone skeleton + 10 look-sheet upgrades): READY FOR REVIEW
 
 - **Status:** `READY FOR REVIEW` (Red V3 built from scratch via `art/models/dragons/build_dragon_v3.py`, 4 iterative visual rounds rendered & inspected via `art/models/dragons/render_v3_checks.py`; V1 and V2 dragon files left 100% untouched; ready for Art Director review before building the remaining five V3 dragons).
