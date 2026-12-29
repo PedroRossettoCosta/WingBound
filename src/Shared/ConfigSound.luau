@@ -73,6 +73,8 @@ Sound.Cues = {
 	GustStrong = {ids = {"9113079906"}, volume = 0.75},
 	FootSlip = {ids = {"9113312788"}, volume = 0.5, pitch = 1.3},
 	Wobble = {ids = {"9125442143"}, volume = 0.45, pitch = 1.5},
+	-- A lower metallic warning, distinct from the bright parry and ring ticks.
+	Danger = {ids = {"9116197252"}, volume = 0.9, pitch = 0.65, group = "UI"},
 	RingTick = {ids = {"9119717529"}, volume = 0.3, pitch = 1.25, group = "UI"},
 	GoodPress = {ids = {"9116394876"}, volume = 0.5, pitch = 1.35, group = "UI"},
 	BadPress = {ids = {"9119072660"}, volume = 0.5, pitch = 0.6, group = "UI"},

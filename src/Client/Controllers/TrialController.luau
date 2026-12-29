@@ -12,15 +12,17 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigQuest"))
 local ConfigUI = require(Shared:WaitForChild("ConfigUI"))
+local DangerSign = require(Shared:WaitForChild("Modules"):WaitForChild("DangerSign"))
 local TimingRing = require(Shared:WaitForChild("Modules"):WaitForChild("TimingRing"))
 local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 local Sounds = require(script.Parent:WaitForChild("SoundController"))
 local M = C.Marks
 
-type Strike = { at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
+type Strike = { hold: number?, attacker: Model?, at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
 type Fire = { at: number, lead: number, points: { Vector3 } }
 type Result = { result: string, text: string?, ring: boolean }
 type Mark = {
+	window: number?, hold: number?,
 	owner: Player,
 	at: number,
 	lead: number,
@@ -33,7 +35,7 @@ type Mark = {
 local TrialController = {}
 
 local BLUE = Color3.fromRGB(90, 170, 255) -- Block, same as ConfigUI.Ring
-local ORANGE = Color3.fromRGB(255, 140, 20)
+local DASH_RED = ConfigUI.Danger.Color
 local FIRE = Color3.fromRGB(255, 70, 0)
 local GREEN = Color3.fromRGB(110, 255, 140)
 local YELLOW = Color3.fromRGB(255, 225, 80)
@@ -55,6 +57,12 @@ local CUES: { [string]: { text: string, color: Color3, edge: boolean? } } = {
 local _player = Players.LocalPlayer
 local _ring: TimingRing.Ring
 local _strike: Strike? = nil -- the attack the ring belongs to
+local danger: Model? = nil
+local function hideDanger()
+	if danger then DangerSign.hide(danger) end
+	danger = nil
+end
+
 local _ticks = 0 -- ring ticks played for it: halfway, and when a press starts to count
 local _marks: { Mark } = {}
 local _message: { text: string, color: Color3, ends: number }? = nil
@@ -101,6 +109,30 @@ local function level(points: { Vector3 }): number
 	return (if top > -math.huge then top else points[1].Y) + M.Lift
 end
 
+-- Owner-only ground line. Sample terrain once when the trial starts.
+local boundary: {BasePart} = {}
+local function drawBoundary(center: Vector3?)
+	for _, part in boundary do part:Destroy() end
+	boundary = {}
+	if not center then return end
+	local start = center + Vector3.xAxis * C.Leash
+	for i = 1, C.BoundarySegments do
+		local angle = 2 * math.pi * i / C.BoundarySegments
+		local finish = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * C.Leash
+		local mid = (start + finish) * 0.5
+		local at = Vector3.new(mid.X, level({start, mid, finish}), mid.Z)
+		local line = Instance.new("Part")
+		line.Name = "TrialBoundary"
+		line.Anchored, line.CanCollide, line.CanQuery, line.CanTouch, line.CastShadow = true, false, false, false, false
+		line.Material, line.Color, line.Transparency = Enum.Material.Neon, YELLOW, 0.25
+		line.Size = Vector3.new(0.35, 0.16, (finish - start).Magnitude + 0.04)
+		line.CFrame = CFrame.lookAt(at, at + (finish - start))
+		line.Parent = Workspace
+		table.insert(boundary, line)
+		start = finish
+	end
+end
+
 local function newMark(owner: Player, at: number, lead: number): Mark
 	local mark: Mark = { owner = owner, at = at, lead = lead, parts = {}, faint = {}, fill = function() end, hit = nil }
 	table.insert(_marks, mark)
@@ -115,6 +147,7 @@ end
 -- sideways does not dodge the claw: only Block does.
 local function lane(owner: Player, strike: Strike)
 	local mark = newMark(owner, strike.at, strike.lead)
+	mark.window, mark.hold = strike.window, strike.hold
 	local y = level({ strike.from, strike.to, (strike.from + strike.to) / 2 })
 	local base = newPart("Part", BLUE, 0.8, mark)
 	local fill = newPart("Part", BLUE, 0.35, mark)
@@ -153,9 +186,10 @@ local function layWedge(wedge: BasePart, corner: Vector3, tip: Vector3, side: Ve
 	wedge.CFrame = CFrame.fromMatrix(corner + (toTip + toSide) / 2, up:Cross(back), up, back)
 end
 
--- Tail: a wide orange arc in front of the dragon that fills from the dragon outwards.
+-- Tail: a wide red arc in front of the dragon that fills from the dragon outwards.
 local function tail(owner: Player, strike: Strike)
 	local mark = newMark(owner, strike.at, strike.lead)
+	mark.window, mark.hold = strike.window, strike.hold
 	local line = flat(strike.to - strike.from)
 	local forward = if line.Magnitude > 0.5 then line.Unit else Vector3.zAxis
 	local radius = C.TrialRadius + M.ArcPast
@@ -174,8 +208,8 @@ local function tail(owner: Player, strike: Strike)
 		rim.CFrame = CFrame.lookAt((a + b) / 2, b)
 		table.insert(pieces, {
 			a = a, b = b,
-			one = newPart("WedgePart", ORANGE, 0.4, mark),
-			two = newPart("WedgePart", ORANGE, 0.4, mark),
+			one = newPart("WedgePart", DASH_RED, 0.4, mark),
+			two = newPart("WedgePart", DASH_RED, 0.4, mark),
 		})
 	end
 	for _, share in { -1, 1 } do
@@ -232,10 +266,10 @@ local function circles(owner: Player, fire: Fire)
 		local centre = Vector3.new(point.X, y, point.Z)
 		local base = newPart("Part", FIRE, 0.7, mark) :: Part
 		base.Shape = Enum.PartType.Cylinder
-		lay(base, centre, r, 0.1)
+		lay(base, centre, r - 0.5, 0.1)
 		local rim = newPart("Part", YELLOW, 0.75, mark) :: Part
 		rim.Shape = Enum.PartType.Cylinder
-		lay(rim, centre - Vector3.yAxis * 0.05, r + 0.5, 0.1)
+		lay(rim, centre - Vector3.yAxis * 0.05, r, 0.1)
 		local fill = newPart("Part", FIRE, 0.25, mark) :: Part
 		fill.Shape = Enum.PartType.Cylinder
 		mark.fill = function(share: number)
@@ -268,7 +302,8 @@ local function drawMarks(now: number)
 		local mark = _marks[i]
 		local left = mark.at - now
 		if left > 0 then
-			mark.fill(math.clamp(1 - left / math.max(mark.lead, 0.05), 0, 1), left)
+			local share = TimingRing.share(left, mark.lead, mark.window or 0, mark.hold)
+			mark.fill(1 - share, left)
 			continue
 		end
 		if mark.hit then
@@ -343,7 +378,7 @@ end
 
 local function showRing(strike: Strike)
 	_ring:show({
-		at = strike.at, lead = strike.lead, window = strike.window,
+		at = strike.at, lead = strike.lead, window = strike.window, hold = strike.hold,
 		kind = if strike.dash then "Dash" else "Block",
 	})
 end
@@ -354,14 +389,22 @@ local function tick(now: number)
 		return
 	end
 	local left = strike.at - now
+	local hold = strike.hold or 0
+	local share = TimingRing.share(left, strike.lead, strike.window, hold)
+	local move = strike.lead - hold
 	if left <= 0 then
 		_strike = nil
 	elseif _ticks < 2 and left <= strike.window then
 		_ticks = 2
 		Sounds.play("RingTick", nil)
-	elseif _ticks < 1 and left <= (strike.lead + strike.window) / 2 then
-		_ticks = 1
-		Sounds.play("RingTick", nil)
+	elseif _ticks == 0 then
+		-- On a held strike the first tick is the release, not the start of the wait.
+		local release = if hold > 0 then left <= strike.window + C.Rhythm.HoldAt
+			else share * move <= (move + strike.window) / 2
+		if release then
+			_ticks = 1
+			Sounds.play("RingTick", nil)
+		end
 	end
 end
 
@@ -369,6 +412,7 @@ local function onResult(data: Result)
 	local good = data.result == "Good"
 	Sounds.play(if good then "GoodPress" else "BadPress", nil)
 	if good and data.ring then
+		hideDanger()
 		_strike = nil -- done with this attack
 	end
 	if not data.ring then
@@ -441,7 +485,9 @@ function TrialController:Start()
 			return
 		end
 		local mine = owner == _player
-		if kind == "Strike" then
+		if kind == "Boundary" and mine then
+			drawBoundary(data :: Vector3)
+		elseif kind == "Strike" then
 			local strike = data :: Strike
 			if strike.dash then
 				tail(owner, strike)
@@ -451,7 +497,18 @@ function TrialController:Start()
 			if mine then
 				_strike, _ticks = strike, 0
 				_message = nil
-				Sounds.play("GroundWarn", strike.from)
+				hideDanger()
+				local left = strike.at - Workspace:GetServerTimeNow()
+				if strike.dash and left > 0 then
+					local attacker = strike.attacker
+					if attacker then
+						danger = attacker
+						DangerSign.show(attacker, left)
+					end
+					Sounds.play("Danger", nil)
+				elseif not strike.dash then
+					Sounds.play("GroundWarn", strike.from)
+				end
 				showRing(strike)
 			end
 		elseif kind == "Fire" then
@@ -464,9 +521,11 @@ function TrialController:Start()
 		elseif kind == "Stop" or kind == "Clear" then
 			clearMarks(owner)
 			if mine then
+				hideDanger()
 				_strike = nil
 				_ring:hide()
 				if kind == "Clear" then
+					drawBoundary(nil)
 					_message = nil
 				end
 			end
@@ -477,6 +536,13 @@ function TrialController:Start()
 		local now = Workspace:GetServerTimeNow()
 		drawMarks(now)
 		tick(now)
+		local deadline = number("TrialReturnAt")
+		if deadline then
+			edge.Enabled, cue.Visible = true, true
+			cue.TextColor3 = YELLOW
+			cue.Text = "Come back to the dragon! " .. math.max(0, -math.floor(now - deadline))
+			return
+		end
 		local name = _player:GetAttribute("TrialCue")
 		local entry = if type(name) == "string" then CUES[name] else nil
 		edge.Enabled = entry ~= nil and entry.edge == true

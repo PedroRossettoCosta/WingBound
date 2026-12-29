@@ -326,7 +326,9 @@ end
 
 local function onCue(kind: string, a: Instance?, b: Instance?, extra: any)
 	if not a then return end
-	if kind == Net.FX.Windup then
+	if kind == "Danger" then
+		play("Danger", nil)
+	elseif kind == Net.FX.Windup then
 		local def = (Config.Attacks :: any)[extra.attack]
 		if def then
 			local heavy = def.unparryable or string.find(extra.attack, "Heavy")
