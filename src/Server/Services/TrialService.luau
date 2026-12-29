@@ -425,6 +425,10 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	return true
 end
 
+local function fireLimit(): number
+	return C.Leash - C.FireRadius - C.FireEscape
+end
+
 -- Fire circles that burn while the task goes on.
 local function burn(p: Player, a: Attempt, count: number, windup: number): () -> boolean
 	local points: {Vector3} = {}
@@ -432,7 +436,7 @@ local function burn(p: Player, a: Attempt, count: number, windup: number): () ->
 		local offset = if i == 1 then Vector3.zero
 			else CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * rng:NextNumber(1.3, 1.9)
 		local aim = (a.position + offset - a.center) * FLAT
-		local limit = C.Leash - C.FireRadius - C.FireEscape
+		local limit = fireLimit()
 		if aim.Magnitude > limit then aim = aim.Unit * limit end
 		points[i] = floorAt(a, a.center + aim)
 		fireball(a, points[i], windup)
@@ -572,8 +576,13 @@ end
 -- Fire lands where the player stood, wave after wave, faster each time. Keep moving.
 function tasks.Fire(p, a, t)
 	local windup = t.windup or C.Windup
-	say(p, "Leave the circles before they fill.")
 	for i = 1, t.count do
+		-- The outer lane is an escape route, not a place to wait out every wave.
+		while distance(a, a.center) > fireLimit() do
+			say(p, "Come closer to the dragon!")
+			coroutine.yield()
+		end
+		say(p, "Leave the circles before they fill.")
 		progress(p, a, i - 1, t.count)
 		local time = if a.practice then windup else windup * (1.15 - 0.3 * (i / t.count))
 		face(a)
@@ -818,11 +827,15 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			local deadline = a.returnAt
 			if not deadline or now >= deadline then
 				if deadline then
+					if a.practice then
+						Trial.clear(p)
+						return nil
+					end
 					a.hearts -= 1
 					p:SetAttribute("TrialHearts", a.hearts)
 					if a.hearts <= 0 then return "Fail" end
 				end
-				a.returnAt = now + C.ReturnSeconds
+				a.returnAt = now + (if a.practice then C.PracticeReturnSeconds else C.ReturnSeconds)
 				p:SetAttribute("TrialReturnAt", a.returnAt)
 			end
 			return nil

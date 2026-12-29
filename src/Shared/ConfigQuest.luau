@@ -16,6 +16,7 @@ return table.freeze({
 	TrialRadius = 19,
 	Leash = 33,
 	ReturnSeconds = 4, -- lose one heart per uninterrupted interval outside
+	PracticeReturnSeconds = 12, -- abandon the lesson without spending real hearts
 	BoundarySegments = 40,
 	FireEscape = 5, -- safe strip between the outermost flame and the edge
 	Windup = 1.8,
