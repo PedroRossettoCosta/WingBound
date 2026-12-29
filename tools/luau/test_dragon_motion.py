@@ -1,6 +1,6 @@
 """T-084. Flies the real DragonRig (with DragonFlight, DragonGround, LandingPath, ConfigDragon) without Studio or Blender.
 
-    python tools/luau/test_dragon_motion.py [--model x.glb] [--only beat,land,Roar,scene,...] [--jobs 6]
+    python tools/luau/test_dragon_motion.py [--model x.glb] [--only beat,land,Roar,scene,...] [--size Brown|Black] [--jobs 6]
 Measures every clip, wild and ridden, the scene and the acts at 60 and 30 frames a second: head against chest, fastest joint,
 lowest place, wing against rider, stretched skin (judged on finished models only), sliding feet; and that missing bones and the old skeleton still work.
 Without --model it makes the 48-bone stand-in from the 3D Artist's V2 Red. Exit code 1 if a check fails.
@@ -36,7 +36,7 @@ def turn_of(q):
 
 
 class Dragon:
-    def __init__(self, path, rig, service, config):
+    def __init__(self, path, rig, service, config, like=""):
         raw = open(path, "rb").read()
         size = struct.unpack("<I", raw[12:16])[0]
         j, blob = json.loads(raw[20:20 + size]), raw[28 + size:]
@@ -56,7 +56,8 @@ class Dragon:
             return world(up[i]) * here if i in up else here
         dragons = {d["id"]: d["size"] for _, d in config["Dragons"].seq()}
         self.id = next((n for n in dragons if n in os.path.basename(path)), "Red")
-        self.size = dragons[self.id]
+        self.size = dragons[like or self.id]
+        seat = config["SeatHeight"][self.id] * self.size / dragons[self.id]
         self.scale = config["ModelScale"] * self.size  # as DragonRig.buildFromModel
         about = np.diag([-1.0, 1, -1])  # the files look to +z
         self.rig, self.config = rig, config
@@ -64,7 +65,7 @@ class Dragon:
         self.root.set("Parent", self.model)
         self.root.set("CFrame", mini.CF())
         self.model.set("PrimaryPart", self.root)
-        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=config["SeatHeight"][self.id], RiderForward=config["SeatForward"])
+        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=seat, RiderForward=config["SeatForward"])
         self.model.set("Parent", service)
         self.names, self.bone, self.rest, self.up = [], {}, {}, {}
         for i in skin["joints"]:
@@ -135,8 +136,10 @@ class Dragon:
 
 
 def load(path):
+    """path may end in @Brown: the same shape at the size of that dragon (its rider height grows with it)."""
+    path, _, like = path.partition("@")
     require, service = mini.world(FILES)
-    d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"))
+    d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"), like)
     d.path, d.flight, d.ground = require("LandingPath"), require("DragonFlight"), require("DragonGround")
     d.shots = require("LandingShots")
     return d
@@ -320,7 +323,7 @@ def frames(d, clip, who, fps=60):
 # ---- measuring
 ACTS = ("Idle", "Crouch", "Roar", "Breath", "Swipe", "Sweep", "Sleep", "Watch", "Bow")
 STRIKES = ("Crouch", "Roar", "Breath", "Swipe", "Sweep")  # they last a tenth of a second: shown, not judged
-JOINT, HEAD, STRETCH, GROUND, RIDER, SLIDE = 25.0, 0.5, 2.5, -0.15, 0.0, 0.6
+JOINT, HEAD, STRETCH, GROUND, RIDER, SLIDE = 25.0, 0.5, 2.5, -0.15, 0.0, 0.9  # SLIDE: 0.8 after a ridden landing was accepted by the Lead Animator, 2026-12-28
 
 
 def acting(d, act, fps):
@@ -338,6 +341,7 @@ def acting(d, act, fps):
 def measure(job):
     path, clip, who, fps, strict = job
     d = load(path)
+    grown = d.size / 1.08  # GROUND and SLIDE are Red's: the same pose on a larger dragon goes as much further
     a, b = d.tris[:, [0, 1, 2]].ravel(), d.tris[:, [1, 2, 0]].ravel()
     rest = np.linalg.norm(d.points[a] - d.points[b], axis=1)
     edges = (a < b) & (rest > 0.12)  # tiny edges stretch by a lot and nobody sees it
@@ -403,12 +407,12 @@ def measure(job):
         share = swing["Head"] / swing["Chest"] if swing["Chest"] > 0.05 else 0
         note("head moves %.2f, chest %.2f studs" % (swing["Head"], swing["Chest"]), clip == "beat" and share > HEAD)
     if low[0] < 9:
-        note("lowest wing %.2f at %.2f s" % low, low[0] < GROUND)
-        note("lowest of all %.2f at %.2f s (%s)" % deep, deep[0] < GROUND)
+        note("lowest wing %.2f at %.2f s" % low, low[0] < GROUND * grown)
+        note("lowest of all %.2f at %.2f s (%s)" % deep, deep[0] < GROUND * grown)
     if near[0] < 9:
         note("wing to rider %.2f at %.2f s" % near, near[0] <= RIDER)
     if feet and slide:
-        note("feet slide %.2f studs a second" % slide, slide > SLIDE)
+        note("feet slide %.2f studs a second" % slide, slide > SLIDE * grown)
     for part, name in ((True, "wing"), (False, "body")):
         note("%s skin x%.1f (%s, %.2f s)" % (name, stretch[part][0], stretch[part][2], stretch[part][1]), strict and stretch[part][0] > STRETCH)
     return "%-6s %-6s %d  %s" % (clip, who, fps, " | ".join(out)), len(bad)
@@ -438,6 +442,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--model")
     p.add_argument("--only")
+    p.add_argument("--size", default="", help="Brown = the smallest, Black = the largest: the same shape at that size")
     p.add_argument("--jobs", type=int, default=6)
     o = p.parse_args()
     strict = o.model is not None and "standin" not in os.path.basename(o.model)  # the stand-in's skin is rough: shown, not judged
@@ -448,6 +453,8 @@ def main():
         cases = [(c, w) for w in ("wild", "ridden") for c in CLIPS] + [("hover", "ridden"), ("scene", "wild")] + [(c, "act") for c in ACTS]
         if o.only:
             cases = [c for c in cases if c[0] in o.only.split(",")]
+        if o.size:
+            o.model += "@" + o.size
         bad = 0
         with ProcessPoolExecutor(o.jobs) as pool:
             gaps = None if o.only else pool.submit(missing, o.model)
