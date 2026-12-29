@@ -325,3 +325,9 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Owned directory: card code in `src/Client/Controllers/QuestController.luau`, card values in `src/Shared/ConfigUI.luau`
 - Spec: the cards "Your first year begins again", "Name your dragon", the trial warning and choice, and "To be continued" look plain: text floating in a big empty box. Same style as the HUD, clear for children, thumb-size buttons on a 667x375 phone, short appear animation. No new pictures, no ForgeGUI. Names, texts and what the buttons send stay the same. Do not touch the swipe countdown (T-037).
 - Fallback task: none
+
+### T-091: Leaving a fire circle must never end the trial
+- Status: doing. Owner: Developer. From Pedro playing Demo 4 (2026-12-29): "on the black dragon test but when i left the circle before it filled it still counted as a death and lost all my hearts".
+- Likely cause (read in the code, not reproduced): `TrialService` returns "Fail" the moment the player is more than `Leash` (33 studs) from the clearing's centre, with no warning. Fire circles land where the player stands, up to 10 waves, so escaping them drives the player over that line.
+- Wanted: stepping out never fails at once. Clear words ("Come back to the dragon!") and a visible edge, a few seconds to return, at most one heart lost per timeout, never all. Fire circles and their escape room stay inside the clearing. Leaving for good still ends the trial. Fire judged fairly for a player who was out when the circle filled on their screen (ping), the same size drawn as judged.
+- Done when: an offline test reproduces the old instant fail, then shows running straight out of every wave of Black's trial costs no heart; all six dragons and the Bond phase checked.
