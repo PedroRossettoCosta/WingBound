@@ -73,4 +73,4 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-089:** first full film passed by the Lead Animator (agent/lead-animator b988e05), the Art Director sent it back for size and framing (player not visible, dragon too small in the frame). Not merged: wings can enter a pine's space on some paths (Rook), chest and a hind foot dip 0.25 studs at the landing (Kestrel). Offline only, Red stand-in.
 - **T-085 follow-up:** ridden landings must pass `drive.left` (Developer).
 - **T-085 follow-up:** `drive.left` done on agent/developer a55e614, matches at 30 and 60 Hz offline. The animators' motion test still fails 5 slide/clipping checks on the stand-in; nothing merges until it passes.
-- **T-090:** Engineer adds a check for names used before they are declared (mini.py cannot see them).
+- **T-090:** done and merged: `python tools/luau/check_names.py` before every push; the demo branch and both dragon branches are clean.
