@@ -1,6 +1,7 @@
 --!strict
 -- What a dragon does with its body when the server gives it an Act. Numbers only: DragonRig turns them into joints.
--- Model attributes: Act (name), ActAt (server time of the HIT), ActFor (seconds of windup before it).
+-- Model attributes: Act (name), ActAt (server time of the HIT), ActFor (seconds of windup before it),
+-- ActHold (seconds of ActFor in which a held strike stands still at its peak; missing or 0 = none).
 -- Land = the touch-down after a flight; a take-off crouch comes from DragonActs.crouch.
 -- Strikes play around ActAt and end in the idle by themselves; Sleep, Watch and Bow last until Act changes.
 -- Unknown or empty Act = idle.
@@ -10,6 +11,7 @@ local DragonActs = {}
 DragonActs.WINDUP = 1.2 -- if ActFor is missing
 DragonActs.HOLD = 0.35 -- the held pose starts this long before the hit
 DragonActs.RECOVER = 0.5
+DragonActs.TENSION = 2.2 -- how much a held strike trembles just before it leaves
 
 -- Angles in degrees, lengths as a share of the hip height. Everything not named is 0 (chest: 1).
 --   pitch (+ front up), yaw (+ left), roll (+ right side up), drop, fwd: the body, turning on its hind feet
@@ -99,7 +101,7 @@ local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
-local function strikePose(name: string, t: number, windup: number): Pose?
+local function strikePose(name: string, t: number, windup: number, held: number): Pose?
 	local act = STRIKES[name]
 	local keys = act.keys
 	local last = keys[#keys].at :: number
@@ -108,8 +110,10 @@ local function strikePose(name: string, t: number, windup: number): Pose?
 		return nil
 	end
 	-- a very short windup keeps the order: windup, hold, strike
-	local hold = math.min(DragonActs.HOLD, windup * 0.45)
+	held = math.clamp(held, 0, windup * 0.8)
+	local hold = math.min(DragonActs.HOLD, (windup - held) * 0.45)
 	local strike = math.min(act.strike, hold * 0.5)
+	hold += held -- the peak comes sooner and lasts longer; the strike itself stays as fast
 	local function when(at: number | string): number
 		return if at == "coil" then -hold elseif at == "go" then -strike else at :: number
 	end
@@ -123,7 +127,9 @@ local function strikePose(name: string, t: number, windup: number): Pose?
 			elseif key.at ~= "go" then
 				k = smooth(k)
 			end
-			return mix(from, key.pose, k)
+			local pose = mix(from, key.pose, k)
+			if held > 0 and key.at == "go" then pose.shake += DragonActs.TENSION * k * k end
+			return pose
 		end
 		from, fromAt = key.pose, at
 	end
@@ -161,7 +167,7 @@ function DragonActs.newState(): State
 end
 
 -- The pose to show now, or nil for the plain idle. `state` remembers what was shown, so a change of Act never pops.
-function DragonActs.sample(state: State, act: string, at: number?, windup: number?, time: number): Pose?
+function DragonActs.sample(state: State, act: string, at: number?, windup: number?, time: number, held: number?): Pose?
 	local strike = STRIKES[act] ~= nil and at ~= nil
 	local length = math.max(windup or DragonActs.WINDUP, 0.1)
 	local key = if strike then act .. tostring(at) elseif LASTING[act] then act else ""
@@ -181,7 +187,7 @@ function DragonActs.sample(state: State, act: string, at: number?, windup: numbe
 	end
 	local pose: Pose? = nil
 	if strike then
-		pose = strikePose(act, time - at :: number, length)
+		pose = strikePose(act, time - at :: number, length, held or 0)
 	elseif key ~= "" then
 		pose = lastingPose(act, time)
 	end
