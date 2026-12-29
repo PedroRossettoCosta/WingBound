@@ -1,14 +1,17 @@
-# Black test model: Blender fix list (3D Artist)
+# Black V4: repair and rig (3D Artist)
 
-**Do not start until Pedro has said yes to the shape.** Blender only, no ForgeGUI. Source (keep a copy, work on another): `C:/Users/USER/Documents/Roblox Games/WingBound-dev/dragon-models/black/black_v4_model.glb` (15,542 triangles, 1 mesh, no skin). Target: `black_concept_3.png` beside it and the Black sheet in `dragon-v4-black-red.md`. Keep shape, proportions and legs.
+**Pedro approved the look as it is** ("the appearance is perfect", 2026-12-29). Change nothing you can see: no new skin, colours, scales, snout, teeth, proportions or textures.
 
-In this order:
-1. **Matte hide:** metalness 0 everywhere; roughness 0.75 to 0.85 (plates 0.6, claws and horns 0.5, eyes 0.1). Check the metallic-roughness map: the plastic shine likely comes from it.
-2. **Scales and plates:** bring back big overlapping scales in normal and colour maps (sizes in "Detail for giants"), big back, shoulder and haunch plates as raised shapes, cold blue-grey `#6B7885` on scale edges, restore the pink-grey shoulder scar.
-3. **Head:** clean snout surface and nostrils (no lumps), closed-gum jaw line with separate pointed teeth, brow shelf, real eyeball with amber `#FFAA22` iris and lids.
-4. **Wing roots and membrane:** close holes, delete loose triangles and shards (seen above the back under the near wing) and hidden inside faces; clean the scalloped edge.
-5. **Tail straight** along the centre line, blades level; make left and right legs match the same stance.
-6. **Saddle gap:** remove or lower spines at the neck base, about 6 x 8 studs at full size (back 52).
-7. Smooth visible facets on head, horns and claws; stay inside the mesh limits you found, splitting into parts if needed.
+Source: `C:/Users/USER/Documents/Roblox Games/WingBound-dev/dragon-models/black/black_v4_model.glb` (15,542 triangles, 1 mesh, no skin). **Work on a copy; the original stays untouched.** Blender only, no ForgeGUI.
 
-**Send me:** front, side, head close-up, wing root, foot, wings-hidden side, and one beside a 5.2 player, in flat light and in low warm light.
+## 1. Repair (only what is broken or blocks the skeleton)
+- Holes, loose triangles and shards at the wing roots (seen above the back under the near wing); delete hidden inside faces there.
+- Tail straight along the centre line in the rest pose.
+- Jaw separable from the skull and each leg separable from the belly and the other legs, so they can bend without pulling neighbours.
+- Clean loops at the joints (neck, tail, wing elbow and wrist, knees, ankles, front elbows and wrists). Keep UVs and textures.
+
+## 2. Skeleton
+The 48 bones and names of `docs/dragon-v3-plan.md`. Saddle seat at the neck base, weighted to `Chest`. No wing weights on the haunches. Legs: thigh, shin, long foot (`_Foot`); there is no toe bone, so check toes against the ground when the ankle bends. Size at the back: **36 studs**. Check the current mesh and bone limits you found before exporting; split into parts only if needed, with no visible seam.
+
+## 3. Show me
+Before and after side by side, same camera and light: front, side, head close-up, wing root, legs, beside a 5.2 player. Then the deform test: wings up, down, folded; neck, tail, jaw, knees and elbows bent. No tears, no see-through skin.

@@ -14,7 +14,7 @@ Companion to `dragon-v4-black-red.md`; same rules. Targets: `green.png`, `brown.
 
 **Test:** fill each side view solid black, 50 px high, shuffled. Each must be named at once.
 
-## Green: the forest serpent (`L` 95, back 31)
+## Green: the forest serpent (`L` 64, back 21)
 | Part | Build |
 | --- | --- |
 | Proportions | Head L/8, neck 0.27 L, trunk 0.20 L, tail 0.45 L. Slim waist, long fine legs bent ready to spring. Span 1.8 L. |
@@ -27,7 +27,7 @@ Companion to `dragon-v4-black-red.md`; same rules. Targets: `green.png`, `brown.
 
 **Ours, not the picture:** tail ends in a fan of three leaf-shaped fins (picture: plain spiked tail); crown spikes in two ringed rows rather than one fan; dark bark-like stripes across neck and tail; pale sand belly stripe; one notch in the left frill.
 
-## Brown: the rock brute (`L` 80, back 26)
+## Brown: the rock brute (`L` 49, back 16)
 | Part | Build |
 | --- | --- |
 | Proportions | Head L/6.5, neck 0.17 L, trunk 0.26 L, tail 0.40 L. Widest body of the six, short thick legs, big feet, humped shoulders. Span 1.6 L. |
@@ -40,7 +40,7 @@ Companion to `dragon-v4-black-red.md`; same rules. Targets: `green.png`, `brown.
 
 **Ours, not the picture:** the whole build (picture is slim with a long whip tail and thin spikes): short, broad, ram horns, stone club tail. Keep only the earthy grey-brown hide and the glowing amber wing skin.
 
-## White: the frost runner (`L` 145, back 47)
+## White: the frost runner (`L` 95, back 31)
 | Part | Build |
 | --- | --- |
 | Proportions | Head L/8.5, neck 0.22 L, trunk 0.23 L, tail 0.43 L. Lean, athletic, long legs, hip as high as the shoulder. Span 2.0 L, narrow. |

@@ -2,20 +2,20 @@
 
 Replaces the look of `dragon-v3-look.md`. The 48-bone skeleton and the motion stay. **Pedro's six photos are the reference for all six dragons** (they replace the old concept pictures). They guide mood, build and skin, never a copied design.
 
-## Sizes (Pedro, 2026-12-29: replaces every earlier number)
+## Sizes (Pedro, 2026-12-29: 3x to 7x; replaces 5x/8x/10x and everything earlier)
 
 ![sizes](dragon-sizes.png)
 
-Back height standing, against a player of 5.2 studs. The other columns follow today's proportions (±10%); the build sheets' own proportions win.
+Back height standing, against a player of 5.2 studs. The other columns are estimates from V2 proportions (±10%); an approved model's own proportions win.
 
 | Dragon | Times player | Back | Head top | Nose to tail `L` | Wing span | Front foot | Main claw | Eye |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Brown | 5x | 26 | 36 | 80 | 130 | 8 | 2.5 | 1.2 |
-| Green | 6x | 31 | 42 | 95 | 170 | 8 | 2.5 | 1.0 |
-| Navy | 7x | 36 | 49 | 110 | 200 | 9 | 3 | 1.2 |
-| Red | 8x | 42 | 57 | 125 | 240 | 12 | 4 | 1.5 |
-| White | 9x | 47 | 64 | 145 | 290 | 12 | 4 | 1.4 |
-| Black | 10x | 52 | 71 | 160 | 290 | 13 | 4.5 | 1.7 |
+| Brown | 3x | 16 | 22 | 49 | 80 | 5 | 1.5 | 0.8 |
+| Green | 4x | 21 | 29 | 64 | 115 | 5.5 | 1.7 | 0.7 |
+| Navy | 5x | 26 | 36 | 80 | 145 | 6.5 | 2 | 0.9 |
+| Red | 5.5x | 29 | 40 | 89 | 170 | 8 | 2.8 | 1.0 |
+| White | 6x | 31 | 42 | 95 | 190 | 8 | 2.7 | 0.9 |
+| Black | 7x | 36 | 49 | 110 | 200 | 9 | 3 | 1.2 |
 
 A player's head reaches about the top of the big dragons' foot and claws.
 
@@ -49,7 +49,7 @@ Every leg is a clear zig-zag, never a soft post.
 | Thigh | Thick muscle from the hip (hip at about 0.85 of back height), running forward and down. |
 | Knee | Points **forward**, clearly bent (about 100 to 120 degrees), outside the belly line. Kneecap bulge and skin folds. |
 | Shin | Runs back and down, thinner, tendon visible. |
-| Ankle | **Raised**, points backward, 0.25 to 0.3 of back height above the ground (7 to 16 studs: over a player's head). Bony heel. |
+| Ankle | **Raised**, points backward, 0.25 to 0.3 of back height above the ground (4 to 11 studs). Bony heel. |
 | Long foot | Slopes down and forward from the ankle, about 0.7 of thigh length. |
 | Toes | Only the toes and their pads touch the ground; 4 spread toes with knuckles, plus claws. |
 

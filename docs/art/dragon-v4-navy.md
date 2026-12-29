@@ -1,6 +1,6 @@
 # T-094 Build sheet: Navy
 
-Same rules as the other sheets; sizes, legs and close/far detail in `dragon-v4-size-and-realism.md`. Target: `navy.png` in `C:\Users\USER\Documents\Roblox Games\WingBound-dev\dragon-photos\`. **Out of git. It carries an artist's mark: look only; never trace it, project it or feed it to any tool.** Colours are picked by eye. `L` = 110 studs, back 36, wing span about 200.
+Same rules as the other sheets; sizes, legs and close/far detail in `dragon-v4-size-and-realism.md`. Target: `navy.png` in `C:\Users\USER\Documents\Roblox Games\WingBound-dev\dragon-photos\`. **Out of git. It carries an artist's mark: look only; never trace it, project it or feed it to any tool.** Colours are picked by eye. `L` = 80 studs, back 26, wing span about 145.
 
 ## Navy: the blade dragon
 | Part | Build |
