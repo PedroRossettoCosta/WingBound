@@ -166,7 +166,7 @@ end
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local at, dt, first = state.body.at, air.dt, state.soft.brake == nil
 	local turns: { [string]: CFrame } = {}
-	local left = if air.left > 0 then air.left else math.huge -- in the air there is always time left; 0 = nobody knows
+	local left = air.left
 	state.high = math.max(0, state.high + air.climb * dt)
 
 	-- What kind of flight is this?
@@ -270,8 +270,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	end
 
 	-- Tail: the wave runs out through it, growing; it follows the way the body went, and steers.
-	local bodyWhole = bodyTurn.Rotation * hips
-	local before = CFrame.identity
+	-- every segment is held against the calm trunk, so the swing of the hips bends it at its root and does not tip it over
+	local calmTrunk = trunkTurns(0).Rotation
+	local before = bodyTurn.Rotation * hips
 	local heading, aim = air.yaw, trunk
 	local leap = 1 - smooth((air.since - 0.2) / 0.7)
 	local side, sink = 0, 0
@@ -286,9 +287,10 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		sink += math.clamp(state.trailPitch[i] - aim, -0.3, 0.3)
 		heading, aim = state.trailYaw[i], state.trailPitch[i]
 		local down = rad(mix(mix(FLY.TailDown, 0, dive), FLY.BrakeTail, math.max(brake, hover * 0.5))) * mix(0.4, 1.1, k) - rad(FLY.LeapTail) * leap * (1 - k)
-		local beat = rad(mix(FLY.TailBeat[1], FLY.TailBeat[2], k)) * wave(FLY.LiftLate + FLY.WaveLate * (1 + i * FLY.TailLate)) * deep
+		local beat = rad(mix(FLY.TailBeat[1], FLY.TailBeat[2], k)) * wave(FLY.LiftLate + FLY.WaveLate + FLY.TailLate * i) * deep
 		local idle = rad(FLY.TailIdle) * k * sin(air.time * 1.5 - i * 0.6)
 		local whole = turned(side - bend * rad(FLY.Rudder) * k + idle, down + beat + sink - state.tailDown[i] * FLY.TailStraight, -bankSpeed * rad(FLY.TailTwist) * k)
+		whole = calmTrunk * whole
 		turns[name] = before:Inverse() * whole
 		before = whole
 	end
