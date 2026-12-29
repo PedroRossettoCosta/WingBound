@@ -41,6 +41,7 @@ export type State = {
 	sailing: boolean, turnover: number, -- beats or seconds left before it changes between beating and sailing
 	high: number, -- studs climbed since the leap
 	soft: { [string]: Soft },
+	left: number, shown: { [string]: number }, ground: number, -- see carried; ground: last known, seen from the root
 	trailYaw: { number }, trailPitch: { number }, -- where each tail segment still points
 	wings: { Wing }, legs: { Leg },
 	neck: { string }, neckUp: { number }, neckLong: { number },
@@ -78,6 +79,26 @@ local function follow(state: State, name: string, goal: number, fast: number, dt
 	return s.x
 end
 
+-- A value that hangs on the seconds left until the touch-down. Those may jump, when a landing is asked for close to
+-- the ground or broken off: then it goes on from where it was and the difference dies away. Without a jump it is `goal`.
+local function carried(state: State, name: string, goal: number, jumped: boolean, dt: number): number
+	local s = state.soft[name]
+	if not s then
+		s = { x = 0, v = 0 } -- x: how far it still is from the goal
+		state.soft[name] = s
+	end
+	if jumped then
+		s.x, s.v = (state.shown[name] or goal) - goal, 0
+	elseif s.x ~= 0 then
+		local k = (s.v + FLY.CarryOver * s.x) * dt
+		local fade = math.exp(-FLY.CarryOver * dt)
+		s.x, s.v = (s.x + k) * fade, (s.v - FLY.CarryOver * k) * fade
+		if math.abs(s.x) < 1e-4 then s.x, s.v = 0, 0 end
+	end
+	state.shown[name] = goal + s.x
+	return goal + s.x
+end
+
 -- never much more than `top`, reached softly
 local function under(angle: number, top: number): number
 	local over = angle - top
@@ -100,6 +121,7 @@ function DragonFlight.new(body: Body): State
 		body = body, beats = 0, phase = 0,
 		hz = FLY.Beat * body.size ^ -FLY.BeatBySize, deep = body.size ^ FLY.DepthBySize,
 		flown = false, diving = 0, sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
+		left = math.huge, shown = {}, ground = 0,
 		trailYaw = {}, trailPitch = {}, wings = {}, legs = {},
 		neck = {}, neckUp = {}, neckLong = {}, tail = {}, tailDown = {}, tailEnd = Vector3.zAxis,
 	}
@@ -188,6 +210,10 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local turns: { [string]: CFrame } = {}
 	local left = air.left
 	state.high = math.max(0, state.high + air.climb * dt)
+	local known = state.left
+	local jumped = not first and left ~= known and (left == math.huge or known == math.huge or math.abs(known - dt - left) > FLY.CarryFrom)
+	state.left = left
+	local heaving = carried(state, "heaving", smooth(left / 0.35), jumped, dt)
 
 	-- What kind of flight is this?
 	if math.abs(air.pitch) > 0.04 or math.abs(air.roll) > 0.04 then state.flown = true end
@@ -250,7 +276,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	trunkGoal = mix(trunkGoal, rad(FLY.HoverUp), hover * (1 - flare))
 	trunkGoal = mix(trunkGoal, rad(FLY.BrakeUp), brake)
 	local trunk = follow(state, "trunk", trunkGoal, 5, dt)
-	local missingPitch = mix(rad(FLY.CruiseUp) * (1 - dive), trunk - air.pitch, level) * smooth(left / 0.5)
+	local missingPitch = mix(rad(FLY.CruiseUp) * (1 - dive), trunk - air.pitch, level) * carried(state, "pitching", smooth(left / 0.5), jumped, dt)
 	trunk = air.pitch + missingPitch
 	-- the rider leans with Body, so chest, hips and tail take a part of it
 	local bodyPitch = missingPitch * mix(FLY.BodyShare, FLY.StoopBody, tuck)
@@ -263,7 +289,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	mid = mid:Lerp(Vector3.new(0, ConfigDragon.TurnHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, bodyPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
-		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * smooth(air.left / 0.35) * rise * beat, 0)
+		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * heaving * rise * beat, 0)
 		local chest = turned(rad(FLY.ChestTurn) * bend, restPitch + rad(FLY.ChestBeat) * wave(FLY.LiftLate) * deep * beat
 			+ rad(mix(mix(0, FLY.ChestDive, dive * (1 - ridden)), FLY.ChestBrake, brake)), missingRoll * (1 - FLY.BodyRoll))
 		return CFrame.new(shift) * whole, CFrame.new(0, FLY.ChestHeave * rise * beat, 0) * chest
@@ -330,10 +356,15 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local leap = 1 - smooth((air.since - 0.2) / 0.7)
 	local side, sink = 0, 0
 	-- Before the touch-down no segment may reach into the ground: it curls up as the ground comes near.
-	local guard = smooth((FLY.TailGuardFrom - left) / 0.4)
+	local guard = carried(state, "guard", smooth((FLY.TailGuardFrom - left) / 0.4), jumped, dt)
 	-- how far below the root it is a moment later, from what is left to fall
 	local soon = math.max(left - mix(FLY.TailAhead, FLY.TailAheadRidden, level), 0)
-	local ground = if guard > 0 then -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon), level) else 0
+	if left < math.huge then
+		state.ground = -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon), level)
+	else
+		state.ground -= air.climb * dt -- broken off: it stays where it was
+	end
+	local ground = state.ground
 	local lean = CFrame.Angles(air.pitch, 0, 0)
 	local place = if #state.tail > 0 then at.Body + bodyTurn * (at.Hips - at.Body) + bodyTurn.Rotation * (turns.Hips * (at.Tail1 - at.Hips)) else Vector3.zero
 	for i, name in state.tail do
@@ -374,7 +405,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	-- Wings, seen from the chest. Close to the ground no tip may beat into it.
 	-- A ridden dragon sinks slowly at the end and is low long before the touch: there the height counts, not the time.
 	local size = state.body.size
-	local close = mix(smooth((0.9 - left) / 0.4), 1 - smooth((riddenHeight(left) / size - FLY.LowHeight[1]) / (FLY.LowHeight[2] - FLY.LowHeight[1])), level)
+	local close = carried(state, "close", mix(smooth((0.9 - left) / 0.4), 1 - smooth((riddenHeight(left) / size - FLY.LowHeight[1]) / (FLY.LowHeight[2] - FLY.LowHeight[1])), level), jumped, dt)
 	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), close)
 	local strength = deep * (1 + FLY.ClimbDepth * math.max(climb, hover, brake * 0.6) + 0.15 * effort)
 	local inward = math.clamp(bend / 1.2, -1, 1)
@@ -420,14 +451,15 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 
 	-- Legs: they trail with bent knees and loose feet, late; before the touch-down they reach for the ground.
 	local tucked = smooth((air.since - 0.12) / 0.9)
-	local reach = smooth((FLY.ReachFrom - left) / FLY.ReachTime)
+	local reach = carried(state, "reach", smooth((FLY.ReachFrom - left) / FLY.ReachTime), jumped, dt)
+	local stretch = carried(state, "stretch", smooth(left / 0.3), jumped, dt)
 	local hang = follow(state, "hang", math.max(hover, brake * 0.6), 3, dt)
 	for _, leg in state.legs do
 		local n = if leg.front then FLY.ForeLeg else FLY.HindLeg
 		local function joint(i: number, late: number): CFrame
 			local away = mix(n[i], n[i] * FLY.HangShare, hang) * tucked
 			local swing = rad(FLY.LegSwing) * (0.5 + 0.5 * i) * wave(late + leg.late) * deep * tucked
-			local goal = n[i + 3] * smooth(left / 0.3)
+			local goal = n[i + 3] * stretch
 			local out = if i == 1 then rad(FLY.LegSide) * math.clamp(bend, -1, 1) * tucked else 0
 			return CFrame.Angles((rad(away) + swing) * (1 - reach) + rad(goal) * reach, 0, out * (1 - reach))
 		end

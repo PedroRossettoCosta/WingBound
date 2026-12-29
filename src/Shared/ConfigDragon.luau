@@ -70,6 +70,7 @@ return {
 		Close = 0.6, DiveClose = 0.95, InnerFold = 0.25, TurnLift = 8, LowUp = 14, LowHeight = table.freeze({ 4, 7 }), -- fingers, turns, close to the ground (ridden: all of it below the first height, none above the second, studs at size 1)
 		Billow = 13, TipBend = 17,
 		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
+		CarryOver = 6, CarryFrom = 0.15, -- a landing asked for low or broken off: how fast the pose changes, seconds of jump that count
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
 		TailGuardFrom = 2, SinkShare = 0.35, TouchSink = 5, TailRoom = table.freeze({ 2.2, 1.1 }), TailEnd = 1.2, TailCurl = 0.6, TailAhead = 0.12, TailAheadRidden = 0.2, TailSoft = 24, -- the tail stays above the ground: root and tip of it, studs
 		-- the dive of a ridden dragon: from this slope on, a short lift first (seconds, degrees), then nose, trunk and neck down
