@@ -331,3 +331,20 @@ Studio turn order: QA (T-001), Developer (T-003), Animator (T-010), Developer (T
 - Likely cause (read in the code, not reproduced): `TrialService` returns "Fail" the moment the player is more than `Leash` (33 studs) from the clearing's centre, with no warning. Fire circles land where the player stands, up to 10 waves, so escaping them drives the player over that line.
 - Wanted: stepping out never fails at once. Clear words ("Come back to the dragon!") and a visible edge, a few seconds to return, at most one heart lost per timeout, never all. Fire circles and their escape room stay inside the clearing. Leaving for good still ends the trial. Fire judged fairly for a player who was out when the circle filled on their screen (ping), the same size drawn as judged.
 - Done when: an offline test reproduces the old instant fail, then shows running straight out of every wave of Black's trial costs no heart; all six dragons and the Bond phase checked.
+
+Pedro, 2026-12-29: "For the dragon test that we have to block with the circle timing, we can vary the speeds so it doesnt seems so monotonous, for the unblockable attacks i want to have a red flash like there is in sekiro like a big letter above the enemies head to indicate you cant block it, also i want to change completely the dragon models, they look like children toys and way too small, i want the smallest to be bigger than the biggest one we have rn, thus leaeding the other ones to be huge"
+
+### T-092: Block rhythm with varied speeds
+- Status: doing. Numbers: Balance. Code: Developer. Files: `TrialService`, `ConfigQuest`; ring drawing in `TimingRing` (UI Designer) only if needed.
+- Within one chain the ring must close at clearly different speeds: slow heavy, normal, quick, a held one that waits before it falls, quick doubles. Named patterns per dragon, never the same one twice in a row. Brown gentle, Black wildest.
+- The dragon's wind-up, ring, ground mark and sound always tell the same time. Every hit stays fair for a child on a phone: Balance sets the shortest allowed time and checks success rates.
+
+### T-093: Red danger sign for attacks you cannot block
+- Status: doing. Sign: UI Designer. Code: Developer. Used for the Captain's sweep (`NpcSweep`) and every dash-only dragon attack.
+- A short red flash and one big red symbol above the attacker's head, with its own sound, the moment the attack starts; readable at phone size and at any camera angle, also for colour-blind players (shape and sound, not colour alone).
+- Our own WingBound rune, not the sign or sound of another game. Red now means "cannot block, dash" everywhere: the orange dash cues change to it; fire circles and the Sneak trial must stay easy to tell apart.
+
+### T-094: New dragon models, realistic and huge
+- Status: waiting for Pedro's reference photos and choice of tool. Replaces the look of T-083 and T-088 (Red V3 round 1 stops); the 48-bone skeleton and the motion stay.
+- Sizes: the smallest new dragon stands taller than today's Black (1.24). First proposal, in today's size numbers: Brown 1.5, Green 1.7, Navy 1.9, Red 2.2, White 2.6, Black 3.2. Art Director confirms with a size sheet beside a player; Lead Animator lists what must grow with them (clearings, trees, landing paths, camera, seats, attack marks, saddle, flight room).
+- Reference photos guide mood, build and skin. Do not copy a design from a film or game; the photos stay out of git.
