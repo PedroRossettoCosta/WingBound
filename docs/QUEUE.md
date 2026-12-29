@@ -372,3 +372,4 @@ Pedro, 2026-12-29: "For the dragon test that we have to block with the circle ti
 
 ### New dragon sizes (Pedro, 2026-12-29, replaces 5x/8x/10x)
 Pedro: "maybe that is too big hahaahah, do the smallest 3x bigger than us, the medium 5x, and the biggest 7x". Height at the back, player 5.2 studs: Brown 3x (16), Green 4x (21), Navy 5x (26), Red 5.5x (29), White 6x (31), Black 7x (36).
+- **Black V4 look approved by Pedro 2026-12-29:** "but the appearance is perfect". Only repairs and bones from here, nothing that changes the look. The other five follow this quality; their ForgeGUI cost still needs his OK.
