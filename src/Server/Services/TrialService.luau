@@ -29,6 +29,7 @@ type Attempt = {
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
 	failed: boolean, practice: boolean, missed: number?, -- when the practice try went wrong
 	props: {Instance}, glow: Highlight,
+	returnAt: number?, sampleFire: (() -> ())?,
 	strikeAt: number?, -- server time of the newest hit
 	landAt: number?, roared: boolean, -- server time of the touchdown; nil while it circles
 }
@@ -114,12 +115,11 @@ function Trial.clear(p: Player)
 		a.glow:Destroy()
 		if a.dragon.Parent then
 			act(a.dragon, nil)
-			a.dragon:PivotTo(a.home)
+			-- Keep the committed approach and final facing when a player leaves mid-dive.
+			if not a.landAt or a.landAt <= workspace:GetServerTimeNow() then a.dragon:PivotTo(a.home) end
 			a.dragon:SetAttribute("LandFor", nil)
 			if not a.landAt then
 				land(a.dragon, a.home, nil) -- nobody came: it settles down again
-			elseif a.landAt > workspace:GetServerTimeNow() then
-				a.dragon:SetAttribute("LandCF", a.home)
 			end
 		end
 		if busy[a.index] == p then busy[a.index] = nil end
@@ -127,7 +127,7 @@ function Trial.clear(p: Player)
 	end
 	active[p] = nil
 	p:SetAttribute("TrialWarning", false)
-	for _, name in {"TrialCue", "TrialHearts", "TrialDone", "TrialGoal", "TrialCard", "TrialPractice"} do
+	for _, name in {"TrialReturnAt", "TrialCue", "TrialHearts", "TrialDone", "TrialGoal", "TrialCard", "TrialPractice"} do
 		p:SetAttribute(name, nil)
 	end
 	p:SetAttribute("TrialChoosing", false)
@@ -431,20 +431,35 @@ local function burn(p: Player, a: Attempt, count: number, windup: number): () ->
 	for i = 1, count do
 		local offset = if i == 1 then Vector3.zero
 			else CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * rng:NextNumber(1.3, 1.9)
-		points[i] = floorAt(a, a.position + offset)
+		local aim = (a.position + offset - a.center) * FLAT
+		local limit = C.Leash - C.FireRadius - C.FireEscape
+		if aim.Magnitude > limit then aim = aim.Unit * limit end
+		points[i] = floorAt(a, a.center + aim)
 		fireball(a, points[i], windup)
 	end
 	showRemote:FireAllClients(p, "Fire", {at = workspace:GetServerTimeNow() + windup, lead = windup, points = points})
-	local lit = os.clock() + windup + C.FireDelay
-	local burning = false
-	-- Call every tick; returns true once when the player stands in it at the moment it lights.
-	return function(): boolean
-		if burning or os.clock() < lit then return false end
-		burning = true
+	local lit = os.clock() + windup
+	local burned = false
+	-- Sample independently of the task coroutine (it may be waiting for a swipe
+	-- or for the player to return). Once clear, stepping back cannot undo it.
+	a.sampleFire = function()
+		local now = os.clock()
+		if now < lit then return end
 		for _, point in points do
-			if distance(a, point) <= C.FireRadius then return true end
+			if distance(a, point) <= C.FireRadius then
+				if now >= lit + C.FireDelay then
+					burned = true
+					a.sampleFire = nil
+				end
+				return
+			end
 		end
-		return false
+		a.sampleFire = nil
+	end
+	return function(): boolean
+		local result = burned
+		burned = false
+		return result
 	end
 end
 
@@ -480,11 +495,11 @@ function tasks.Attacks(p, a, t)
 			clean = attack(p, a, dash, windup, window, false, false)
 			if fire then
 				local burned = false
-				local untilTime = os.clock() + 0.45
+				local untilTime = os.clock() + 0.35 + C.FireDelay - C.SwipeDelay + C.Tick
 				repeat
 					burned = fire() or burned
 					coroutine.yield()
-				until os.clock() >= untilTime
+				until os.clock() >= untilTime and not a.sampleFire
 				if burned and clean then tell(p, "Wrong", "Step out of the fire!", false) end
 				clean = clean and not burned
 			end
@@ -756,6 +771,7 @@ local function begin(p: Player, a: Attempt)
 	p:SetAttribute("TrialHearts", a.hearts)
 	p:SetAttribute("TrialWarning", false)
 	a.phase = "Run"
+	showRemote:FireClient(p, p, "Boundary", a.center)
 	a.run = coroutine.create(function()
 		act(a.dragon, "Roar", workspace:GetServerTimeNow() + 0.6, 0.6)
 		say(p, trial.title)
@@ -791,6 +807,30 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 	end
 	a.position, a.character = position, character
 	local away = (position - a.center).Magnitude
+	if a.sampleFire then a.sampleFire() end
+	if a.phase == "Run" or a.phase == "Bond" then
+		-- Use the same horizontal plane as the fire marks. Suspend the task
+		-- outside so a timeout cannot stack with an attack or advance a wave.
+		if distance(a, a.center) > C.Leash then
+			a.holding = nil
+			p:SetAttribute("BondReady", false)
+			local now = workspace:GetServerTimeNow()
+			local deadline = a.returnAt
+			if not deadline or now >= deadline then
+				if deadline then
+					a.hearts -= 1
+					p:SetAttribute("TrialHearts", a.hearts)
+					if a.hearts <= 0 then return "Fail" end
+				end
+				a.returnAt = now + C.ReturnSeconds
+				p:SetAttribute("TrialReturnAt", a.returnAt)
+			end
+			return nil
+		elseif a.returnAt then
+			a.returnAt = nil
+			p:SetAttribute("TrialReturnAt", nil)
+		end
+	end
 	if a.phase == "Approach" then
 		if away > C.TrialRadius then
 			if os.clock() - a.picked > C.ApproachTimeout then Trial.clear(p) end
@@ -824,7 +864,6 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 	elseif a.phase == "Ready" then
 		begin(p, a)
 	elseif a.phase == "Run" then
-		if away > C.Leash then return "Fail" end
 		local run = a.run :: thread
 		local ok, problem = coroutine.resume(run)
 		if a.failed then return "Fail" end
@@ -837,7 +876,6 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			act(a.dragon, "Bow")
 		end
 	elseif a.phase == "Bond" then
-		if away > C.Leash then return "Fail" end
 		local close = away <= C.TrialRadius
 		p:SetAttribute("BondReady", close)
 		p:SetAttribute("QuestText", if close then "Hold to bond with your dragon" else "Move closer to your dragon")
