@@ -18,6 +18,7 @@ DragonActs.RECOVER = 0.5
 --   tail (+ down), tailCurl (sideways per segment).  tailLow 0..1: tail tip brought near the ground
 --   claw 0..1: right front leg goes to clawUp (0 hangs down, 90 straight ahead) and clawOut (to its side); tuck: the other one
 --   still 0..1: how much of the idle sway stops.  shake: trembling.  steps: feet shuffle.  chest: size of the ribcage
+--   open 0..1: how far the wings unfold at most (48-bone skeleton only, DragonGround)
 export type Pose = { [string]: number }
 export type Key = { at: number | string, pose: Pose }
 
@@ -25,7 +26,7 @@ local NEUTRAL: Pose = {
 	pitch = 0, yaw = 0, roll = 0, drop = 0, fwd = 0,
 	neck = 0, neckYaw = 0, head = 0, headYaw = 0, jaw = 0, low = 0, lowAt = 0.4,
 	wings = 0, wingUp = 15, wingBack = 0, tail = 0, tailCurl = 0, tailLow = 0,
-	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1,
+	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1, open = 1,
 }
 
 -- "coil" = held pose begins, "go" = the strike leaves, 0 = hit. Numbers are seconds after the hit.
@@ -71,10 +72,10 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 	Roar = {
 		strike = 0.16,
 		keys = {
-			{ at = "coil", pose = { pitch = -9, drop = 0.15, low = 0.6, lowAt = 0.8, head = -12, chest = 1.12, wings = 1, wingUp = -8, wingBack = 48, tailLow = 0.5, still = 0.8 } },
-			{ at = "go", pose = { pitch = -12, drop = 0.2, low = 0.7, lowAt = 0.7, head = -16, chest = 1.18, wings = 1, wingUp = -12, wingBack = 56, tailLow = 0.5, still = 1 } },
-			{ at = 0, pose = { pitch = 17, neck = 34, head = 16, jaw = 42, wings = 1, wingUp = 38, wingBack = -14, tail = -10, still = 1, shake = 1 } },
-			{ at = 1.1, pose = { pitch = 15, neck = 36, head = 18, jaw = 38, wings = 1, wingUp = 32, wingBack = -10, tail = -6, still = 1, shake = 0.8 } },
+			{ at = "coil", pose = { pitch = -9, drop = 0.15, low = 0.6, lowAt = 0.8, head = -12, chest = 1.12, wings = 1, open = 0.6, wingUp = -8, wingBack = 48, tailLow = 0.5, still = 0.8 } },
+			{ at = "go", pose = { pitch = -12, drop = 0.2, low = 0.7, lowAt = 0.7, head = -16, chest = 1.18, wings = 1, open = 0.6, wingUp = -12, wingBack = 56, tailLow = 0.5, still = 1 } },
+			{ at = 0, pose = { pitch = 17, neck = 34, head = 16, jaw = 42, wings = 1, open = 0.6, wingUp = 38, wingBack = -14, tail = -10, still = 1, shake = 1 } },
+			{ at = 1.1, pose = { pitch = 15, neck = 36, head = 18, jaw = 38, wings = 1, open = 0.6, wingUp = 32, wingBack = -10, tail = -6, still = 1, shake = 0.8 } },
 		},
 	},
 }
@@ -195,6 +196,10 @@ function DragonActs.sample(state: State, act: string, at: number?, windup: numbe
 		end
 	end
 	state.shown = pose
+	if pose and strike and act == "Roar" then
+		pose = table.clone(pose)
+		pose.roarAt = time - at :: number -- seconds after the hit: DragonGround plays the roar by its own clock
+	end
 	return pose
 end
 

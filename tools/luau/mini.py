@@ -601,6 +601,12 @@ def look_at(a, b):
     return CF(np.stack([x, np.cross(z, x), z], 1), a.v)
 
 
+def turn_about(a, w):
+    x, y, z = a.v / np.linalg.norm(a.v)
+    k = np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
+    return CF(np.eye(3) + math.sin(w) * k + (1 - math.cos(w)) * k @ k)
+
+
 CLASSES = {"Bone": ("Attachment",), "Part": ("BasePart",), "MeshPart": ("BasePart",)}
 
 
@@ -646,6 +652,14 @@ def luafind(s, pat):
     return True if re.search(pat, s) else None  # only for patterns that mean the same in both
 
 
+def luamatch(s, pat):
+    """string.match, for patterns that mean the same in both: the captures, or the whole match."""
+    m = re.search(pat, s)
+    if not m:
+        return None
+    return m.groups() if len(m.groups()) > 1 else m.group(m.re.groups)
+
+
 def world(files):
     """files: {module name: path}. Returns require(name)."""
     cache = {}
@@ -673,14 +687,14 @@ def world(files):
     G = {"script": Script(), "require": require, "Enum": Any("Enum"),
          "game": type("Game", (), {"get": lambda s, k: lambda n: service})(),
          "Instance": Table(new=lambda c: Inst(c)),
-         "Vector3": Table(new=lambda *a: V3(*(a or (0, 0, 0))), one=V3(1, 1, 1), zero=V3(0, 0, 0), yAxis=V3(0, 1, 0)),
+         "Vector3": Table(new=lambda *a: V3(*(a or (0, 0, 0))), one=V3(1, 1, 1), zero=V3(0, 0, 0), xAxis=V3(1, 0, 0), yAxis=V3(0, 1, 0), zAxis=V3(0, 0, 1)),
          "Vector2": Table(new=lambda *a: V2(*a)),
          "Color3": Table(new=lambda *a: Table(zip("RGB", a or (0, 0, 0))), fromRGB=lambda *a: Table(zip("RGB", (x / 255 for x in a)))),
-         "CFrame": Table(new=cf_new, lookAt=look_at, identity=CF(), Angles=lambda x, y, z: CF(axis(0, x) @ axis(1, y) @ axis(2, z))),
-         "math": Table({n: getattr(math, n) for n in "sin cos tan asin acos atan2 floor sqrt exp pi atan".split()}, huge=math.inf, rad=math.radians, deg=math.degrees,
+         "CFrame": Table(new=cf_new, lookAt=look_at, fromAxisAngle=turn_about, fromMatrix=lambda p, x, y, z=None: CF(np.stack([x.v, y.v, z.v if z else np.cross(x.v, y.v)], 1), p.v), identity=CF(), Angles=lambda x, y, z: CF(axis(0, x) @ axis(1, y) @ axis(2, z))),
+         "math": Table({n: getattr(math, n) for n in "sin cos tan asin acos atan2 floor ceil sqrt exp log pi atan".split()}, huge=math.inf, rad=math.radians, deg=math.degrees,
                        abs=abs, min=min, max=max, clamp=lambda v, a, b: max(a, min(b, v)), sign=lambda v: (v > 0) - (v < 0)),
          "table": Table(insert=lambda t, v: t.__setitem__(sum(1 for _ in t.seq()) + 1, v), clone=lambda t: Table(t), freeze=lambda t: t),
-         "string": Table(find=luafind, sub=lambda s, a, b=None: s[a - 1:b]),
+         "string": Table(find=luafind, match=luamatch, sub=lambda s, a, b=None: s[a - 1:b]),
          "type": lambda v: "nil" if v is None else "boolean" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "string" if isinstance(v, str) else "table" if isinstance(v, dict) else "userdata",
          "setmetatable": lambda t, m: t, "tostring": lambda v: str(v), "assert": lambda v, m=None: v if truth(v) else (_ for _ in ()).throw(RuntimeError(m))}
     return require, service

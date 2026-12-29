@@ -208,7 +208,8 @@ type Whole = {
 	since: number?, landed: number, -- times: left the ground, touched it
 	sky: { [string]: CFrame }, -- last pose in the air, to fade out of
 }
-export type Drive = { velocity: Vector3, turn: number } -- what a flight controller knows better than the root shows
+-- What a flight controller knows better than the root shows. left = seconds until the feet touch while it lands, else nil.
+export type Drive = { velocity: Vector3, turn: number, left: number? }
 
 type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole? }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
@@ -374,10 +375,10 @@ end
 -- Seconds since the leap and until the touch-down of a wild dragon in the air, nil for all others.
 local function wildFlight(model: Model, time: number): (number?, number)
 	local skyAt, landAt = model:GetAttribute("SkyAt"), model:GetAttribute("LandAt")
-	if type(skyAt) ~= "number" then return nil, 0 end
+	if type(skyAt) ~= "number" then return nil, math.huge end
 	local left = if type(landAt) == "number" then landAt - time else math.huge
 	local since = time - skyAt - LANDING.Crouch
-	if since < 0 or left <= 0 then return nil, 0 end
+	if since < 0 or left <= 0 then return nil, math.huge end
 	return since, left
 end
 
@@ -475,6 +476,12 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	return turns
 end
 
+-- The point in the world a dragon looks at (a player's head), nil = nothing. Set it every frame while it lasts.
+local _gaze: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
+function DragonRig.gaze(model: Model, point: Vector3?)
+	_gaze[model] = point :: any
+end
+
 -- Every bone of the 48, in the air and on the ground. The same for a wild and a ridden dragon.
 local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt: number, airborne: boolean, wild: number?, left: number, drive: Drive?)
 	local root = model.PrimaryPart
@@ -491,6 +498,9 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 		end
 	end
 	w.at, w.yaw, w.fresh = root.Position, yaw, false
+	if drive and drive.left then left = math.max(drive.left, 0.01) end
+	local seen = _gaze[model]
+	local gaze = if seen then root.CFrame:PointToObjectSpace(seen) else nil
 	if airborne then
 		local since = w.since
 		if not since then
@@ -502,13 +512,14 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 			time = time, dt = dt, since = time - (since :: number), left = left,
 			velocity = w.velocity, speed = w.velocity.Magnitude, climb = w.velocity.Y, turn = w.turn, push = w.push,
 			yaw = yaw, pitch = math.asin(math.clamp(look.Y, -1, 1)), roll = math.asin(math.clamp(side.Y, -1, 1)),
+			gaze = gaze,
 		})
 	elseif w.since then
 		w.since, w.landed = nil, time
 	end
 	local air = rig.air
 	local stand = if air < 0.999
-		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed })
+		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed, gaze = gaze })
 		else {}
 	for own, list in rig.bones do
 		local name = w.name[own]
@@ -557,7 +568,7 @@ local function poseBones(model: Model, time: number, airborne: boolean, drive: D
 	local since, left = wildFlight(model, time)
 	local wild = since ~= nil
 	airborne = if model:GetAttribute("SkyAt") then wild else airborne
-	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if wild or rig.turns then 9 else 4))
+	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if rig.whole then (if airborne then 9 else 12) elseif wild or rig.turns then 9 else 4))
 	if rig.whole then
 		poseWhole(rig, rig.whole, model, time, dt, airborne, since, left, drive)
 		return

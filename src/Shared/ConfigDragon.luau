@@ -45,30 +45,68 @@ return {
 		LeapTail = 0.15, LeapTailUp = -0.65, -- the tail while it leaps
 		HeadHold = 0.16, HeadRise = 0.45, -- after the touch-down
 	}),
+	-- Whole-body flight of the 48-bone dragons (DragonFlight). Angles in degrees; up = above the horizon.
+	Fly = table.freeze({
+		Beat = 0.74, BeatBySize = 1.4, DepthBySize = 0.6, -- beats per second at size 1; big dragons beat slower and deeper
+		HoverBeat = 0.4, ClimbBeat = 0.1, ClimbDepth = 0.3, DownShare = 0.57, -- share of the beat that goes down
+		BeatsInRow = 4, SailTime = 2.6, -- level flight: beats, then seconds of sailing
+		LiftLate = 0.6, WaveLate = 1.4, TailLate = 0.45, -- chest after the wings, hips after the chest, each tail segment after the one before (a whole beat = 6.28)
+		SeatHold = 0.7, ArmTop = 28, ArmTopTurn = 22, ClimbReach = 0.6, BodyShare = 0.55, BodyHeave = 0.24, ChestHeave = 0.16, BodyBeat = 1, ChestBeat = 7, HipsBeat = 6, -- studs, degrees
+		TailBeat = table.freeze({ 11, 27 }), JawBeat = 3, -- first and last tail segment
+		HeadLevel = 0.85, -- share of the chest's movement that the neck takes up
+		CruiseUp = 3, HoverUp = 32, BrakeUp = 40, PathShare = 0.8, -- how the trunk points
+		ChestDive = -4, ChestBrake = 12, HipsCruise = 0, HipsBrake = -14,
+		Bank = 42, BankGravity = 34, BodyRoll = 0.8, ChestTurn = 7, HeadTurn = 26, HeadRoll = 0.3,
+		SailNeck = table.freeze({ 38, 8 }), BeatNeck = table.freeze({ 42, 10 }), DiveNeck = table.freeze({ 12, 2 }), BrakeNeck = table.freeze({ 72, 34 }), -- first and last neck segment
+		NeckFollow = 0.8, GazeSide = 70, GazeUp = 35, GazeDown = 50, BrakeLook = -16,
+		TailFollow = 7, TailStraight = 0.85, TailDown = 1, BrakeTail = 34, LeapTail = 30, Rudder = 16, TailTwist = 22, TailIdle = 5,
+		-- up: sailing, middle of the beat, half its depth, dive, brake | forward: beat, folded, dive, brake | twist: cruise, under load, brake | up while folded
+		Arm = table.freeze({ 24, 16, 35, 26, 36, 9, -12, -44, 24, -8, -6, 6, 4 }),
+		Fore = table.freeze({ 27, 24, 38, 8, 38, 8, 8, -62, 20, -16, -8, 8, 16 }),
+		Hand = table.freeze({ -1, 0, 40, -10, 10, 6, -38, -88, 6, -34, -10, 4, -25 }),
+		Close = 0.6, DiveClose = 0.95, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
+		Billow = 13, TipBend = 17,
+		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
+		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
+		TailGuardFrom = 2, SinkShare = 0.35, TouchSink = 5, TailRoom = table.freeze({ 2.2, 1.1 }), TailEnd = 1.2, TailCurl = 0.6, TailAhead = 0.12, TailSoft = 24, -- the tail stays above the ground: root and tip of it, studs
+		FlareFrom = 1.5, FlareOver = 0.35, TuckIn = 8, SnapOpen = 11, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
+	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
 	Landing = table.freeze({
 		Crouch = 0.55, LeapEase = 0.32, LeapTurn = 0.95, -- take-off: it gathers itself, then the legs throw it forward and up
 		ClimbRadius = 23, ClimbOut = 1.35, ClimbTurn = 1.7, ClimbTurnTime = 2, -- the climbing turn inside the clearing
 		Rise = 3, WidenAfter = 3.4, Widen = 5, -- climbs slower and slower, then out to the wide circle
-		Radius = 53, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
+		Radius = 34, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second
 		HeightWave = 11, SpeedWave = 0.3, RadiusWave = 0.09, RadiusTurn = math.rad(-90), -- sinks and speeds up, climbs and slows down
 		Bank = math.rad(48), BankGravity = 30, MaxPitch = math.rad(50), PitchShare = 0.85,
 		DiveFrom = 1.5, -- a dive asked for sooner after the take-off starts here, and is shorter
-		Dive = 4.6, FlareTime = 1.35, FlareTurn = 0.85, -- seconds from the circle to the feet on the ground, and the last part of it
-		ApproachBack = 20, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, PullUp = 8, -- where the flare begins
-		Sides = 24, SpiralStep = math.rad(25), DiveSpeed = 45, -- approaches it chooses from
+		Dive = 7.1, FlareTime = 1.35, -- seconds from the circle to the feet on the ground, and the last part of it
+		-- on the way it passes the player and turns back above the clearing, at PassAt and TopAt
+		PlayerAt = 18, -- studs from the landing place to the player
+		PassOut = 11, PassHeight = 10.5, PassSpeeds = table.freeze({ 24, 31, 38, 45 }), PassSpread = math.rad(144), PassWays = 7, PassLeast = 1.6, -- beside the player, above the ground
+		TopBack = 34, TopHeight = 46, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
+		ApproachBack = 18, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, -- where the flare begins
+		DiveSpeed = 48, -- faster than this only if nothing else fits
 		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
 		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
 		TouchSpeed = 3, TouchSink = 9,
 		LegsOut = 0.2, ShadowTime = 1.8,
-		RoarAt = 1.5, Settle = 3.2, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
+		RoarAt = 1.9, Settle = 3.7, CardPause = 0.3, -- seconds after the landing: roar, end of the scene, then the card
 		DustCount = 70, Stones = 12,
-		-- camera of the scene
-		CutIn = 0.7, SkipAfter = 0.6, AimFollow = 7, Bars = 0.1,
-		WideBack = 8, WideSide = 9, WideUp = 0.4, WideFov = 72,
-		CloseAt = 0.75, CloseMove = 0.8, CloseFront = 11, CloseSide = 8, CloseUp = 2.2, CloseFov = 70, FaceHeight = 1.15, Push = 0.9,
-		TitleAt = 1.3,
+		PassAt = 4.6, TopAt = 2.9, -- seconds before the touch-down: closest to the player, and top of the climb after it
+		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
+		-- camera of the scene (LandingShots): Pass = first shot, Wide = landing, Close = face
+		Shots = table.freeze({
+			LongFov = 26, ZoomLag = 0.3, MoveFrom = 3.7, MoveTime = 2.2, -- seconds before the touch-down, and how long the move takes
+			PassBack = 6.5, PassSide = 3, PassUp = 5.2, PassTilt = 0.06, PassFov = 72, PassFit = 12, PassLag = 0.22,
+			WideBack = 1.5, WideSide = 9, WideUp = 1.4, WideFov = 60, WideFit = 9.5, WideLag = 0.16,
+			CloseAt = 0.95, CloseTime = 1, CloseFront = 15.5, CloseSide = 8, CloseUp = 2, CloseBow = 0, CloseFov = 55, Push = 0.8,
+			FaceFront = 2, FaceHeight = 0.72,
+		}),
+		CutIn = 0.7, SkipAfter = 0.6, Bars = 0.1,
+		PassDust = 30, PassShake = 0.05,
+		TitleAt = 2.1,
 		Shake = 0.16, RoarShake = 0.07, ShakeTime = 0.9,
 	}),
 	Accel = 4, -- how quickly the speed follows the stick (per second)
