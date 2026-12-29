@@ -174,6 +174,14 @@ local function folding(phase: number): number
 	return if s > 0 then sin(math.min(s / 0.94, math.pi)) ^ 2 else 0
 end
 
+-- Height of a ridden dragon this long before its feet touch: the server lets it sink fast, then slower and slower.
+local function riddenHeight(left: number): number
+	local fast, ease = ConfigDragon.Climb, ConfigDragon.ClimbEase
+	local slow = (fast - 0.5) / ease
+	local late = math.log(1 + ease * slow / 0.5) / ease
+	return if left > late then slow + fast * (left - late) else 0.5 * (math.exp(ease * left) - 1) / ease
+end
+
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local at, dt, first = state.body.at, air.dt, state.soft.brake == nil
 	local turns: { [string]: CFrame } = {}
@@ -186,14 +194,17 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local slope = air.climb / math.max(air.speed, 10)
 	local flare = smooth((FLY.FlareFrom - left) / FLY.FlareOver)
 	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), if flare > 0 then FLY.SnapOpen else 6, dt)
-	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
-	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
+	local hover = follow(state, "hover", 1 - smooth((mix(air.speed, Vector3.new(air.velocity.X, 0, air.velocity.Z).Magnitude, level) - 4) / 16), 4, dt)
+	-- a ridden dragon that sinks slowly is about to land, that is no dive
+	local rushing = mix(1, smooth((air.speed - FLY.DiveSpeed[1]) / (FLY.DiveSpeed[2] - FLY.DiveSpeed[1])), level)
+	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare) * rushing, if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
 	local climb = follow(state, "climb", smooth((slope - 0.08) / 0.35), 4, dt)
 	local effort = follow(state, "effort", smooth(air.push / 25), 4, dt)
 	local calm = slope < 0.12 and hover < 0.3 and brake < 0.3 and effort < 0.4 and air.since > 2.5
-	if state.sailing and (not calm or state.turnover <= 0) then
+	local gliding = level > 0.5 and slope < -FLY.GlideFrom -- a ridden dragon that sinks a little just holds its wings out
+	if state.sailing and (not calm or (state.turnover <= 0 and not gliding)) then
 		state.sailing, state.turnover = false, FLY.BeatsInRow
-	elseif not state.sailing and calm and state.turnover <= 0 then
+	elseif not state.sailing and calm and (state.turnover <= 0 or gliding) then
 		state.sailing, state.turnover = true, FLY.SailTime
 	end
 	local power = follow(state, "power", if (state.sailing or dive > 0.35) and brake < 0.5 then 0 else 1, if brake > 0.3 then 7 else 3.5, dt)
@@ -223,6 +234,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	bank = mix(air.roll, bank, level)
 	local missingRoll = bank - air.roll
 	local path = math.asin(math.clamp(slope, -0.95, 0.95))
+	if path < 0 then path *= rushing end
 	local trunkGoal = path * FLY.PathShare + rad(FLY.CruiseUp) * (1 - dive)
 	trunkGoal = mix(trunkGoal, rad(FLY.HoverUp), hover * (1 - flare))
 	trunkGoal = mix(trunkGoal, rad(FLY.BrakeUp), brake)
@@ -307,7 +319,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local side, sink = 0, 0
 	-- Before the touch-down no segment may reach into the ground: it curls up as the ground comes near.
 	local guard = smooth((FLY.TailGuardFrom - left) / 0.4)
-	local ground = -math.max(left - FLY.TailAhead, 0) * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink) -- how far below the root it is a moment later, from what is left to fall
+	-- how far below the root it is a moment later, from what is left to fall
+	local soon = math.max(left - mix(FLY.TailAhead, FLY.TailAheadRidden, level), 0)
+	local ground = if guard > 0 then -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon), level) else 0
 	local lean = CFrame.Angles(air.pitch, 0, 0)
 	local place = if #state.tail > 0 then at.Body + bodyTurn * (at.Hips - at.Body) + bodyTurn.Rotation * (turns.Hips * (at.Tail1 - at.Hips)) else Vector3.zero
 	for i, name in state.tail do
