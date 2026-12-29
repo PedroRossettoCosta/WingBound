@@ -88,7 +88,7 @@ def film(a):
     whole = clip == "scene"
     if whole:
         global W, H, VIEWS
-        W, H, VIEWS = 640, 360, ("scene",)
+        W, H, VIEWS = 640, 342, ("scene",)  # a phone in landscape
     d = motion.load(a.model)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene

@@ -226,7 +226,7 @@ def wild_window(d, clip, home):
 
 def scene(d, fps=60, before=0.0):
     """The scene before a trial, from the dive to the end of the roar, as LandingController shows it.
-    Yields like frames(); d.view holds the camera (eye, aim, fov, cut), d.player the player's root."""
+    Yields like frames(); d.view holds the camera (eye, aim, fov, shot), d.player the player's root."""
     dt, attr, land = 1 / fps, d.model.attr, d.config["Landing"]
     for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
         attr.pop(k, None)
@@ -236,7 +236,8 @@ def scene(d, fps=60, before=0.0):
     d.player, d.touch = goal * mini.V3(0, 3, -17), land["Dive"] + before
     d.rig["gaze"](d.model, None)
     attr.update(SkyAt=CLOCK, SkyHome=home)
-    camera, last = d.shots["new"](goal, d.player, d.config["SeatHeight"][d.id], d.size), None
+    camera, last = d.shots["new"](goal, d.player, d.config["SeatHeight"][d.id], d.size,
+                                      lambda left: d.path["dive"](home, goal, began, left) if left > 0 else goal), None
     for i in range(-round((before + WARM) * fps), round((land["Dive"] + land["Settle"]) * fps)):
         t = began + i * dt
         left = down - t
