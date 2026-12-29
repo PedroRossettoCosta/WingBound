@@ -569,6 +569,7 @@ def guarded():
         os._exit(1)
 
 
-t = threading.Thread(target=guarded)
-t.start()
-t.join()
+if __name__ == "__main__":
+    t = threading.Thread(target=guarded)
+    t.start()
+    t.join()
