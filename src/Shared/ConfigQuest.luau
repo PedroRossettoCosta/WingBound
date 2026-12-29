@@ -24,36 +24,54 @@ return table.freeze({
 	DefenseWindow = 0.4, -- a press counts this long before the hit (each trial sets its own)
 	Rest = 1.2,
 	-- One trial per dragon, easiest first. level = shown in the dragon picker, chance = how likely the dragon is in the woods after each roll.
-	-- Attacks: count = chains to survive, chain = hits per chain, windup = first hit, quick = the hits after it,
+	-- Attacks: count = chains to survive. Rhythm chooses the hits and timing.
 	--   window = how early a press counts, dash = share of dash-only sweeps, feint = share of fake-outs
 	--   (fooled = pressing on one costs a heart), fire = chance of a fire circle under you at the same time.
 	-- Sneak: sleep = seconds of green, then StirTime of yellow, grace = seconds to stop once it is red.
 	-- Fire: extra = extra circles. Stones: count = length.
 	Trials = table.freeze({
 		Brown = {title = "Stand your ground", level = "Easy", hearts = 3, chance = 1, tasks = {
-			{kind = "Attacks", count = 5, chain = {1, 3}, windup = 2, quick = {1.5, 1.8}, window = 0.65},
+			{kind = "Attacks", count = 5, window = 0.65},
 		}},
 		Green = {title = "Quiet steps", level = "Easy", hearts = 3, chance = 0.9, tasks = {
 			{kind = "Sneak", count = 6, sleep = {1, 2.4}, grace = 0.6},
-			{kind = "Attacks", count = 3, chain = {2, 3}, windup = 1.9, quick = {1.4, 1.7}, window = 0.6},
+			{kind = "Attacks", count = 3, window = 0.6},
 		}},
 		Navy = {title = "Claw and tail", level = "Medium", hearts = 3, chance = 0.6, tasks = {
-			{kind = "Attacks", count = 6, chain = {2, 4}, windup = 1.8, quick = {1.3, 1.6}, window = 0.58, dash = 0.45, feint = 0.12},
+			{kind = "Attacks", count = 6, window = 0.58, dash = 0.45, feint = 0.12},
 		}},
 		Red = {title = "Dance with fire", level = "Medium", hearts = 3, chance = 0.45, tasks = {
 			{kind = "Fire", count = 8, windup = 1.6, extra = 2},
-			{kind = "Attacks", count = 4, chain = {2, 3}, windup = 1.7, quick = {1.3, 1.6}, window = 0.55, dash = 0.3, fire = 0.4},
+			{kind = "Attacks", count = 4, window = 0.55, dash = 0.3, fire = 0.4},
 		}},
 		White = {title = "The singing stones", level = "Hard", hearts = 3, chance = 0.2, tasks = {
 			{kind = "Stones", count = 5}, {kind = "Stones", count = 5, fire = 1},
-			{kind = "Attacks", count = 5, chain = {2, 4}, windup = 1.6, quick = {1.2, 1.5}, window = 0.5, dash = 0.4, feint = 0.25, fooled = true},
+			{kind = "Attacks", count = 5, window = 0.5, dash = 0.4, feint = 0.25, fooled = true},
 		}},
 		Black = {title = "The long night", level = "Very hard", hearts = 3, chance = 0.05, tasks = {
 			{kind = "Sneak", count = 7, sleep = {0.8, 2}, grace = 0.5},
 			{kind = "Fire", count = 10, windup = 1.4, extra = 2},
 			{kind = "Stones", count = 6, fire = 1},
-			{kind = "Attacks", count = 7, chain = {3, 5}, windup = 1.45, quick = {1.05, 1.35}, window = 0.42, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
+			{kind = "Attacks", count = 7, window = 0.50, dash = 0.45, feint = 0.3, fooled = true, fire = 0.35},
 		}},
+	}),
+	-- H heavy, N normal, Q quick, W held (motion, pause), D double (first, second).
+	Rhythm = table.freeze({
+		HoldAt = 0.35,      -- a held ring stops this long before it turns green
+		DoubleExtra = 0.05, -- added to the window of a double's second hit
+		MinSweep = 1.2,
+		Brown = {beats = {H = 2.4, N = 1.8, Q = 1.35, W = {1.5, 0.4}},
+			patterns = {"H", "NN", "HQ", "NW", "HHN"}},
+		Green = {beats = {H = 2.3, N = 1.7, Q = 1.25, W = {1.4, 0.5}, D = {1.5, 1.05}},
+			patterns = {"NQ", "WN", "HD", "HN", "QNQ"}},
+		Navy = {beats = {H = 2.2, N = 1.6, Q = 1.2, W = {1.35, 0.55}, D = {1.4, 1.0}},
+			patterns = {"HNN", "WQ", "NQD", "HWN", "DN"}, dash = 0.6},
+		Red = {beats = {H = 2.1, N = 1.55, Q = 1.15, W = {1.3, 0.6}, D = {1.35, 1.0}},
+			patterns = {"QN", "HD", "WQ", "DW", "NQH"}, dash = 0.65},
+		White = {beats = {H = 2.1, N = 1.5, Q = 1.1, W = {1.25, 0.7}, D = {1.3, 0.95}},
+			patterns = {"WW", "DNQ", "HQQ", "NWD", "HW"}, dash = 0.75},
+		Black = {beats = {H = 2.0, N = 1.4, Q = 1.0, W = {1.2, 0.8}, D = {1.2, 0.95}},
+			patterns = {"HDQ", "WWQ", "DDN", "HQWD", "NWH", "QQD"}, dash = 0.8},
 	}),
 	-- Before a new kind of task: a card (icon from ConfigUI.Images or a short symbol, at most 6 words), then slow practice without hearts.
 	-- Practice entries are tasks like the ones above; every entry repeats until it went right once. No entry = card only.
@@ -63,7 +81,7 @@ return table.freeze({
 	CardTime = 2.6,
 	Cards = table.freeze({
 		Attacks = {icon = "Block", text = "Ring closes? Press Block!"},
-		AttacksDash = {icon = "Dash", text = "Blue: Block. Orange: Dash."},
+		AttacksDash = {icon = "Dash", text = "Blue: Block. Red: Dash."},
 		Feint = {icon = "?", text = "Some are fakes. Wait!"},
 		Sneak = {icon = "Zz", text = "Green: grab. Red: freeze!"},
 		Fire = {icon = "Fire", text = "Leave before the circle fills!"},

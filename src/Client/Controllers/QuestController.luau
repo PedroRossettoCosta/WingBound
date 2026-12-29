@@ -491,7 +491,7 @@ function QuestController:Start()
 	refreshChoices()
 	_player:GetAttributeChangedSignal("TrialChoices"):Connect(refreshChoices)
 	local warning, trial = dialog(modals,"The bonding trial",
-		"Earn its trust. Blue ring: Block. Orange ring: Dash.\nYou practice first. Then every mistake costs a heart.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.",false)
+		"Earn its trust. Blue ring: Block. Red ring: Dash.\nYou practice first. Then every mistake costs a heart.\n\nIf you fail, your first year begins again from the bridge. You lose all progress.",false)
 	local decline = option(trial,"Not yet",1,false,function() sendQuestInput("Decline") end)
 	option(trial,"I am ready",2,true,function() sendQuestInput("Ready") end)
 	local failure, year = dialog(modals,"Your first year begins again",

@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local DangerSign = require(Shared:WaitForChild("Modules"):WaitForChild("DangerSign"))
 local Net = require(Shared:WaitForChild("Modules"):WaitForChild("Net"))
 
 local NPC_TAG = "CombatNPC"
@@ -133,7 +134,7 @@ local function flash(model: Instance?, color: Color3, duration: number, fill: nu
 		end
 		if candidate.started < slot.started then slot = candidate end
 	end
-	-- Sweep warning = orange-red rim. Damage = saturated red fill with no rim.
+	-- Sweep warning = crimson rim. Damage = saturated red fill with no rim.
 	local h = slot.highlight
 	if h.Adornee ~= model then slot.breakStart, slot.breakDuration = nil, nil end
 	if color == COLORS.Break then slot.breakStart, slot.breakDuration = now, duration end
@@ -392,11 +393,20 @@ local function onFx(kind: string, a: Instance?, b: Instance?, extra: any)
 		if def and a ~= me then
 			local remaining = extra.t + def.windup - Workspace:GetServerTimeNow()
 			if remaining > 0 then
+				-- Combat FX are broadcast. Only warn players close enough to be fighting this captain.
+				if def.unparryable and a and a:IsA("Model") and me
+					and (a:GetPivot().Position - me:GetPivot().Position).Magnitude <= Config.NPC.AGGRO_RANGE.Captain then
+					DangerSign.show(a, remaining)
+					soundCue:Fire("Danger", a)
+				end
 				flash(a, if def.unparryable then COLORS.Unparryable else COLORS.Windup,
 					remaining, if def.unparryable then Impact.UnparryableFill else Impact.WindupFill)
 			end
 		end
 		return
+	end
+	if a and (kind == Net.FX.PostureBreak or kind == Net.FX.Stagger) then
+		DangerSign.hide(a)
 	end
 	if kind == Net.FX.PostureBreak then
 		flash(a, COLORS.Break, (extra :: number?) or Config.Combat.POSTURE_BREAK_WINDOW, 0.45)
