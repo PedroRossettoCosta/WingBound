@@ -125,6 +125,7 @@ return table.freeze({
 	DashAgain = 1.1, -- shortest time between two sweeps (the dash cooldown is 0.9)
 	EarlyPressPenalty = 0.45, -- pressing too early delays the accepted window, so mashing never works
 	BondSeconds = 2,
+	WildReturn = 30, -- leave room for a newly bonded rider
 	LandingRadius = 25,
 	FlightMinSeconds = 15,
 	Waves = {{1, 3}, {2, 4}},

@@ -3,7 +3,7 @@ local Players = game:GetService("Players")
 local Tags = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigDragon"))
-local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
+local Models = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("GiantModels"))
 local Combat = require(script.Parent.CombatService)
 local Net = require(Shared.Modules.Net)
 local staggerDuration = require(Shared.Config).Combat.WINDUP_STAGGER
@@ -78,10 +78,17 @@ local function variant(id: string)
 	error("Unknown dragon " .. id)
 end
 
-function Service.spawnWild(id: string, cf: CFrame): Model
+function Service.spawnWild(id: string, cf: CFrame, ridden: boolean?): Model
 	local entry = variant(id)
-	local model = Rig.build(entry.color, entry.size, id)
+	local model = Models.build(id, entry.color, entry.size)
 	model:SetAttribute("DragonId", id)
+	local stand = C.Fields[id].stand
+	if stand and not ridden then
+		local chest = model:FindFirstChild("Chest", true)
+		local z = if chest and chest:IsA("Bone") then model:GetPivot():PointToObjectSpace(chest.WorldPosition).Z else 0
+		model:SetAttribute("RingCenter", cf.Position)
+		cf = cf * CFrame.new(0,0,stand) * CFrame.Angles(0,math.rad(C.StandAngle),0) * CFrame.new(0,0,-z)
+	end
 	model:PivotTo(cf)
 	model.Parent = workspace
 	Tags:AddTag(model, "WingDragon")
@@ -166,7 +173,7 @@ function Service.mount(player: Player): boolean
 	if workspace:Raycast(hit.Position + Vector3.yAxis, Vector3.yAxis * (height + 2), params) then return false end
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < 0.01 then return false end
-	local dragon = Service.spawnWild(id, CFrame.new(hit.Position))
+	local dragon = Service.spawnWild(id, CFrame.new(hit.Position), true)
 	params.FilterDescendantsInstances = {char, dragon}
 	params:AddToFilter(Tags:GetTagged("DragonPass")) -- invisible walls for people on foot
 	local r: Ride = {

@@ -421,4 +421,20 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 	return leaping(home, began + s, point(s), yaw, pitch, bank)
 end
 
+-- Scale displacement about the clearing, never its map coordinates.
+-- The giant returns to its original facing so its chest stays beside the ring.
+function LandingPath.giant(home: CFrame, elapsed: number, scale: number, left: number?): (CFrame, boolean)
+	local t = elapsed / scale
+	local ready = false
+	local cf: CFrame
+	if left then
+		local began = math.floor((elapsed + left) * 1000 + 0.5) / (1000 * scale) - L.Dive
+		ready = LandingPath.prepare(home, home, began)
+		cf = if ready then LandingPath.dive(home, home, began, left / scale) else LandingPath.sky(home, t)
+	else
+		cf = LandingPath.sky(home, t)
+	end
+	return cf + (cf.Position - home.Position) * (scale * scale - 1), ready
+end
+
 return table.freeze(LandingPath)

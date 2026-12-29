@@ -12,12 +12,12 @@ return {
 	-- Set assetId to the uploaded Roblox model id. Zero uses the existing
 	-- DragonModels template. Keep the ring order aligned with Dragons above.
 	Fields = {
-		Brown = {assetId = 0, back = 16, ring = 17, stand = 20, speed = 67, zoom = 75},
+		Brown = {motion = 3.69, assetId = 0, neckRatio = 5.495/7.419, back = 16, ring = 17, stand = 20, speed = 67, zoom = 75},
 		Green = {ring = 20}, Navy = {ring = 23},
-		Red = {assetId = 0, back = 29, ring = 26, stand = 36, speed = 90, zoom = 75},
+		Red = {motion = 6.68, assetId = 0, neckRatio = 5.95/7.581, back = 29, ring = 26, stand = 36, speed = 90, zoom = 75},
 		White = {ring = 28},
-		Black = {assetId = 0, back = 36, ring = 30, stand = 40, speed = 100, zoom = 90},
-	} :: {[string]: {ring: number, assetId: number?, back: number?, stand: number?, speed: number?, zoom: number?}},
+		Black = {motion = 8.3, saddle = 41.7, forward = 15, assetId = 0, chestRatio = 31.51/35.93, neckRatio = 7.341/10.153, back = 36, ring = 30, stand = 40, speed = 100, zoom = 90},
+	} :: {[string]: {ring: number, motion: number?, saddle: number?, forward: number?, assetId: number?, chestRatio: number?, neckRatio: number?, back: number?, stand: number?, speed: number?, zoom: number?}},
 	FightCamera = {back = 16, tilt = 12, fov = 75},
 	StandAngle = 40,
 	GiantFrom = 2, -- a dragon larger than this moves as a giant: slower by the root of its size, with its own leap and landing (DragonGround, DragonRig)

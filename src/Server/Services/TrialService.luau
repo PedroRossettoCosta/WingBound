@@ -87,6 +87,7 @@ local function glow(a: Attempt, color: Color3?)
 end
 
 local function face(a: Attempt)
+	if a.dragon:GetAttribute("BackHeight") then return end
 	local root = a.dragon.PrimaryPart
 	if not root then return end
 	local flat = (a.position - a.center) * FLAT
@@ -103,7 +104,7 @@ local function takeOff(dragon: Model, home: CFrame)
 end
 
 local function land(dragon: Model, goal: CFrame, owner: Player?): number
-	local at = workspace:GetServerTimeNow() + L.Dive
+	local at = workspace:GetServerTimeNow() + L.Dive * (dragon:GetAttribute("FlightTimeScale") or 1)
 	dragon:SetAttribute("LandCF", goal)
 	dragon:SetAttribute("LandFor", owner and owner.UserId)
 	dragon:SetAttribute("LandAt", at)
@@ -311,32 +312,35 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 	showRemote:FireAllClients(owner, "Strike", {
 		at = at, lead = windup, hold = hold, window = window, dash = dash, radius = a.ring, attacker = a.dragon, from = a.center, to = a.position,
 	})
-	local rest = CFrame.lookAt(a.center, a.center + forward)
-	local lunge = math.min(0.18, windup * 0.3)
-	local pull = windup - hold - lunge
-	local back = rest - forward * 2.5
-	if hold > 0 then
-		local release = windup - (window + C.Rhythm.HoldAt)
-		local stop = release - hold
-		tween(root, stop, {CFrame = root.CFrame:Lerp(back, stop / pull)}, Enum.EasingStyle.Linear)
-		task.delay(release, function()
-			if stopped() or not root.Parent or a.strikeAt ~= at then return end
-			tween(root, pull - stop, {CFrame = back}, Enum.EasingStyle.Linear)
-		end)
-	else
-		tween(root, pull, {CFrame = back}, Enum.EasingStyle.Sine)
-	end
-	task.delay(windup - lunge, function()
-		if stopped() or not root.Parent then return end
-		if not dash then
-			-- the claw lands where the player is now; a walk to the side does not dodge it
-			flat = (a.position - a.center) * FLAT
-			reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
-			forward = if flat.Magnitude > 0.1 then flat.Unit else forward
-			rest = CFrame.lookAt(a.center, a.center + forward)
+	-- Giants strike with the animated paw or tail. Their planted root stays beside the ring.
+	if not a.dragon:GetAttribute("BackHeight") then
+		local rest = CFrame.lookAt(a.center, a.center + forward)
+		local lunge = math.min(0.18, windup * 0.3)
+		local pull = windup - hold - lunge
+		local back = rest - forward * 2.5
+		if hold > 0 then
+			local release = windup - (window + C.Rhythm.HoldAt)
+			local stop = release - hold
+			tween(root, stop, {CFrame = root.CFrame:Lerp(back, stop / pull)}, Enum.EasingStyle.Linear)
+			task.delay(release, function()
+				if stopped() or not root.Parent or a.strikeAt ~= at then return end
+				tween(root, pull - stop, {CFrame = back}, Enum.EasingStyle.Linear)
+			end)
+		else
+			tween(root, pull, {CFrame = back}, Enum.EasingStyle.Sine)
 		end
-		tween(root, lunge, {CFrame = rest + forward * reach}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	end)
+		task.delay(windup - lunge, function()
+			if stopped() or not root.Parent then return end
+			if not dash then
+				-- the claw lands where the player is now; a walk to the side does not dodge it
+				flat = (a.position - a.center) * FLAT
+				reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
+				forward = if flat.Magnitude > 0.1 then flat.Unit else forward
+				rest = CFrame.lookAt(a.center, a.center + forward)
+			end
+			tween(root, lunge, {CFrame = rest + forward * reach}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+	end
 	task.delay(windup - 0.06, function()
 		if stopped() or not root.Parent then return end
 		local target = a.position
@@ -363,7 +367,8 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 			end
 		end
 	end)
-	-- it stays on the player until the hit is decided; in a chain the next strike pulls it back instead
+	if a.dragon:GetAttribute("BackHeight") then return end
+	local rest = CFrame.lookAt(a.center, a.center + forward)
 	task.delay(windup + C.SwipeDelay + 0.04, function()
 		if root.Parent and not stopped() and a.strikeAt == at then tween(root, 0.25, {CFrame = rest}) end
 	end)
@@ -392,7 +397,7 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	local impact = os.clock() + windup
 	a.dragon:SetAttribute("ActHold", hold)
 	a.dragon:SetAttribute("ActWindow", window)
-	act(a.dragon, if dash then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
+	act(a.dragon, if dash and (windup >= 1.5 or not a.dragon:GetAttribute("BackHeight")) then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
 	glow(a, if dash then DASH_RED else BLUE)
 	local cancelled = false
 	strike(p, a, dash, windup, window, hold, function() return cancelled or not stillActive(a) end)
@@ -904,7 +909,7 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		end
 		if not a.landAt then
 			local flat = (position - a.center) * FLAT
-			local goal = if flat.Magnitude > 1 then CFrame.lookAt(a.center, a.center + flat) else a.home
+			local goal = if a.dragon:GetAttribute("BackHeight") then a.home elseif flat.Magnitude > 1 then CFrame.lookAt(a.center, a.center + flat) else a.home
 			a.dragon:PivotTo(goal)
 			a.landAt = land(a.dragon, goal, p)
 			a.phase = "Landing"
@@ -948,6 +953,18 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		if not close then a.holding = nil end
 		if a.holding and os.clock() - a.holding >= C.BondSeconds then
 			Dragon.giveDragon(p, Dragons[a.index].id)
+			if a.dragon:GetAttribute("BackHeight") then
+				wild[a.index] = nil
+				a.dragon:Destroy() -- leave room for the ridden model
+				local index = a.index
+				task.delay(C.WildReturn, function()
+					local spot = World.getMarker("DragonSpot" .. index)
+					if spot and not busy[index] and not wild[index] then
+						wild[index] = Dragon.spawnWild(Dragons[index].id, spot)
+						refreshLabels()
+					end
+				end)
+			end
 			return "Bonded"
 		end
 	end

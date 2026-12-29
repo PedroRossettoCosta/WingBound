@@ -233,8 +233,9 @@ local function actPose(model: Model, time: number, airborne: boolean): DragonAct
 		_acts[model] = state
 	end
 	local skyAt = model:GetAttribute("SkyAt")
-	if not airborne and type(skyAt) == "number" and time >= skyAt and time < skyAt + LANDING.Crouch then
-		return DragonActs.crouch(state, time, (time - skyAt) / LANDING.Crouch)
+	local crouch = LANDING.Crouch * (model:GetAttribute("FlightTimeScale") or 1)
+	if not airborne and type(skyAt) == "number" and time >= skyAt and time < skyAt + crouch then
+		return DragonActs.crouch(state, time, (time - skyAt) / crouch)
 	end
 	local act = model:GetAttribute("Act")
 	local at, windup = model:GetAttribute("ActAt"), model:GetAttribute("ActFor")
@@ -417,7 +418,7 @@ local function wildFlight(model: Model, time: number): (number?, number)
 	local skyAt, landAt = model:GetAttribute("SkyAt"), model:GetAttribute("LandAt")
 	if type(skyAt) ~= "number" then return nil, math.huge end
 	local left = if type(landAt) == "number" then landAt - time else math.huge
-	local since = time - skyAt - LANDING.Crouch
+	local since = time - skyAt - LANDING.Crouch * (model:GetAttribute("FlightTimeScale") or 1)
 	if since < 0 or left <= 0 then return nil, math.huge end
 	return since, left
 end

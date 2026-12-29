@@ -373,7 +373,7 @@ class Game:
         if hasattr(self, "client") and self.words.p.get("Visible") is True:
             assert self.t >= self.ring_until, "words over the ring: %s" % self.words.p["Text"]
 
-    def play(self, limit=300):
+    def play(self, limit=300, bond=False):
         T = self.Trial
         near = V3(0, 0, 0)
         T["step"](self.player, self.char, near)
@@ -391,7 +391,11 @@ class Game:
                 bad = [x for x in self.log if x[0] == "warn"]
                 if bad: raise RuntimeError(bad[0])
                 if self.attr("TrialWarning"): T["input"](self.player, "Ready", None, V3(self.pos)); self.began = self.t
-                if self.attr("BondReady"): out = "Passed"
+                if self.attr("BondReady") and not out:
+                    if not bond: out = "Passed"
+                    elif not hasattr(self, "holding"):
+                        self.holding = True
+                        T["input"](self.player, "BeginBond", None, V3(self.pos))
                 if out: break
         hearts = self.attr("TrialHearts")
         self.check_timing()
