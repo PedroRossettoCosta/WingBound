@@ -73,6 +73,7 @@ function TimingRing.new(parent: Instance): Ring
 	root.Size = UDim2.fromOffset(R.Target, R.Target)
 	root.BackgroundTransparency = 1
 	root.Visible = false
+	root.ZIndex = 2 -- above wind streaks in the same screen
 
 	local disc, discStroke = circle(root, R.Target, 1)
 	disc.BackgroundColor3 = ConfigUI.Colors.Slate
@@ -119,6 +120,19 @@ function TimingRing.new(parent: Instance): Ring
 
 	local function touching(): boolean
 		return UserInputService.PreferredInput == Enum.PreferredInput.Touch and parent:IsA("GuiBase2d")
+	end
+
+	-- A button near a corner: the wide closing ring leans inward to stay on screen, and lands centred.
+	local function lean(diameter: number)
+		local x, y = 0, 0
+		if touching() then
+			local screen = (parent :: GuiBase2d).AbsoluteSize
+			local middle = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset)
+			local half = diameter / 2 + R.Thickness + 1 -- the stroke is drawn outside the circle
+			x = math.clamp(middle.X, half, math.max(half, screen.X - half)) - middle.X
+			y = math.clamp(middle.Y, half, math.max(half, screen.Y - half)) - middle.Y
+		end
+		closing.Position = UDim2.new(0.5, x, 0.5, y)
 	end
 
 	-- Touch: around the real button, where the thumb must go. Mouse and gamepad: beside the player.
@@ -192,6 +206,7 @@ function TimingRing.new(parent: Instance): Ring
 		place(current.kind)
 		local diameter = targetSize + (startSize - targetSize) * share
 		closing.Size = UDim2.fromOffset(diameter, diameter)
+		lean(diameter)
 		local open = left <= current.window and left >= 0
 		paint(if open then R.Go else (R :: any)[current.kind])
 		disc.BackgroundColor3 = if open then R.Go else ConfigUI.Colors.Slate

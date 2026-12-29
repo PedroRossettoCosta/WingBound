@@ -68,3 +68,15 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-084:** in progress on a stand-in skeleton. Bone list unchanged. New pivots on Red (game studs): Chest (0, 3.4, -0.3), Hips (0, 3.3, 0.7), Body stays (0, 3.16, 1.47).
 - **T-085:** done on `agent/developer` c2764c9 (uses the animators' API at 4eab897), the Developer's offline tests pass at 30 and 60 frames a second on old and stand-in bones. Not merged, not reviewed. Still to check in Studio by QA: final motion, real camera, two players. Goes to the Engineer (T-086) together with T-084.
 - **T-083 note (Lead Animator):** no haunch points on wing bones in V3; in V2 a folding wing dents the haunch.
+- **T-083:** question answered, the 3D Artist started building Red V3 on 2026-12-28 at about 23:39.
+- **T-084:** core wing beat passed by the Lead Animator; climb, bank, dive, brake and glide clips next.
+- **T-089:** first full film passed by the Lead Animator (agent/lead-animator b988e05), the Art Director sent it back for size and framing (player not visible, dragon too small in the frame). Not merged: wings can enter a pine's space on some paths (Rook), chest and a hind foot dip 0.25 studs at the landing (Kestrel). Offline only, Red stand-in.
+- **T-085 follow-up:** ridden landings must pass `drive.left` (Developer).
+- **T-085 follow-up:** `drive.left` done on agent/developer a55e614, matches at 30 and 60 Hz offline. The animators' motion test still fails 5 slide/clipping checks on the stand-in; nothing merges until it passes.
+- **T-090:** done and merged: `python tools/luau/check_names.py` before every push; the demo branch and both dragon branches are clean.
+- **T-089 film 2 (9edc2cf):** Art Director accepts all but one point: at the touch-down the player looks bigger than the dragon (wanted: player 25-30% of the frame height, dragon's head clearly above). Pine and ground faults fixed. Take-off still open. Watch in Studio: hitch when the dive starts.
+- **T-083:** round 1 of Red V3 rendered, 3D Artist still correcting (short legs, broken-looking elbow, stuck-on chest plates seen by the Producer); not yet with the Art Director.
+- **T-084 / T-089 (62a47ed):** glide, climb, bank, dive, brake, hover and film 3 passed by the Lead Animator, full motion test green on the Red stand-in; with the Art Director. Open: take-off (Kestrel), rider seems to float above the back (Lead Animator).
+- **T-086:** Engineer's review started on 62a47ed and agent/developer a55e614.
+- **Art Director:** film 3 of T-089 PASSED; T-084 clips passed except the ridden dive (too level, wings must tuck). Wing skin in rear views to be rechecked on V3.
+- **T-086 review 1: NOT YET** (`docs/T-086-review-1.md`, agent/engineer 2694d89): heavy frame at the dive start, wings into the ground on ridden landings, leg jumps, no savings far away. Sent to the owners. The old models keep their old ridden motion exactly, so ridden whole-body flight shows only on V3 models.

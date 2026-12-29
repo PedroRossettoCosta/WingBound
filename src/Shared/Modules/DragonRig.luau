@@ -231,12 +231,14 @@ local function actPose(model: Model, time: number, airborne: boolean): DragonAct
 	end
 	local act = model:GetAttribute("Act")
 	local at, windup = model:GetAttribute("ActAt"), model:GetAttribute("ActFor")
+	local held = model:GetAttribute("ActHold")
 	return DragonActs.sample(
 		state,
 		if type(act) == "string" and not airborne then act else "",
 		if type(at) == "number" then at else nil,
 		if type(windup) == "number" then windup else nil,
-		time
+		time,
+		if type(held) == "number" then held else nil
 	)
 end
 

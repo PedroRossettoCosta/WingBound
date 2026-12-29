@@ -15,6 +15,10 @@ return table.freeze({
 	ChooseRadius = 18,
 	TrialRadius = 19,
 	Leash = 33,
+	ReturnSeconds = 4, -- lose one heart per uninterrupted interval outside
+	PracticeReturnSeconds = 12, -- abandon the lesson without spending real hearts
+	BoundarySegments = 40,
+	FireEscape = 5, -- safe strip between the outermost flame and the edge
 	Windup = 1.8,
 	SwipeDelay = 0.2, -- a press at zero may take this long to reach the server
 	DefenseWindow = 0.4, -- a press counts this long before the hit (each trial sets its own)
@@ -99,7 +103,7 @@ return table.freeze({
 	FireRadius = 6.5,
 	LungeGap = 5, -- a striking dragon stops this many studs before the player
 	LungeMax = 14,
-	FireDelay = 0.15, -- lets the last step reach the server
+	FireDelay = 0.24, -- accept an escape seen from fill through this replication allowance
 	StoneHold = 0.45, -- a stone counts after standing on it this long
 	DashAgain = 1.1, -- shortest time between two sweeps (the dash cooldown is 0.9)
 	EarlyPressPenalty = 0.45, -- pressing too early delays the accepted window, so mashing never works
