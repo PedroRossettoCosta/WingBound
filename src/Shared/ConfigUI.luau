@@ -94,6 +94,18 @@ return {
 		Water = Color3.fromRGB(90, 180, 255),
 		Wind = Color3.fromRGB(190, 230, 255),
 	},
+	-- "You cannot block this, dash!": a red rune above the attacker's head. Red means this and nothing else.
+	Danger = {
+		Color = Color3.fromRGB(235, 25, 65),
+		Plate = Color3.fromRGB(28, 8, 14),
+		Edge = Color3.new(1, 1, 1), -- white edge, so the shape reads without seeing red
+		Share = 0.17, MinSize = 62, MaxSize = 150, -- size = screen height x Share, in pixels
+		Gap = 1, -- studs between the top of the head and the rune
+		SlamFrom = 2.2, SlamTime = 0.12, -- it drops in from large
+		FlashTime = 0.3, FlashTo = 2.4, -- one red burst behind it, this many times its size
+		Pulse = 0.06, PulseSpeed = 14,
+		MinTime = 0.45, FadeTime = 0.15,
+	},
 	-- Closing ring for quick-time presses (pixels).
 	Ring = {
 		PositionY = 0.67, -- share of the screen height
@@ -102,12 +114,16 @@ return {
 		ResultWidth = 240,
 		Target = 88, Start = 176, Thickness = 7,
 		LateGrace = 0.6, ResultTime = 0.7,
+		-- a held ring stops this long before it turns green (docs/balance/block-rhythm.md)
+		HoldAt = 0.35,
+		WaitText = "WAIT", WaitBeat = 9, WaitSwell = 0.7, -- the waiting ring turns white and throbs
+		ReleaseTime = 0.22, ReleaseTo = 1.45, -- the signal as it lets go: a ring that jumps outwards
 		KeyText = 22, ResultText = 30,
 		-- touch: the ring surrounds the real button and the word sits above it, clear of the thumb
 		TouchMargin = 14, TouchMinTarget = 72, TouchStart = 2, -- closing ring starts at this times the target
 		TouchText = 28, TouchWordWidth = 140, TouchGap = 18, TouchMaxScale = 1.7, -- grows with the Jump button on tablets
 		Block = Color3.fromRGB(90, 170, 255),
-		Dash = Color3.fromRGB(255, 140, 40),
+		Dash = Color3.fromRGB(235, 25, 65), -- red: cannot block (same as Danger.Color)
 		Jump = Color3.fromRGB(255, 220, 80),
 		Go = Color3.fromRGB(70, 235, 100),
 		Bad = Color3.fromRGB(255, 70, 60),
