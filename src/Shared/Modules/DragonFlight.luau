@@ -260,7 +260,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local rise = -cos(stroke(phase - FLY.LiftLate)) * deep
 	-- it turns around a point close to the saddle, so the rider is hardly carried about
 	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2)
-	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
+	mid = mid:Lerp(Vector3.new(0, ConfigDragon.TurnHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, bodyPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
 		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * smooth(air.left / 0.35) * rise * beat, 0)

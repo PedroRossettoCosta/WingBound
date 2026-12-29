@@ -303,7 +303,7 @@ local function film(dt: number)
 	local shots = s.shots
 	if not shots then
 		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
-		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size, function(left: number): CFrame
+		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, function(left: number): CFrame
 			if left <= 0 or typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return s.goal end
 			return Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
 		end, function(eye: Vector3): boolean

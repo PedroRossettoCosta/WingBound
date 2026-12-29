@@ -12,7 +12,10 @@ return {
 	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
 	-- Rider's root on the uploaded models, measured from their backs: height and studs toward the head.
 	SeatForward = 0.8,
-	SeatHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
+	-- The seated rider's hips end 1 stud below the root: saddle top + 1.1 (tools/luau/test_dragon_motion.py measures it).
+	SeatHeight = table.freeze({ Brown = 4.75, Green = 4.45, Navy = 4.8, Red = 5.6, White = 7.3, Black = 8.25 }) :: { [string]: number },
+	-- The point the body turns around in the air, and the dragon's size for the landing camera.
+	TurnHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
 	PoseDistance = 240,
 	Speed = 36,
 	Climb = 18,
