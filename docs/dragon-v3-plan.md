@@ -49,6 +49,13 @@ Study film of large bats, eagles, swans and albatrosses first; write what you to
 | T-087 | QA | Studio: ride, turn, climb, dive, land, landing scene, all trial attacks, on Red; then on all six. | `docs/qa/` |
 | T-088 | 3D Artist | The other five on the same skeleton. | as T-083 |
 
+## The scene before the test (T-089, Pedro 2026-12-28)
+Pedro: "also in the animation before the test", "it is not good enough". This is the take-off, circling, dive and landing before each trial. New body motion alone does not close it: the scene is staged again.
+- **Owner:** Lead Animator (Rook flight path, Kestrel take-off and landing). Files: `LandingPath`, `LandingController`, `ConfigDragon.Landing`.
+- **Beats:** the dragon notices the player; crouch and a leap driven by the hind legs; heavy first beats; a banked pass close enough to feel its size; tucked dive; chest-up braking with cupped wings; hind feet first, then front, knees and trunk take the weight; wings fold; it looks at the player, then roars with chest, neck and jaw.
+- **Camera:** few, held shots that show the whole body and its size; no cut in the middle of a move. Skip still works.
+- **Done when:** a film of the full scene from the game camera, on Red, reads as a heavy living animal with no sliding, popping or path that looks like a rail, passed by the Lead Animator and Art Director, then checked in the game by QA. Same length as now or up to about 3 seconds longer.
+
 ## Done when
 - With the wings hidden, a side film of the body alone still reads as flying.
 - In steady flight the head moves up and down less than half as much as the chest.
@@ -60,3 +67,4 @@ Study film of large bats, eagles, swans and albatrosses first; write what you to
 - **T-083:** waits for that answer.
 - **T-084:** in progress on a stand-in skeleton. Bone list unchanged. New pivots on Red (game studs): Chest (0, 3.4, -0.3), Hips (0, 3.3, 0.7), Body stays (0, 3.16, 1.47).
 - **T-085:** done on `agent/developer` c2764c9 (uses the animators' API at 4eab897), the Developer's offline tests pass at 30 and 60 frames a second on old and stand-in bones. Not merged, not reviewed. Still to check in Studio by QA: final motion, real camera, two players. Goes to the Engineer (T-086) together with T-084.
+- **T-083 note (Lead Animator):** no haunch points on wing bones in V3; in V2 a folding wing dents the haunch.
