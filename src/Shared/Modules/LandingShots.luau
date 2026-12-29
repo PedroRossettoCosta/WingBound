@@ -4,7 +4,7 @@
 -- Three held shots, cut only between two moves of the dragon:
 --   1 High: at the edge of the clearing, about tree height. The dragon comes, sweeps over the player, climbs and dives,
 --           always in front of trees or ground. The place is chosen for each flight, because its path is known beforehand.
---   2 Land: low behind the whole player and to one side, so that the player does not hide the dragon, for the wide wings of the touch-down.
+--   2 Land: far behind the whole player and to one side, at eye height, so that both show their true size, for the wide wings of the touch-down.
 --   3 Roar: close to the ground in front of the dragon, looking up, its head above the tree tops.
 -- The eye stands still in a shot. It pans a little late, so the dragon shows its speed and its size.
 local L = require(script.Parent.Parent:WaitForChild("ConfigDragon")).Landing
@@ -16,7 +16,7 @@ export type Scene = {
 	goal: CFrame, -- where the dragon lands, looking at the player
 	ground: Vector3, -- the player's feet when the scene began
 	tall: number, size: number, -- seat height and DragonScale
-	high: Vector3, -- the eye of shot 1
+	high: Vector3, low: Vector3, -- the eyes of shot 1 and 2
 	shot: number, aim: Vector3, speed: Vector3, -- what the lens looks at now
 	fov: number, zoom: number,
 }
@@ -61,19 +61,33 @@ local function highEye(goal: CFrame, path: (number) -> CFrame): Vector3
 	return best
 end
 
--- path(left) = the dragon's root that many seconds before the touch-down
-function LandingShots.new(goal: CFrame, player: Vector3, tall: number, size: number, path: (number) -> CFrame): Scene
+-- The place for shot 2: the first of the list that is free. The last one stands inside the clearing, where no pine reaches.
+function LandingShots.lowEye(goal: CFrame, ground: Vector3, free: ((Vector3) -> boolean)?): Vector3
+	local out = (ground - goal.Position) * FLAT
+	out = if out.Magnitude > 1 then out.Unit else goal.LookVector
+	local eye = goal.Position
+	for _, place in S.LandPlaces do
+		for _, hand in { 1, -1 } do
+			eye = goal.Position + CFrame.Angles(0, math.rad(place[2] * hand), 0) * out * place[1] + Vector3.yAxis * S.LandUp
+			if not free or free(eye) then return eye end
+		end
+	end
+	return eye
+end
+
+-- path(left) = the dragon's root that many seconds before the touch-down; free(eye) = nothing stands there or in its view
+function LandingShots.new(goal: CFrame, player: Vector3, tall: number, size: number, path: (number) -> CFrame,
+	free: ((Vector3) -> boolean)?): Scene
+	local ground = Vector3.new(player.X, goal.Position.Y, player.Z)
 	return {
-		goal = goal, ground = Vector3.new(player.X, goal.Position.Y, player.Z), tall = tall, size = size, high = highEye(goal, path),
+		goal = goal, ground = ground, low = LandingShots.lowEye(goal, ground, free), tall = tall, size = size, high = highEye(goal, path),
 		shot = 0, aim = Vector3.zero, speed = Vector3.zero, fov = 0, zoom = 0,
 	}
 end
 
 -- left = seconds until the touch-down (negative after it); dragon = its root now
 function LandingShots.view(s: Scene, left: number, dragon: CFrame, dt: number): View
-	local toward = (s.goal.Position - s.ground) * FLAT
-	toward = if toward.Magnitude > 1 then toward.Unit else -s.goal.LookVector
-	local side = toward:Cross(Vector3.yAxis)
+	local side = s.goal.LookVector:Cross(Vector3.yAxis) * -1
 	local shot = if left > S.LandAt then 1 elseif left > -S.RoarAt then 2 else 3
 	local eye, want, fov, lag
 	if shot == 1 then
@@ -89,13 +103,13 @@ function LandingShots.view(s: Scene, left: number, dragon: CFrame, dt: number): 
 		rise = math.min(rise, trees + fov / 2)
 		want = Vector3.new(want.X, eye.Y + math.tan(math.rad(rise)) * flat, want.Z)
 	elseif shot == 2 then
-		eye = s.ground - toward * S.LandBack + side * S.LandSide + Vector3.yAxis * S.LandUp
-		-- the player's feet stay at the lower edge; the lens rises only as far as the dragon needs
-		local flat = ((dragon.Position - eye) * FLAT).Magnitude
-		local rise = math.clamp((dragon.Position.Y + s.tall * 0.8 - eye.Y) / math.max(flat, 1), S.LandRise[1], S.LandRise[2])
-		local turn = math.rad(S.LandAim) -- between the player and the dragon
-		local ahead = toward * math.cos(turn) - side * math.sin(turn)
-		want, fov, lag = eye + (ahead + Vector3.yAxis * rise) * flat, S.LandFov, S.LandLag
+		-- stands quite still: the player's feet at the lower edge, both of them side by side
+		eye = s.low
+		local you, it = (s.ground - eye) * FLAT, (s.goal.Position - eye) * FLAT
+		fov = math.deg(2 * math.atan(S.PlayerTall / S.PlayerShare / 2 / you.Magnitude))
+		local rise = math.rad(fov / 2 - S.LandFeet) - math.atan((eye.Y - s.ground.Y) / you.Magnitude)
+		want = eye + it.Unit:Lerp(you.Unit, S.LandAim).Unit * it.Magnitude + Vector3.yAxis * it.Magnitude * math.tan(rise)
+		lag = S.LandLag
 	else
 		local look = s.goal.LookVector
 		local push = S.Push * (-left - S.RoarAt)

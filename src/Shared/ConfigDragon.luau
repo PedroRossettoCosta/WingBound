@@ -98,11 +98,13 @@ return {
 		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
 		-- camera of the scene (LandingShots): 1 High, 2 Land, 3 Roar. Studs, degrees and seconds; Roar and Fit grow with the dragon
 		Shots = table.freeze({
-			LandAt = 1.2, RoarAt = 1.25, -- cuts: before the touch-down, and after it
+			LandAt = 1.2, RoarAt = 1, -- cuts: before the touch-down, and after it
 			HighOut = 30, HighUp = { 36, 44, 52, 60 }, HighStep = 0.35, HighNear = 20, HighFar = 48, HighRise = 2, HighPan = 65,
 			HighFit = 11.3, HighDrop = 2.6, HighLens = { 20, 70 }, HighLag = 0.18,
 			TreeTops = 29, TreesAway = 74, TreeShare = 0.7, TreeOpen = 1.3, ZoomLag = 0.35,
-			LandBack = 10, LandSide = 10, LandUp = 1.1, LandAim = 26, LandRise = { 0.24, 0.31 }, LandFov = 46, LandLag = 0.2,
+			LandUp = 4.5, PlayerTall = 5.5, PlayerShare = 0.25, LandFeet = 2.5, LandAim = 0.2, LandLag = 0.2, -- the player's part of the height
+			LandPlaces = { { 40, 28 }, { 40, 20 }, { 40, 36 }, { 37, 28 }, { 37, 20 }, { 37, 36 }, { 40, 44 }, { 34, 32 }, { 34, 24 }, { 34, 40 }, { 31, 34 }, { 31, 26 }, { 31, 42 } }, -- studs from the landing, degrees beside the player
+			LandRoom = 10, -- studs to the nearest trunk: outside its branches
 			RoarFront = 11.8, RoarSide = 3, RoarUp = 0.9, RoarFov = 70, FaceFront = 2, FaceHeight = 0.85, FaceSide = 2, Push = 0.35,
 		}),
 		SkipAfter = 0.6, Bars = 0.1,

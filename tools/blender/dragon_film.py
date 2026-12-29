@@ -159,6 +159,8 @@ def film(a):
         for ring, count in ((42, 16), (52, 22), (64, 28)):  # the woods begin about 34 studs from the middle (ConfigDragon.Landing)
             for k in range(count):
                 w, tall = (k + ring % 3 / 3) / count * 2 * math.pi, 34 + 7 * math.sin(k * 5.3 + ring)
+                if math.hypot(math.cos(w) * ring - d.low[0], -math.sin(w) * ring - d.low[2]) < 10:
+                    continue  # the game picks a place without a pine around the lens
                 for low, high, wide, tip in ((0, tall * 0.35, 1.1, 1.0), (tall * 0.2, tall * 0.65, 7.5, 2.5), (tall * 0.5, tall, 5.5, 0.1)):
                     base, at = len(posts), np.array([math.cos(w) * ring, math.sin(w) * ring])
                     posts += [[*(at + p * r), h] for r, h in ((wide, low), (tip, high)) for p in stem]

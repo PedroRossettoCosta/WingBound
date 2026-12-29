@@ -241,6 +241,7 @@ def scene(d, fps=60, before=0.0):
     attr.update(SkyAt=CLOCK, SkyHome=home)
     camera, last = d.shots["new"](goal, d.player, d.config["SeatHeight"][d.id], d.size,
                                       lambda left: d.path["dive"](home, goal, began, left) if left > 0 else goal), None
+    d.low = camera["low"].v
     for i in range(-round((before + WARM) * fps), round((land["Dive"] + land["Settle"]) * fps)):
         t = began + i * dt
         left = down - t
