@@ -289,11 +289,39 @@ def scene(d, fps=60, before=0.0):
     d.rig["gaze"](d.model, None)
 
 
+BEFORE = 0.8  # seconds of standing before the server's take-off in the clip "takeoff"
+
+
+def takeoff(d, fps=60):
+    """A wild dragon leaves its clearing: from BEFORE the server's take-off to 3 s after it. d.view is a held camera low behind
+    the player, who stands 19 studs in front; d.touch is the server's take-off (seconds in the clip)."""
+    dt, attr = 1 / fps, d.model.attr
+    for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
+        attr.pop(k, None)
+    d.pose(CLOCK - 5, False, mini.CF())
+    home, last = mini.CF(), None
+    d.touch, d.player = BEFORE, mini.V3(0, 3, -19)
+    d.view = {"eye": mini.V3(9, 1.4, -27), "aim": mini.V3(0, 14, 0), "fov": 58}
+    d.low = d.view["eye"].v  # the film leaves out trees around this place
+    for i in range(-round((BEFORE + 1) * fps), round(3 * fps) + 1):
+        t = i * dt
+        if i >= 0:
+            attr.update(SkyAt=CLOCK, SkyHome=home)
+        cf, air = d.path["sky"](home, t), t > d.config["Landing"]["Crouch"]
+        d.pose(CLOCK + t, air, cf)
+        if i >= -round(BEFORE * fps):
+            yield t + BEFORE, cf, air, (cf.p[1] - last) / dt if last is not None else 0.0
+        last = cf.p[1]
+
+
 def frames(d, clip, who, fps=60):
     """Flies a clip. Yields for every frame: seconds in the clip, the root's CFrame, airborne, climb speed.
     The rider sits on d.seat(); touch-down of "land" is d.touch (seconds in the clip)."""
     if clip == "scene":
         yield from scene(d, fps)
+        return
+    if clip == "takeoff":
+        yield from takeoff(d, fps)
         return
     dt, attr = 1 / fps, d.model.attr
     for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
@@ -354,7 +382,7 @@ def frames(d, clip, who, fps=60):
 ACTS = ("Idle", "Crouch", "Roar", "Breath", "Swipe", "Sweep", "Sleep", "Watch", "Bow")
 STRIKES = ("Crouch", "Roar", "Breath", "Swipe", "Sweep")  # they last a tenth of a second: shown, not judged
 SEAT = -0.3, 0.3, 0.3  # studs: hips in the saddle, over it, aside of it
-JOINT, HEAD, STRETCH, GROUND, RIDER, SLIDE = 25.0, 0.5, 2.5, -0.15, 0.0, 0.9  # SLIDE: 0.8 after a ridden landing was accepted by the Lead Animator, 2026-12-28
+JOINT, HEAD, STRETCH, GROUND, RIDER, SLIDE, PUSH = 25.0, 0.5, 2.5, -0.15, 0.0, 0.9, 250.0  # PUSH: studs a second gained per second while it leaps. SLIDE: 0.8 after a ridden landing was accepted by the Lead Animator, 2026-12-28
 
 
 def acting(d, act, fps):
@@ -382,6 +410,7 @@ def measure(job):
     saddle, up, off = d.saddle() if who == "ridden" else None, [], 0.0
     fast, last, feet, height = {}, None, None, {"Head": [], "Chest": []}
     low, deep, near, slide, stretch = (9.0, 0), (9.0, 0, None), (9.0, 0), 0.0, {True: (0, 0, None), False: (0, 0, None)}
+    middle, speed, push = None, None, (0.0, 0)
     for k, (t, cf, air, climb) in enumerate(acting(d, clip, fps) if who == "act" else frames(d, clip, who, fps)):
         now = d.places()
         turn = {n: bone.p["Transform"].r for n, bone in d.bone.items()}
@@ -397,16 +426,22 @@ def measure(job):
         if not air:
             here = {}
             for n in now:
-                if n.endswith("_Foot"):  # the ball of the foot, not the ankle: the heel may rise
+                if n.endswith("_Foot") and not (clip == "takeoff" and n.startswith("LegF")):  # the ball of the foot, not the ankle: the heel may rise
                     ball = d.rest[n].p + [0, 0.12 * d.scale - d.rest[n].p[1], -0.45 * d.scale / 0.626]
                     here[n] = cf * (now[n] * (d.rest[n].get("Inverse")() * mini.V3(ball)))
                     here[n] = here[n].v
-            settled = who != "act" and (d.touch or 0) + 0.35 < t < (d.touch or 0) + 1.25 or clip in ("Idle", "Sleep", "Watch", "Bow")
+            settled = clip == "takeoff" or who != "act" and (d.touch or 0) + 0.35 < t < (d.touch or 0) + 1.25 or clip in ("Idle", "Sleep", "Watch", "Bow")
             if feet and settled:
                 slide = max(slide, max((np.linalg.norm(p - feet[n]) * fps for n, p in here.items()), default=0))
             feet = here
-        if k % (fps // 10):
-            continue  # the skin ten times a second
+        if clip == "takeoff":
+            was, middle = middle, (cf.p + cf.r @ (now["Chest"].p + now["Hips"].p) / 2)
+            if was is not None:
+                before, speed = speed, float(np.linalg.norm(middle - was)) * fps
+                if before is not None:
+                    push = max(push, ((speed - before) * fps, t - d.touch))
+        if k % (fps // (30 if clip == "takeoff" else 10)):
+            continue  # the skin ten times a second, in the short leap thirty
         p = d.skin(now)
         long = np.linalg.norm(p[a] - p[b], axis=1) / rest
         for part in (True, False):
@@ -414,7 +449,7 @@ def measure(job):
             q = m[long[m].argmax()]
             if long[q] > stretch[part][0]:
                 stretch[part] = (float(long[q]), t, d.names[d.joints[a[q]][d.weights[a[q]].argmax()]])
-        if who == "act" or clip in ("land", "scene"):
+        if who == "act" or clip in ("land", "scene", "takeoff"):
             y = float((p[wing] @ cf.r.T + cf.p)[:, 1].min())
             low = min(low, (y, t))
             y = (p @ cf.r.T + cf.p)[:, 1]
@@ -444,6 +479,8 @@ def measure(job):
     if low[0] < 9:
         note("lowest wing %.2f at %.2f s" % low, low[0] < GROUND * grown)
         note("lowest of all %.2f at %.2f s (%s)" % deep, deep[0] < GROUND * grown)
+    if clip == "takeoff":
+        note("hardest push %.0f at %.2f s after take-off" % push, push[0] > PUSH * grown)
     if near[0] < 9:
         note("wing to rider %.2f at %.2f s" % near, near[0] <= RIDER)
         note("hips over saddle %.2f to %.2f, aside %.2f" % (min(up), max(up), off), min(up) < SEAT[0] or max(up) > SEAT[1] or off > SEAT[2])
@@ -486,7 +523,7 @@ def main():
         if not o.model:
             o.model = os.path.join(tmp, "standin_Red.glb")
             subprocess.run([sys.executable, os.path.join(REPO, "tools", "blender", "dragon_standin.py"), os.path.join(MODELS, "WB_DragonV2_Medium_Red.glb"), o.model], check=True, stdout=subprocess.DEVNULL)
-        cases = [(c, w) for w in ("wild", "ridden") for c in CLIPS] + [("hover", "ridden"), ("scene", "wild")] + [(c, "act") for c in ACTS]
+        cases = [(c, w) for w in ("wild", "ridden") for c in CLIPS] + [("hover", "ridden"), ("scene", "wild"), ("takeoff", "wild")] + [(c, "act") for c in ACTS]
         if o.only:
             cases = [c for c in cases if c[0] in o.only.split(",")]
         if o.size:

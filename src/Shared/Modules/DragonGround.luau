@@ -5,6 +5,7 @@
 
 local DragonActs = require(script.Parent:WaitForChild("DragonActs"))
 local DragonFlight = require(script.Parent:WaitForChild("DragonFlight"))
+local CROUCH = require(script.Parent.Parent:WaitForChild("ConfigDragon")).Landing.Crouch
 local DragonGround = {}
 
 export type Ground = {
@@ -28,6 +29,7 @@ export type State = {
 	neckUp: number, neck: { Piece }, tail: { Piece },
 	late: number, lateSpeed: number, -- a weight on a spring that follows the trunk: neck and tail hang on it
 	gazeYaw: number, gazePitch: number, gazing: number, headAt: Vector3,
+	leapAt: number, -- the take-off's own clock: seconds after the hind feet leave the ground
 	roarAt: number, roaring: number, -- the roar's own clock (seconds after RoarAt), and how much of it shows
 }
 
@@ -44,6 +46,7 @@ local G = table.freeze({
 	TailLow = 0.22, -- height of a lowered tail, share of the hip height
 	GazeSide = rad(70), GazeRate = 5, GazeIn = 3.2, -- furthest look to the side, how fast it follows and begins
 	WingLow = 32, FoldFrom = 15, FoldOver = 60, BackMost = 30, -- degrees; swept back further than FoldFrom = folding
+	LeapHip = 3.45, LeapAway = 21.5, LeapLag = 0.12, -- the legs of this hip height push as fast as the path leaves the ground (studs, studs a second); how long the others take to catch up
 	Soft = 0.95, SoftOver = 0.035, -- share of a leg's reach from which it stretches softly, and how much is left then
 	Keel = Vector3.new(0, 1.42, -2.22), KeelFloor = 0.06, KeelSoft = 0.16, -- lowest place of the chest at rest, and how near the ground it may come (hips 3 studs up)
 	HeelMost = rad(42), -- it stands on its toes at most this far
@@ -58,6 +61,20 @@ local LANDING: { { at: number, pose: DragonActs.Pose } } = {
 	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2 } },
 	{ at = 1, pose = {} },
 }
+-- The take-off, by seconds after the hind feet leave the ground. It lifts its head, sinks onto its hind legs with the wings half
+-- open, the front feet come off, and the hind legs stretch last. Then the flight takes over, with the legs still hanging.
+local LEAP: { { at: number, pose: DragonActs.Pose } } = {
+	{ at = -0.8, pose = {} },
+	{ at = -0.6, pose = { pitch = 3, neck = 12, head = -4, wings = 0.2, wingUp = 48 } },
+	{ at = -0.36, pose = { pitch = 12, drop = 0.95, fwd = -0.12, neck = -12, head = 8, wings = 1, open = 0.6, wingUp = 58, tailLow = 0.8, timed = 1, still = 1 } },
+	{ at = -0.26, pose = { pitch = 15, drop = 1, fwd = -0.12, neck = -14, head = 8, wings = 1, open = 0.7, wingUp = 64, tailLow = 0.9, timed = 1, still = 1 } },
+	{ at = -0.12, pose = { pitch = 27, drop = 0.72, fwd = -0.06, neck = -8, head = 4, wings = 1, open = 0.95, wingUp = 74, tailLow = 0.8, hang = 0.52, timed = 1, still = 1 } },
+	-- from here on the path carries it: the legs have given their push
+	{ at = 0, free = true, pose = { pitch = 38, drop = 0.23, fwd = 0.24, wings = 1, wingUp = 80, tailLow = 0.4, hang = 1, timed = 1, still = 1 } },
+	{ at = 0.2, pose = { pitch = 42, drop = 0.23, fwd = 0.18, wings = 1, wingUp = 78, hang = 1, trail = 1, timed = 1, still = 1 } },
+	{ at = 0.8, pose = { pitch = 40, drop = 0.23, fwd = 0.18, wings = 1, wingUp = 60, hang = 1, trail = 1, timed = 1, still = 1 } },
+}
+local LEAPT = 0.8
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
 -- The wings have their own time: wide open through the squash, the best picture of the scene, then they fold.
 local SPREAD = { hold = 0.55, over = 1.25, up = 40 }
@@ -87,7 +104,8 @@ local REST: DragonActs.Pose = {
 	pitch = 0, yaw = 0, roll = 0, drop = 0, fwd = 0,
 	neck = 0, neckYaw = 0, head = 0, headYaw = 0, headRoll = 0, jaw = 0, low = 0, lowAt = 0.4,
 	wings = 0, wingUp = 48, wingBack = 0, open = 1, tail = 0, tailCurl = 0, tailLow = 0,
-	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1,
+	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1, 
+	hang = 0, trail = 0, timed = 0, -- the leap: how far the front and the hind feet have let go, and that this, not the reach, decides it
 }
 
 local function smooth(k: number): number
@@ -104,8 +122,9 @@ local function mix(a: DragonActs.Pose, b: DragonActs.Pose, k: number): DragonAct
 	return out
 end
 
--- A soft curve through the keys, without a stop at each of them.
-local function through(keys: { { at: number, pose: DragonActs.Pose } }, t: number): DragonActs.Pose
+type Key = { at: number, pose: DragonActs.Pose, free: boolean? }
+-- A soft curve through the keys, without a stop at each of them. At a `free` key the speed may change at once.
+local function through(keys: { Key }, t: number): DragonActs.Pose
 	local n = #keys
 	local i = 1
 	while i < n - 1 and t >= keys[i + 1].at do i += 1 end
@@ -117,8 +136,8 @@ local function through(keys: { { at: number, pose: DragonActs.Pose } }, t: numbe
 	local out: DragonActs.Pose = {}
 	for name, rest in REST do
 		local p0, p1 = a.pose[name] or rest, b.pose[name] or rest
-		local m0 = if i == 1 then 0 else (p1 - (before.pose[name] or rest)) / (b.at - before.at) * long
-		local m1 = if i + 1 == n then 0 else ((after.pose[name] or rest) - p0) / (after.at - a.at) * long
+		local m0 = if i == 1 then 0 elseif a.free then p1 - p0 else (p1 - (before.pose[name] or rest)) / (b.at - before.at) * long
+		local m1 = if i + 1 == n then 0 elseif b.free then (p1 - p0) * 1.1 else ((after.pose[name] or rest) - p0) / (after.at - a.at) * long
 		out[name] = p0 * (2 * u3 - 3 * u2 + 1) + m0 * (u3 - 2 * u2 + u) + p1 * (3 * u2 - 2 * u3) + m1 * (u3 - u2)
 	end
 	return out
@@ -216,7 +235,7 @@ function DragonGround.new(body: DragonFlight.Body): State
 		body = body, unit = unit, hip = hind.Y, hind = Vector3.new(0, hind.Y, hind.Z), legs = legs,
 		fold = folded(at), wingUp = elevation(at.WingR_Outer - at.WingR_Shoulder),
 		neckUp = elevation(at.Head - at.Neck), neck = row({ "Neck", "Neck2", "Neck3", "Head" }, G.Neck), tail = tail,
-		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head, roarAt = 99, roaring = 0, -- long over (never math.huge: its sine is not a number)
+		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head, leapAt = 99, roarAt = 99, roaring = 0, -- long over (never math.huge: its sine is not a number)
 	}
 end
 
@@ -230,13 +249,15 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 	-- sinking puts the heel down, stretching raises it
 	local far = (leg.ankle + move - hip).Magnitude - reach * 0.985
 	local sole = (leg.ankle - leg.toe).Magnitude
-	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(14) * p.drop * (if leg.front then 0.4 else 1)
+	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1)
 	local foot = CFrame.Angles(-heel, 0, 0)
 	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * 0.78 * unit, 0) -- the claws stay above the ground
 	-- still out of reach: the foot leaves the ground and hangs under the body, a little pulled up
 	local off = smooth(((ankle - hip).Magnitude / reach - 1) / 0.3)
+	if p.timed > 0 then off += ((if leg.front then p.hang else p.trail) - off) * p.timed end
 	if off > 0 then
-		ankle = ankle:Lerp(trunk * (leg.ankle + Vector3.new(0, 0.55, -0.35) * unit), off)
+		local under = if leg.front or p.timed == 0 then Vector3.new(0, 0.55, -0.35) else Vector3.new(0, 0.15, 0.5) -- after the push the hind legs trail
+		ankle = ankle:Lerp(trunk * (leg.ankle + under * unit), off)
 	end
 	local line = ankle - hip
 	-- the knee never snaps straight: the last part of the reach is given up softly
@@ -268,6 +289,16 @@ end
 function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.25)
 	local p = mix(g.act or REST, REST, 0)
+	local leap = g.act and g.act.leap
+	if leap then s.leapAt = (leap - 1) * CROUCH else s.leapAt += dt end
+	if s.leapAt < LEAPT and g.landed > LANDED then
+		p = through(LEAP, s.leapAt)
+		-- the path leaves at one speed for every size, but short legs push slower: a small body lags behind the path at first, a large one runs ahead
+		local since = math.max(0, s.leapAt)
+		local behind = (1 / hip - 1 / G.LeapHip) * G.LeapAway * since * math.exp(-since / G.LeapLag)
+		p.drop += behind * 0.75 / G.Sink
+		p.fwd -= behind * 0.65
+	end
 	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
 	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
 	local called = g.act and g.act.roarAt
