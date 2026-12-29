@@ -97,10 +97,11 @@ return {
 		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
 		-- camera of the scene (LandingShots): Pass = first shot, Wide = landing, Close = face
 		Shots = table.freeze({
-			PassBack = 7, PassSide = 3.5, PassUp = 2.2, PassTilt = 0.12, PassFov = 72, PassLag = 0.28,
-			WideBack = 9, WideSide = 10, WideUp = 1.6, WideFov = 74, WideLag = 0.2,
-			CloseAt = 0.95, CloseTime = 1, CloseFront = 13, CloseSide = 6.5, CloseUp = 2.4, CloseBow = 2.5, CloseFov = 62, Push = 0.8,
-			FaceFront = 3.5, FaceHeight = 1.05,
+			LongFov = 26, ZoomLag = 0.3,
+			PassBack = 6.5, PassSide = 3, PassUp = 5.2, PassTilt = 0.06, PassFov = 72, PassFit = 12, PassLag = 0.22,
+			WideBack = 1.5, WideSide = 9, WideUp = 1.4, WideFov = 60, WideFit = 9.5, WideLag = 0.16,
+			CloseAt = 0.95, CloseTime = 1, CloseFront = 13, CloseSide = 7, CloseUp = 2, CloseBow = 0, CloseFov = 50, Push = 0.8,
+			FaceFront = 3, FaceHeight = 0.95,
 		}),
 		CutIn = 0.7, SkipAfter = 0.6, Bars = 0.1,
 		PassDust = 30, PassShake = 0.05,
