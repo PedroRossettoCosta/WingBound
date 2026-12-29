@@ -163,9 +163,9 @@ def level(yaw, at):
 FLAT = {  # ridden: speed, climb, turn of a level root, as functions of the seconds
     "beat": lambda t: (36, 0, 0), "glide": lambda t: (36, 0, 0), "cruise": lambda t: (36, 0, 0), "climb": lambda t: (31, 18, 0), "hover": lambda t: (2, 0, 0),
     "bank": lambda t: (34, 0, 0 if t < 2.5 else 1.1 if t < 5.5 else -1.1), "dive": lambda t: (36, 0, 0) if t < 2.5 else (31, -18, 0),
-    "brake": lambda t: (36, 0, 0) if t < 2.5 else (36 * math.exp(-1.6 * (t - 2.5)), 0, 0),
+    "start": lambda t: (36 * (1 - math.exp(-4 * t)), 18 * (1 - math.exp(-8 * t)), 0), "brake": lambda t: (36, 0, 0) if t < 2.5 else (36 * math.exp(-1.6 * (t - 2.5)), 0, 0),
 }
-SPAN = {"beat": (3, 7), "glide": (3, 7), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (12.5, 17.5)}
+SPAN = {"beat": (3, 7), "glide": (3, 7), "start": (0, 3), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (12.5, 17.5)}
 BEATING = ("beat",)
 
 
@@ -291,8 +291,8 @@ def numbers(name, size, fps):
     tips = [(min((f["w"][w + "_Finger%d_Tip" % i] * V3(np.array(ENDS["Finger%d_Tip" % i]) * (m * d.k, d.k, d.k) - d.at[w + "_Finger%d_Tip" % i])).v[1]
                  for w, m in (("WingL", -1), ("WingR", 1)) for i in range(1, 5)), f["t"]) for f in fr]
     seat = [angle(a["seat"].r.T @ a["root"].r, np.eye(3)) for a in fr]
-    return "%-7s %d fps size %.2f | up-down: chest %.2f neck root %.2f head %.2f | fastest %.1f deg %s at %.2f s | lowest wing end %.2f at %.2f s | body tilt %.0f to %.0f | %s" % (
-        name, fps, size, np.ptp(chest), np.ptp(neck), np.ptp(head), *fast, *min(tips), min(seat), max(seat), rider_gap(d, fr))
+    return "%-7s %d fps size %.2f | up-down: chest %.2f neck root %.2f head %.2f | fastest %.1f deg %s at %.2f s | lowest wing end %.2f at %.2f s | body tilt %.0f to %.0f | seat off its rest place %.2f | %s" % (
+        name, fps, size, np.ptp(chest), np.ptp(neck), np.ptp(head), *fast, *min(tips), min(seat), max(seat), max(float(np.linalg.norm(f['root'].r.T @ (f['seat'].p - f['root'].p) - (0, 6.6 * d.k, -0.8))) for f in fr), rider_gap(d, fr))
 
 
 def main():

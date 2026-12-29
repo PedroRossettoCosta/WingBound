@@ -8,7 +8,8 @@
 -- Inside, every segment first gets its whole turn against its anchor (root, chest or hips). The turn of a joint is the
 -- difference to the segment before it. Elevations are wanted angles above the horizon, so one table fits all bodies.
 
-local FLY = require(script.Parent.Parent:WaitForChild("ConfigDragon")).Fly
+local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
+local FLY = ConfigDragon.Fly
 local DragonFlight = {}
 
 export type Body = {
@@ -219,7 +220,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 
 	-- Trunk. The wings pull the chest up, the hips answer later.
 	local rise = -cos(stroke(phase - FLY.LiftLate)) * deep
-	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2) - at.Body
+	-- it turns around a point close to the saddle, so the rider is hardly carried about
+	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2)
+	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, missingPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
 		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * rise * beat, 0)
@@ -319,6 +322,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			return rad(up), rad(reach) * s, rad(twist)
 		end
 		local armUp, armOut, armTwist = part(FLY.Arm, 0)
+		-- beside the rider: the upper arm never goes much higher than this, the forearm does the rest
+		local over = armUp - rad(FLY.ArmTop)
+		if over > 0 then armUp -= over - rad(12) * (1 - math.exp(-over / rad(12))) end
 		local foreUp, foreOut, foreTwist = part(FLY.Fore, 0.18)
 		local handUp, handOut, handTwist = part(FLY.Hand, 0.42)
 		local function whole(up: number, out: number, twist: number, rest: number): CFrame

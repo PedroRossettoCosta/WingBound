@@ -51,7 +51,7 @@ return {
 		HoverBeat = 0.4, ClimbBeat = 0.1, ClimbDepth = 0.3, DownShare = 0.57, -- share of the beat that goes down
 		BeatsInRow = 4, SailTime = 2.6, -- level flight: beats, then seconds of sailing
 		LiftLate = 0.6, WaveLate = 1.4, TailLate = 0.45, -- chest after the wings, hips after the chest, each tail segment after the one before (a whole beat = 6.28)
-		BodyHeave = 0.24, ChestHeave = 0.16, BodyBeat = 1, ChestBeat = 7, HipsBeat = 6, -- studs, degrees
+		SeatHold = 0.7, ArmTop = 28, BodyHeave = 0.24, ChestHeave = 0.16, BodyBeat = 1, ChestBeat = 7, HipsBeat = 6, -- studs, degrees
 		TailBeat = table.freeze({ 11, 27 }), JawBeat = 3, -- first and last tail segment
 		HeadLevel = 0.85, -- share of the chest's movement that the neck takes up
 		CruiseUp = 3, HoverUp = 32, BrakeUp = 40, PathShare = 0.8, -- how the trunk points
@@ -61,7 +61,7 @@ return {
 		NeckFollow = 0.8, BrakeLook = -16,
 		TailFollow = 7, TailStraight = 0.85, TailDown = 1, BrakeTail = 34, LeapTail = 30, Rudder = 16, TailTwist = 22, TailIdle = 5,
 		-- up: sailing, middle of the beat, half its depth, dive, brake | forward: beat, folded, dive, brake | twist: cruise, under load, brake | up while folded
-		Arm = table.freeze({ 24, 20, 38, 30, 42, 9, -12, -34, 24, -8, -6, 6, 4 }),
+		Arm = table.freeze({ 24, 16, 35, 30, 36, 9, -12, -34, 24, -8, -6, 6, 4 }),
 		Fore = table.freeze({ 27, 24, 38, 12, 38, 8, 8, -42, 20, -16, -8, 8, 16 }),
 		Hand = table.freeze({ -1, 0, 40, -8, 10, 6, -38, -80, 6, -34, -10, 4, -25 }),
 		Close = 0.6, DiveClose = 0.75, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
