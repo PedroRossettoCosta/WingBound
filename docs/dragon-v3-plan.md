@@ -74,3 +74,5 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-085 follow-up:** ridden landings must pass `drive.left` (Developer).
 - **T-085 follow-up:** `drive.left` done on agent/developer a55e614, matches at 30 and 60 Hz offline. The animators' motion test still fails 5 slide/clipping checks on the stand-in; nothing merges until it passes.
 - **T-090:** done and merged: `python tools/luau/check_names.py` before every push; the demo branch and both dragon branches are clean.
+- **T-089 film 2 (9edc2cf):** Art Director accepts all but one point: at the touch-down the player looks bigger than the dragon (wanted: player 25-30% of the frame height, dragon's head clearly above). Pine and ground faults fixed. Take-off still open. Watch in Studio: hitch when the dive starts.
+- **T-083:** round 1 of Red V3 rendered, 3D Artist still correcting (short legs, broken-looking elbow, stuck-on chest plates seen by the Producer); not yet with the Art Director.
