@@ -373,3 +373,5 @@ Pedro, 2026-12-29: "For the dragon test that we have to block with the circle ti
 ### New dragon sizes (Pedro, 2026-12-29, replaces 5x/8x/10x)
 Pedro: "maybe that is too big hahaahah, do the smallest 3x bigger than us, the medium 5x, and the biggest 7x". Height at the back, player 5.2 studs: Brown 3x (16), Green 4x (21), Navy 5x (26), Red 5.5x (29), White 6x (31), Black 7x (36).
 - **Black V4 look approved by Pedro 2026-12-29:** "but the appearance is perfect". Only repairs and bones from here, nothing that changes the look. The other five follow this quality; their ForgeGUI cost still needs his OK.
+- **T-095 Balance check of revision 4 (on paper): fine, no numbers change.** Tail from 1.5 s: only Navy Q 1.2 and Black N 1.4 become sideways paws; turning back after a tail must fit 0.6 s. Brown ring 17 fair (look on a phone). Fire waves: 0 of 9,000 burnt. **Developer:** leash per dragon = ring radius + 3 (today 33).
+- **T-094:** Black cost about 9,500 credits; Pedro allows up to 19,000 for Red and Brown, and sees each picture before its model.
