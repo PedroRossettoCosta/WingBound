@@ -2,6 +2,9 @@
 -- One picture for all timing: a ring closes on a disc and turns green while a press counts. Client only.
 -- local ring = TimingRing.new(screenGui)
 -- ring:show({ at = serverTime, lead = 1.5, window = 0.5, kind = "Block" })
+-- ring:show({ at = serverTime, lead = 2, window = 0.5, kind = "Block", hold = 0.8 })
+--   held: lead is the whole windup, hold the seconds the ring waits before it falls
+-- TimingRing.share(left, lead, window, hold) gives the same clock to ground marks and poses.
 -- ring:result("Early", "Too early") ; ring:hide() ; ring:destroy()
 -- It only draws. The server judges the press.
 
@@ -17,7 +20,7 @@ local R = ConfigUI.Ring
 
 export type Kind = "Jump" | "Block" | "Dash"
 export type Outcome = "Good" | "Early" | "Late" | "Wrong"
-export type Cue = { at: number, lead: number, window: number, kind: Kind, key: string? }
+export type Cue = { at: number, lead: number, window: number, kind: Kind, key: string?, hold: number?, holdAt: number? }
 export type Ring = {
 	show: (self: Ring, cue: Cue) -> (),
 	result: (self: Ring, outcome: Outcome, text: string?) -> (),
@@ -33,6 +36,24 @@ local KEYS: { [string]: { touch: string, keyboard: string, gamepad: string } } =
 local RESULTS: { [string]: string } = { Good = "Good!", Early = "Too early!", Late = "Too late!", Wrong = "Wrong move!" }
 
 local TimingRing = {}
+
+-- How far the ring still has to close: 1 at the start, 0 at the hit. left = seconds to the hit.
+-- A held ring moves, waits `hold` seconds at `holdAt` before green, then moves on at the same speed.
+-- The second result says whether it is waiting right now.
+function TimingRing.share(left: number, lead: number, window: number, hold: number?, holdAt: number?): (number, boolean)
+	local pause = hold or 0
+	local move = math.max(lead - pause, 0.05)
+	if pause <= 0 then
+		return math.clamp(left / move, 0, 1), false
+	end
+	local edge = window + (holdAt or R.HoldAt)
+	if left > edge + pause then
+		return math.clamp((left - pause) / move, 0, 1), false
+	elseif left > edge then
+		return math.clamp(edge / move, 0, 1), true
+	end
+	return math.clamp(left / move, 0, 1), false
+end
 
 local function circle(parent: Instance, diameter: number, z: number): (Frame, UIStroke)
 	local frame = Instance.new("Frame")
@@ -80,6 +101,32 @@ function TimingRing.new(parent: Instance): Ring
 	disc.BackgroundColor3 = ConfigUI.Colors.Slate
 	disc.BackgroundTransparency = 0.2
 	local closing, closingStroke = circle(root, R.Start, 2)
+	-- the signal when a held ring lets go
+	local release, releaseStroke = circle(root, R.Start, 2)
+	releaseStroke.Color = Color3.new(1, 1, 1)
+	release.Visible = false
+	-- two pause bars in the middle while it waits
+	local pauseBars = Instance.new("Frame")
+	pauseBars.AnchorPoint = Vector2.new(0.5, 0.5)
+	pauseBars.Position = UDim2.fromScale(0.5, 0.42)
+	pauseBars.Size = UDim2.fromOffset(32, 34)
+	pauseBars.BackgroundTransparency = 1
+	pauseBars.ZIndex = 4
+	pauseBars.Visible = false
+	for _, x in { 0, 20 } do
+		local bar = Instance.new("Frame")
+		bar.Position = UDim2.fromOffset(x, 0)
+		bar.Size = UDim2.fromOffset(12, 34)
+		bar.BackgroundColor3 = Color3.new(1, 1, 1)
+		bar.BorderSizePixel = 0
+		bar.ZIndex = 4
+		local barEdge = Instance.new("UIStroke")
+		barEdge.Color = ConfigUI.Colors.Outline
+		barEdge.Thickness = 2
+		barEdge.Parent = bar
+		bar.Parent = pauseBars
+	end
+	pauseBars.Parent = root
 
 	local icon = Instance.new("ImageLabel")
 	icon.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -134,7 +181,7 @@ function TimingRing.new(parent: Instance): Ring
 		if touching() then
 			local screen = (parent :: GuiBase2d).AbsoluteSize
 			local middle = Vector2.new(root.Position.X.Offset, root.Position.Y.Offset)
-			local half = diameter / 2 + R.Thickness + 1 -- the stroke is drawn outside the circle
+			local half = diameter / 2 + closingStroke.Thickness + 1 -- the stroke is drawn outside the circle
 			x = math.clamp(middle.X, half, math.max(half, screen.X - half)) - middle.X
 			y = math.clamp(middle.Y, half, math.max(half, screen.Y - half)) - middle.Y
 		end
@@ -192,6 +239,13 @@ function TimingRing.new(parent: Instance): Ring
 		closingStroke.Color = color
 	end
 
+	-- back to a plain ring: no wait, no signal
+	local function calm()
+		closingStroke.Thickness = R.Thickness
+		release.Visible = false
+		pauseBars.Visible = false
+	end
+
 	local function hide()
 		token += 1
 		cue = nil
@@ -210,13 +264,35 @@ function TimingRing.new(parent: Instance): Ring
 			hide()
 			return
 		end
-		local share = math.clamp(left / math.max(current.lead, 0.05), 0, 1)
+		local share, waiting = TimingRing.share(left, current.lead, current.window, current.hold, current.holdAt)
 		place(current.kind)
 		local diameter = targetSize + (startSize - targetSize) * share
 		closing.Size = UDim2.fromOffset(diameter, diameter)
+		closingStroke.Thickness = if waiting
+			then R.Thickness * (1 + R.WaitSwell * math.abs(math.sin(left * R.WaitBeat)))
+			else R.Thickness
 		lean(diameter)
 		local open = left <= current.window and left >= 0
 		paint(if open then R.Go else (R :: any)[current.kind])
+		if waiting then
+			closingStroke.Color = Color3.new(1, 1, 1)
+			icon.Visible = false
+			rune.Visible = false
+		end
+		pauseBars.Visible = waiting
+		verdict.Text = if waiting then R.WaitText else ""
+		verdict.TextColor3 = Color3.new(1, 1, 1)
+
+		-- seconds since a held ring let go
+		local gone = current.window + (current.holdAt or R.HoldAt) - left
+		local signal = (current.hold or 0) > 0 and gone >= 0 and gone < R.ReleaseTime
+		release.Visible = signal
+		if signal then
+			local along = gone / R.ReleaseTime
+			local wide = diameter * (1 + (R.ReleaseTo - 1) * along)
+			release.Size = UDim2.fromOffset(wide, wide)
+			releaseStroke.Transparency = along
+		end
 		disc.BackgroundColor3 = if open then R.Go else ConfigUI.Colors.Slate
 
 		-- read every frame, so the name follows when the player switches device
@@ -236,6 +312,7 @@ function TimingRing.new(parent: Instance): Ring
 		lastKind = newCue.kind
 		local image = ConfigUI.Images[newCue.kind] -- there is no jump picture: the word fills the disc
 		icon.Image = image or ""
+		calm()
 		verdict.Text = ""
 		closing.Visible = true
 		root.Visible = true
@@ -253,6 +330,7 @@ function TimingRing.new(parent: Instance): Ring
 		place(lastKind)
 		paint(color)
 		disc.BackgroundColor3 = color
+		calm()
 		closing.Visible = false
 		verdict.Text = text or RESULTS[outcome]
 		verdict.TextColor3 = color
