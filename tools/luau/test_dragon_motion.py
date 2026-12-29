@@ -38,6 +38,8 @@ def turn_of(q):
 HIPS_LOW = 1.0  # the underside of the sitting rider's hips below the root (rider.py)
 HIPS = HIPS_LOW + 0.1  # what ConfigDragon.SeatHeight adds to the saddle
 
+SEAT_V4 = {"Black": (41.7, 15.0)}  # rider height and forward at the base of the neck, studs: measured on the model
+
 
 class Dragon:
     def __init__(self, path, rig, service, config, like=""):
@@ -62,14 +64,18 @@ class Dragon:
         self.id = next((n for n in dragons if n in os.path.basename(path)), "Red")
         self.size = dragons[like or self.id]
         seat = (config["SeatHeight"][self.id] - HIPS) * self.size / dragons[self.id] + HIPS  # the rider does not grow
+        ahead = config["SeatForward"]
         self.scale = config["ModelScale"] * self.size  # as DragonRig.buildFromModel
+        if "V4" in os.path.basename(path):  # these files are in studs already
+            self.scale = 1.0
+            seat, ahead = SEAT_V4[self.id]
         about = np.diag([-1.0, 1, -1])  # the files look to +z
         self.rig, self.config = rig, config
         self.model, self.root = mini.Inst("Model"), mini.Inst("Part")
         self.root.set("Parent", self.model)
         self.root.set("CFrame", mini.CF())
         self.model.set("PrimaryPart", self.root)
-        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=seat, RiderForward=config["SeatForward"])
+        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=seat, RiderForward=ahead)
         self.model.set("Parent", service)
         self.names, self.bone, self.rest, self.up = [], {}, {}, {}
         for i in skin["joints"]:
@@ -108,6 +114,8 @@ class Dragon:
         self.weights /= self.weights.sum(1, keepdims=True)
         wings = np.array([n.startswith("Wing") for n in self.names])
         self.wing = (self.weights * wings[self.joints]).sum(1)  # how much of a point hangs on a wing
+        if not self.part.any():  # one mesh for everything: the wing skin is what hangs on a wing
+            self.part = (self.wing[self.tris].min(1) > 0.8).astype(int)
         self.whole = "Chest" in self.rest and "Hips" in self.rest
 
     def pose(self, time, airborne, cframe, drive=None):
@@ -346,6 +354,10 @@ def giant(d, clip, fps=60):
     if clip == "takeoff":
         began, end, d.touch = -0.3 * slow, crouch + 1.0 * slow, 0.3 * slow + crouch
         d.view = {"eye": mini.V3(np.array([-31, 2.2, -5]) * grow), "aim": mini.V3(np.array([0, 9.2, -5]) * grow), "fov": 44}
+    elif clip == "paw":  # a held paw strike: 1.5 s of moving, 0.6 s held
+        began, end, d.touch = -2.6, 2.4, 2.6
+        d.player = mini.V3(4, 3, -8 * grow)
+        d.view = {"eye": mini.V3(np.array([17, 3, -19]) * grow), "aim": mini.V3(np.array([0, 3.6, -3]) * grow), "fov": 44}
     else:
         began, end, d.touch = -1.1 * slow, 2.2 * slow, 1.1 * slow
         d.view = {"eye": mini.V3(np.array([-27, 2.2, 0]) * grow), "aim": mini.V3(np.array([0, 6.2, 0]) * grow), "fov": 40}
@@ -355,6 +367,9 @@ def giant(d, clip, fps=60):
             if t >= 0:
                 attr.update(SkyAt=CLOCK, SkyHome=home)
             cf, air = d.path["sky"](home, t), t > crouch
+        elif clip == "paw":
+            attr.update(Act="Swipe", ActAt=CLOCK, ActFor=2.1, ActHold=0.6)
+            cf, air = home, False
         else:
             attr.update(SkyAt=CLOCK - 60, SkyHome=home, LandAt=CLOCK, LandCF=home, Act="Land", ActAt=CLOCK, ActFor=0.2 * slow)
             cf, air = (d.path["dive"](home, home, 16 * slow, -t) if t < 0 else home), t < 0
@@ -367,7 +382,7 @@ def giant(d, clip, fps=60):
 def frames(d, clip, who, fps=60):
     """Flies a clip. Yields for every frame: seconds in the clip, the root's CFrame, airborne, climb speed.
     The rider sits on d.seat(); touch-down of "land" is d.touch (seconds in the clip)."""
-    if getattr(d, "grow", 1) > 1 and who == "wild" and clip in ("takeoff", "land"):
+    if getattr(d, "grow", 1) > 1 and who == "wild" and clip in ("takeoff", "land", "paw"):
         yield from giant(d, clip, fps)
         return
     if clip == "scene":

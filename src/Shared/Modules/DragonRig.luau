@@ -218,7 +218,7 @@ type Whole = {
 -- What a flight controller knows better than the root shows. left = seconds until the feet touch while it lands, else nil.
 export type Drive = { velocity: Vector3, turn: number, left: number? }
 
-type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole?,
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, chest: CFrame, whole: Whole?,
 	turnOf: { [string]: CFrame }, count: number, checked: number }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -245,7 +245,8 @@ local function actPose(model: Model, time: number, airborne: boolean): DragonAct
 		if type(at) == "number" then at else nil,
 		if type(windup) == "number" then windup else nil,
 		time,
-		if type(held) == "number" then held else nil
+		if type(held) == "number" then held else nil,
+		((model:GetAttribute("DragonScale") or 1) :: number) > ConfigDragon.GiantFrom
 	)
 end
 
@@ -368,7 +369,7 @@ local function boneRig(model: Model, time: number): BoneRig?
 	end
 	local wing = if joint.WingL_Shoulder == "WingR" then at.WingL_Outer else at.WingR_Outer
 	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32, 0.17) else nil
-	local made: BoneRig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0, at = at, body = CFrame.identity,
+	local made: BoneRig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0, at = at, body = CFrame.identity, chest = CFrame.identity,
 		turnOf = turnOf, count = count, checked = time }
 	rig = made
 	if at.Chest and at.Hips then
@@ -613,7 +614,7 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 			local rest = rig.rest[bone]
 			bone.Transform = rest:Inverse() * turn * rest
 		end
-		if own == "Body" then rig.body = turn end
+		if own == "Body" then rig.body = turn elseif own == "Chest" then rig.chest = turn end
 	end
 end
 
@@ -630,7 +631,11 @@ function DragonRig.seat(model: Model): CFrame
 		local motor = parts.motors.Body
 		middle, turn = motor.C0.Position, motor.Transform
 	end
-	return CFrame.new(middle) * turn * CFrame.new(saddle - middle)
+	local seat = CFrame.new(middle) * turn * CFrame.new(saddle - middle)
+	if rig and rig.whole and rig.whole.giant then -- a giant's saddle lies at the base of its neck: it goes with the chest
+		seat = CFrame.new(middle) * turn * CFrame.new(rig.at.Chest - middle) * rig.chest * CFrame.new(saddle - rig.at.Chest)
+	end
+	return seat
 end
 
 -- Wing beats counted so far by a wild dragon in the air (for the sound), nil for all others.

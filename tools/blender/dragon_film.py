@@ -9,7 +9,7 @@ scene    the whole scene before a trial through its own camera (LandingShots): p
 takeoff  a wild dragon leaves its clearing, from a held camera low behind the player. Wild only.
 --sheet  also stills: 8 pictures over the whole clip (_strip), and one whole wing beat in 8 pictures if there is one (_beat).
 --fps    frames a second at which the game code runs; the GIF always shows 30.
---model x.glb@6.68   the same shape as a giant of that size: clips takeoff and land from a held camera at the side, wild only.
+--model x.glb@6.68   the same shape as a giant of that size: clips takeoff, land and paw from a held camera at the side, wild only.
 The posts and lines on the ground stand 10 studs apart. The picture moves with the dragon's root, so what you see move is the pose.
 Wild flies LandingPath, ridden the server's flight rules with a level root and a seated rider on DragonRig.seat.
 """
@@ -87,7 +87,7 @@ def film(a):
 
     clip, who = a.clips, a.who
     huge = "@" in os.path.basename(a.model) and a.model.split("@")[-1][:1].isdigit()  # model.glb@6.68: a giant (tools/luau/giants.py)
-    whole = clip in ("scene", "takeoff") or huge and clip == "land" and who == "wild"
+    whole = clip in ("scene", "takeoff") or huge and clip in ("land", "paw") and who == "wild"
     if whole:
         global W, H, VIEWS
         W, H, VIEWS = 640, 342, ("scene",)  # a phone in landscape
@@ -144,7 +144,7 @@ def film(a):
 
     # the ground: real for landings, otherwise under the lowest place of the clip, so that it shows the speed
     roots = np.array([s[2].p for s in shots])
-    floor = 0.0 if clip in ("land", "scene", "takeoff") else roots[:, 1].min() - 14
+    floor = 0.0 if clip in ("land", "scene", "takeoff", "paw") else roots[:, 1].min() - 14
     lo, hi = np.floor(roots.min(0) / 10) * 10 - 120, np.ceil(roots.max(0) / 10) * 10 + 120
     if huge:
         lo, hi = lo - 380, hi + 380
@@ -239,7 +239,7 @@ def film(a):
             if whole:
                 cam.data.angle = math.radians(lens["fov"])
                 look(Vector((B @ lens["eye"].v).tolist()), Vector((B @ lens["aim"].v).tolist()))
-                r.stamp_note_text = "left %+.2f s" % (d.touch - t) if clip == "scene" else "touch %+.2f s" % (t - d.touch) if clip == "land" else "take-off %+.2f s" % (t - d.touch)
+                r.stamp_note_text = "left %+.2f s" % (d.touch - t) if clip == "scene" else "touch %+.2f s" % (t - d.touch) if clip == "land" else "hit %+.2f s" % (t - d.touch) if clip == "paw" else "take-off %+.2f s" % (t - d.touch)
                 pair.append(picture())
                 continue
             eye = aim + (right * -30 + [0, 1.5, 0] + ahead * -1 if view == "side" else ahead * -21 + right * 14 + [0, 8.5, 0]) * size

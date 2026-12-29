@@ -82,6 +82,7 @@ def measure(job):
     fast, last, low, slide, knees, way, feet = (0, "", 0), None, (9e9, 0, ""), (0, "", 0), [999, 0], 9.0, {}
     touch, foot = {}, {leg: (d.weights * (d.joints == d.names.index(leg + "_Foot"))).sum(1) > 0.6 for leg in ("LegFL", "LegFR", "LegBL", "LegBR")}
     ankle = d.rest["LegBL"].p[1] / 3
+    sole = {leg: float(d.points[foot[leg]][:, 1].min()) for leg in foot}  # a model's foot may stand a little above the ground
     for t, cf, air, _ in frames:
         now = d.places()
         skin = (d.skin(now) @ cf.r.T + cf.p)[:, 1] if clip != "off" else None
@@ -96,7 +97,7 @@ def measure(job):
             if clip == "leap" and -0.8 * slow < when < 0.2 * slow or clip == "land" and when > -0.2 * slow or clip == "ridden" and not air:
                 knees, way = [min(knees[0], a), max(knees[1], a)], min(way, side)
             here = (cf * toes(d, now, leg + "_Foot")).v
-            down = skin is not None and float(skin[foot[leg]].min()) < 0.05 * ankle  # the claws or the sole
+            down = skin is not None and float(skin[foot[leg]].min()) - sole[leg] < 0.05 * ankle  # the claws or the sole
             if down and leg not in touch:
                 touch[leg] = when
             feet.setdefault(leg, []).append((when, here, down))

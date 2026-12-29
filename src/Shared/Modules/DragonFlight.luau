@@ -16,6 +16,7 @@ export type Body = {
 	id: string, -- "Red", ...
 	size: number, -- DragonScale: about 0.85 to 1.24
 	at: { [string]: Vector3 }, -- resting place of every joint, measured from the root on the ground between the feet
+	grow: number?, -- giants: how many times larger than the dragon this flight was made on
 }
 export type Air = {
 	time: number, dt: number,
@@ -198,7 +199,8 @@ local function folding(phase: number): number
 end
 
 -- Height of a ridden dragon this long before its feet touch: the server lets it sink fast, then slower and slower.
-local function riddenHeight(left: number): number
+local function riddenHeight(left: number, grow: number?): number
+	if grow then return riddenHeight(left * math.sqrt(grow)) / grow end -- a giant in its small shape
 	local fast, ease = ConfigDragon.Climb, ConfigDragon.ClimbEase
 	local slow = (fast - 0.5) / ease
 	local late = math.log(1 + ease * slow / 0.5) / ease
@@ -357,10 +359,11 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local side, sink = 0, 0
 	-- Before the touch-down no segment may reach into the ground: it curls up as the ground comes near.
 	local guard = carried(state, "guard", smooth((FLY.TailGuardFrom - left) / 0.4), jumped, dt)
+	if state.body.grow then guard = math.max(guard, (1 - smooth((state.high - 5) / 4)) * (1 - smooth((air.since - 0.8) / 0.4))) end -- a giant's long tail is still over the ground after the leap
 	-- how far below the root it is a moment later, from what is left to fall
 	local soon = math.max(left - mix(FLY.TailAhead, FLY.TailAheadRidden, level), 0)
 	if left < math.huge then
-		state.ground = -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon), level)
+		state.ground = -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon, state.body.grow), level)
 	else
 		state.ground -= air.climb * dt -- broken off: it stays where it was
 	end
@@ -405,7 +408,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	-- Wings, seen from the chest. Close to the ground no tip may beat into it.
 	-- A ridden dragon sinks slowly at the end and is low long before the touch: there the height counts, not the time.
 	local size = state.body.size
-	local close = carried(state, "close", mix(smooth((0.9 - left) / 0.4), 1 - smooth((riddenHeight(left) / size - FLY.LowHeight[1]) / (FLY.LowHeight[2] - FLY.LowHeight[1])), level), jumped, dt)
+	local close = carried(state, "close", mix(smooth((0.9 - left) / 0.4), 1 - smooth((riddenHeight(left, state.body.grow) / size - FLY.LowHeight[1]) / (FLY.LowHeight[2] - FLY.LowHeight[1])), level), jumped, dt)
 	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), close)
 	local strength = deep * (1 + FLY.ClimbDepth * math.max(climb, hover, brake * 0.6) + 0.15 * effort)
 	local inward = math.clamp(bend / 1.2, -1, 1)
@@ -467,6 +470,36 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		turns[leg.name .. "_Shin"] = joint(2, 1.8)
 		turns[leg.name .. "_Foot"] = joint(3, 2.4)
 	end
+	return turns
+end
+
+-- GIANTS (ConfigDragon.GiantFrom, T-095): the same flight, `grow` times as large and the root of that slower.
+local SMALL = 1.08 -- the size this flight was made and judged on
+local BEAT = table.freeze({ 1.274, 0.516, 0.4, 1.2 }) -- seconds a beat = 1.274 * size ^ 0.516 (Brown 2.5, Red 3.4, Black 3.8); the first beats are quicker
+local flySmall, newSmall = DragonFlight.pose, DragonFlight.new
+
+function DragonFlight.new(body: Body): State
+	if body.size <= ConfigDragon.GiantFrom then return newSmall(body) end
+	local grow, at = body.size / SMALL, {}
+	for name, place in body.at do at[name] = place / grow end
+	return newSmall({ id = body.id, size = SMALL, at = at, grow = grow })
+end
+
+function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
+	local grow = state.body.grow
+	if not grow then return flySmall(state, air) end
+	local slow = math.sqrt(grow)
+	local fresh = state.soft.brake == nil
+	local since = air.since / slow
+	state.hz = slow / (BEAT[1] * (grow * SMALL) ^ BEAT[2]) * (1 + BEAT[3] * math.exp(-since / BEAT[4]))
+	local turns = flySmall(state, {
+		time = air.time / slow, dt = air.dt / slow, since = since, left = air.left / slow,
+		velocity = air.velocity / slow, speed = air.speed / slow, climb = air.climb / slow, turn = air.turn * slow, push = air.push,
+		yaw = air.yaw, pitch = air.pitch, roll = air.roll, gaze = if air.gaze then air.gaze / grow else nil,
+	})
+	-- the ground pose has struck the wings down with the push (DragonGround): the flight goes on from there
+	if fresh and air.since < 0.3 then state.phase = TAU * FLY.DownShare * 0.7 end
+	for name, turn in turns do turns[name] = turn.Rotation + turn.Position * grow end
 	return turns
 end
 
