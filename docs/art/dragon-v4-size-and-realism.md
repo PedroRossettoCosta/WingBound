@@ -1,6 +1,6 @@
 # T-094 New dragons: sizes and realism rules
 
-Replaces the look of `dragon-v3-look.md`. The 48-bone skeleton and the motion stay. Pedro's photos come later and guide mood, build and skin (never a copied film or game design).
+Replaces the look of `dragon-v3-look.md`. The 48-bone skeleton and the motion stay. **Pedro's six photos are the reference for all six dragons** (they replace the old concept pictures). They guide mood, build and skin, never a copied design.
 
 ## Sizes (Pedro, 2026-12-29: replaces every earlier number)
 
@@ -39,6 +39,29 @@ Two distances decide everything: **5 studs** (a player beside a foot or in the s
 
 ### Cost (proposal, to be verified)
 Split the body into several meshes (head, neck, trunk, tail, legs, wings) so each stays inside the triangle limit; about 100k triangles near, a far model of about 15k beyond 150 studs, one dragon near at a time.
+
+## Legs (all six, Pedro: show the knees)
+
+Every leg is a clear zig-zag, never a soft post.
+
+| Hind leg | Rule at rest |
+| --- | --- |
+| Thigh | Thick muscle from the hip (hip at about 0.85 of back height), running forward and down. |
+| Knee | Points **forward**, clearly bent (about 100 to 120 degrees), outside the belly line. Kneecap bulge and skin folds. |
+| Shin | Runs back and down, thinner, tendon visible. |
+| Ankle | **Raised**, points backward, 0.25 to 0.3 of back height above the ground (7 to 16 studs: over a player's head). Bony heel. |
+| Long foot | Slopes down and forward from the ankle, about 0.7 of thigh length. |
+| Toes | Only the toes and their pads touch the ground; 4 spread toes with knuckles, plus claws. |
+
+| Front leg | Rule at rest |
+| --- | --- |
+| Shoulder to elbow | Down and back; elbow points **backward**, clearly bent (about 120 to 140 degrees), with a spur or skin fold. |
+| Forearm | Down and slightly forward. |
+| Wrist | A visible bend low down (about 0.12 of back height), then a short hand with spread, knuckled toes. |
+
+Bones: thigh `LegB_`, shin `_Shin`, long foot `_Foot`; front the same as upper arm, forearm, hand. **There is no toe bone**, so toes must not bend through the ground when the ankle moves: Lead Animator to check.
+
+**Check:** side view, wings hidden, one near leg in front: all six hind parts can be pointed at, in 1 second.
 
 ## What makes a dragon look like a toy, and the rule instead
 

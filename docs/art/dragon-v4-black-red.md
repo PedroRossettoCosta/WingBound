@@ -12,6 +12,7 @@ Targets: Pedro's photos `C:\Users\USER\Documents\Roblox Games\WingBound-dev\drag
 | Head | Long narrow wedge, hooked upper lip, hard brow shelf over small deep amber eyes, visible teeth along a closed jaw, short spurs under the jaw. |
 | Horns and crest | Two long ridged horns swept back and up (0.8 of head length), two short pairs under them, fan of 5 cheek spines. Neck and back: hard blade spines, tallest at the base of the neck, gap for the saddle. |
 | Scales | Face 0.5 to 1; feet and legs 0.8; neck and flanks 1.2; back and shoulder plates up to 4, overlapping and pointed. Chest and belly: narrow horizontal bands 2 high from throat to tail. |
+| Legs | Long and lean, the highest ankle of the six (0.3 of back), long shins with tendons, narrow long feet, hooked claws. Hard elbow spur. |
 | Wing arm | Thick shoulder, sinewy forearm, big hooked thumb claw at the wrist, thin long fingers ending in claws. |
 | Wing skin | Thin leather, deep sags between fingers, strong veins and creases, a few small notches. Lighter and warmer where light passes. |
 | Colours | Scales `#14161A` to `#2B3038` with cold blue-grey edge light `#6B7885`; belly `#3A3A42`; horns `#4A4540` to black tips; membrane `#2A2018`, thin parts `#6E5230`; eyes `#FFAA22`. Matte on hide, a little sheen on the plates. It must not become one black blob: edges and belly carry the shape. |
@@ -26,6 +27,7 @@ Targets: Pedro's photos `C:\Users\USER\Documents\Roblox Games\WingBound-dev\drag
 | Head | Short, deep, snarling snout; heavy brow running into the horns; fierce yellow-orange eyes; fangs; strong jaw muscle. |
 | Horns and crest | Thick horn pairs (see below), a row of jaw spikes, short stiff frill behind the jaw. Spines small on the neck, larger along hips and tail; gap for the saddle. |
 | Scales | Face 0.5 to 1; neck 1 to 1.5; flanks 1.5; shoulders and haunches up to 3.5. Belly: wide overlapping plates, throat to tail underside, 3 high. |
+| Legs | Huge thigh and upper arm, deep knee bend, thick ankle with a bony heel spike, wide feet; forearms as strong as a wrestler's. |
 | Wing arm | Very muscled upper arm from a big chest, clear elbow, thumb claw, fingers thick at the wrist tapering to claws. |
 | Wing skin | Large, thin, mottled like old hide, darker veins, torn and notched edge (real holes through the edge, not painted). Inner membrane reaches the hip. |
 | Colours | Back `#7E1F12`, flanks `#B03A1C`, belly plates `#C9752F`; membrane `#8E2614` shading to `#4A140C` at the edges, thin parts `#D0561F`; horns `#3B2A22` with pale tips; claws near black; eyes `#FFC21A`. Matte and weathered. |
