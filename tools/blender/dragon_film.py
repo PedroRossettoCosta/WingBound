@@ -9,6 +9,7 @@ scene    the whole scene before a trial through its own camera (LandingShots): p
 takeoff  a wild dragon leaves its clearing, from a held camera low behind the player. Wild only.
 --sheet  also stills: 8 pictures over the whole clip (_strip), and one whole wing beat in 8 pictures if there is one (_beat).
 --fps    frames a second at which the game code runs; the GIF always shows 30.
+--model x.glb@6.68   the same shape as a giant of that size: clips takeoff, land and paw from a held camera at the side, wild only.
 The posts and lines on the ground stand 10 studs apart. The picture moves with the dragon's root, so what you see move is the pose.
 Wild flies LandingPath, ridden the server's flight rules with a level root and a seated rider on DragonRig.seat.
 """
@@ -85,7 +86,8 @@ def film(a):
     from mathutils import Matrix, Vector
 
     clip, who = a.clips, a.who
-    whole = clip in ("scene", "takeoff")
+    huge = "@" in os.path.basename(a.model) and a.model.split("@")[-1][:1].isdigit()  # model.glb@6.68: a giant (tools/luau/giants.py)
+    whole = clip in ("scene", "takeoff") or huge and clip in ("land", "paw") and who == "wild"
     if whole:
         global W, H, VIEWS
         W, H, VIEWS = 640, 342, ("scene",)  # a phone in landscape
@@ -142,8 +144,10 @@ def film(a):
 
     # the ground: real for landings, otherwise under the lowest place of the clip, so that it shows the speed
     roots = np.array([s[2].p for s in shots])
-    floor = 0.0 if clip in ("land", "scene", "takeoff") else roots[:, 1].min() - 14
+    floor = 0.0 if clip in ("land", "scene", "takeoff", "paw") else roots[:, 1].min() - 14
     lo, hi = np.floor(roots.min(0) / 10) * 10 - 120, np.ceil(roots.max(0) / 10) * 10 + 120
+    if huge:
+        lo, hi = lo - 380, hi + 380
     ground = lambda x, z, y=0.0: [x, -z, floor + y]  # noqa: E731
     solid([ground(lo[0], lo[2]), ground(hi[0], lo[2]), ground(hi[0], hi[2]), ground(lo[0], hi[2])], [(0, 1, 2, 3)], ((0.4, 0.56, 0.32),))
     points, faces = [], []
@@ -157,7 +161,7 @@ def film(a):
     posts, faces = [], []
     if whole:
         stem = np.array([[math.cos(w), math.sin(w)] for w in np.arange(6) * math.pi / 3])
-        for ring, count in ((42, 16), (52, 22), (64, 28)):  # the woods begin about 34 studs from the middle (ConfigDragon.Landing)
+        for ring, count in () if huge else ((42, 16), (52, 22), (64, 28)):  # the woods begin about 34 studs from the middle (ConfigDragon.Landing)
             for k in range(count):
                 w, tall = (k + ring % 3 / 3) / count * 2 * math.pi, 34 + 7 * math.sin(k * 5.3 + ring)
                 if math.hypot(math.cos(w) * ring - d.low[0], -math.sin(w) * ring - d.low[2]) < 10:
@@ -166,7 +170,8 @@ def film(a):
                     base, at = len(posts), np.array([math.cos(w) * ring, math.sin(w) * ring])
                     posts += [[*(at + p * r), h] for r, h in ((wide, low), (tip, high)) for p in stem]
                     faces += [[base + n, base + (n + 1) % 6, base + 6 + (n + 1) % 6, base + 6 + n] for n in range(6)]
-        solid(posts, faces, ((0.13, 0.27, 0.15),))
+        if posts:
+            solid(posts, faces, ((0.13, 0.27, 0.15),))
         posts, faces = [], []
     for x in [] if whole else np.arange(lo[0], hi[0] + 1, 20):
         for z in np.arange(lo[2], hi[2] + 1, 20):
@@ -181,7 +186,7 @@ def film(a):
     sc.collection.objects.link(cam)
     sc.camera = cam
     cam.data.sensor_fit = "VERTICAL"
-    cam.data.angle, cam.data.clip_end = math.radians(42), 600
+    cam.data.angle, cam.data.clip_end = math.radians(42), 600 if not huge else 2500
     r = sc.render
     r.engine = "BLENDER_WORKBENCH"
     sh = sc.display.shading
@@ -227,14 +232,14 @@ def film(a):
         rider.matrix_world = Matrix(m.tolist())
         ahead, right = np.array([-math.sin(yaw), 0, -math.cos(yaw)]), np.array([math.cos(yaw), 0, -math.sin(yaw)])
         aim = cf.p + np.array([0, 4.8, 0]) * size
-        speed = np.linalg.norm(cf.p - before) / (t - was) if t > 0 else None
+        speed = np.linalg.norm(cf.p - before) / (t - was) if pictures else None
         before, was = cf.p, t
         pair = []
         for view in VIEWS:
             if whole:
                 cam.data.angle = math.radians(lens["fov"])
                 look(Vector((B @ lens["eye"].v).tolist()), Vector((B @ lens["aim"].v).tolist()))
-                r.stamp_note_text = "left %+.2f s" % (d.touch - t) if clip == "scene" else "take-off %+.2f s" % (t - d.touch)
+                r.stamp_note_text = "left %+.2f s" % (d.touch - t) if clip == "scene" else "touch %+.2f s" % (t - d.touch) if clip == "land" else "hit %+.2f s" % (t - d.touch) if clip == "paw" else "take-off %+.2f s" % (t - d.touch)
                 pair.append(picture())
                 continue
             eye = aim + (right * -30 + [0, 1.5, 0] + ahead * -1 if view == "side" else ahead * -21 + right * 14 + [0, 8.5, 0]) * size
@@ -244,7 +249,7 @@ def film(a):
             pair.append(picture())
         pictures.append(np.concatenate(pair, 1))
 
-    name = "%s_%s%s%s" % (d.id, clip, "_" + who, "_bare" if a.bare else "")
+    name = "%s_%s%s%s" % (d.id + ("_%g" % d.size if huge else ""), clip, "_" + who, "_bare" if a.bare else "")
     parts = [np.array(pictures[i:i + 12]) for i in range(0, len(pictures), 12)]
     pal, near = gif.colors(np.concatenate([q[::4] for q in parts]))
     path = os.path.join(a.out, name + ".gif")

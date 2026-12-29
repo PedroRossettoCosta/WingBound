@@ -38,6 +38,8 @@ def turn_of(q):
 HIPS_LOW = 1.0  # the underside of the sitting rider's hips below the root (rider.py)
 HIPS = HIPS_LOW + 0.1  # what ConfigDragon.SeatHeight adds to the saddle
 
+SEAT_V4 = {"Black": (41.7, 15.0)}  # rider height and forward at the base of the neck, studs: measured on the model
+
 
 class Dragon:
     def __init__(self, path, rig, service, config, like=""):
@@ -62,14 +64,18 @@ class Dragon:
         self.id = next((n for n in dragons if n in os.path.basename(path)), "Red")
         self.size = dragons[like or self.id]
         seat = (config["SeatHeight"][self.id] - HIPS) * self.size / dragons[self.id] + HIPS  # the rider does not grow
+        ahead = config["SeatForward"]
         self.scale = config["ModelScale"] * self.size  # as DragonRig.buildFromModel
+        if "V4" in os.path.basename(path):  # these files are in studs already
+            self.scale = 1.0
+            seat, ahead = SEAT_V4[self.id]
         about = np.diag([-1.0, 1, -1])  # the files look to +z
         self.rig, self.config = rig, config
         self.model, self.root = mini.Inst("Model"), mini.Inst("Part")
         self.root.set("Parent", self.model)
         self.root.set("CFrame", mini.CF())
         self.model.set("PrimaryPart", self.root)
-        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=seat, RiderForward=config["SeatForward"])
+        self.model.attr.update(HasDragonBones=True, DragonPose=self.id, DragonScale=self.size, RiderHeight=seat, RiderForward=ahead)
         self.model.set("Parent", service)
         self.names, self.bone, self.rest, self.up = [], {}, {}, {}
         for i in skin["joints"]:
@@ -108,6 +114,8 @@ class Dragon:
         self.weights /= self.weights.sum(1, keepdims=True)
         wings = np.array([n.startswith("Wing") for n in self.names])
         self.wing = (self.weights * wings[self.joints]).sum(1)  # how much of a point hangs on a wing
+        if not self.part.any():  # one mesh for everything: the wing skin is what hangs on a wing
+            self.part = (self.wing[self.tris].min(1) > 0.8).astype(int)
         self.whole = "Chest" in self.rest and "Hips" in self.rest
 
     def pose(self, time, airborne, cframe, drive=None):
@@ -164,10 +172,30 @@ class Dragon:
 def load(path):
     """path may end in @Brown: the same shape at the size of that dragon (its rider height grows with it)."""
     path, _, like = path.partition("@")
+    if like[:1].isdigit():
+        return load_giant(path, float(like))
     require, service = mini.world(FILES)
     d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"), like)
     d.path, d.flight, d.ground = require("LandingPath"), require("DragonFlight"), require("DragonGround")
     d.shots = require("LandingShots")
+    return d
+
+
+def load_giant(path, size):
+    """The dragon at a giant's size, with the test copies of tools/luau/giants.py and today's path enlarged."""
+    import giants
+    name = next((n for n in ("Brown", "Green", "Navy", "Red", "White", "Black") if n in os.path.basename(path)), "Red")
+    made, grow, slow = giants.files(FILES, name, size)
+    require, service = mini.world(made)
+    d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"))
+    small, _ = mini.world(FILES)
+    way = small("LandingPath")
+
+    def large(cf):
+        return mini.CF(cf.r, cf.p * grow)
+    d.path = {"sky": lambda home, t: large(way["sky"](home, t / slow)),
+              "dive": lambda home, goal, began, left: large(way["dive"](home, goal, began / slow, left / slow))}
+    d.flight, d.ground, d.grow, d.slow = require("DragonFlight"), require("DragonGround"), grow, slow
     return d
 
 
@@ -314,9 +342,49 @@ def takeoff(d, fps=60):
         last = cf.p[1]
 
 
+def giant(d, clip, fps=60):
+    """A giant's leap or landing on its own: d.view is a held camera from the side, d.player stands beside it. d.touch as in the others."""
+    dt, attr, slow, grow = 1 / fps, d.model.attr, d.slow, d.grow
+    for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
+        attr.pop(k, None)
+    d.pose(CLOCK - 9, False, mini.CF())
+    home, last = mini.CF(), None
+    crouch, dive = d.config["Landing"]["Crouch"], 7.1 * slow
+    d.player, d.low = mini.V3(-6 * grow * 0.8, 3, -4 * grow), np.full(3, 1e4)
+    if clip == "takeoff":
+        began, end, d.touch = -0.3 * slow, crouch + 1.0 * slow, 0.3 * slow + crouch
+        d.view = {"eye": mini.V3(np.array([-31, 2.2, -5]) * grow), "aim": mini.V3(np.array([0, 9.2, -5]) * grow), "fov": 44}
+    elif clip == "paw":  # a held paw strike: 1.5 s of moving, 0.6 s held
+        began, end, d.touch = -2.6, 2.4, 2.6
+        d.player = mini.V3(4, 3, -8 * grow)
+        d.view = {"eye": mini.V3(np.array([17, 3, -19]) * grow), "aim": mini.V3(np.array([0, 3.6, -3]) * grow), "fov": 44}
+    else:
+        began, end, d.touch = -1.1 * slow, 2.2 * slow, 1.1 * slow
+        d.view = {"eye": mini.V3(np.array([-27, 2.2, 0]) * grow), "aim": mini.V3(np.array([0, 6.2, 0]) * grow), "fov": 40}
+    for i in range(round((began - 1.2 * slow) * fps), round(end * fps) + 1):
+        t = i * dt
+        if clip == "takeoff":
+            if t >= 0:
+                attr.update(SkyAt=CLOCK, SkyHome=home)
+            cf, air = d.path["sky"](home, t), t > crouch
+        elif clip == "paw":
+            attr.update(Act="Swipe", ActAt=CLOCK, ActFor=2.1, ActHold=0.6)
+            cf, air = home, False
+        else:
+            attr.update(SkyAt=CLOCK - 60, SkyHome=home, LandAt=CLOCK, LandCF=home, Act="Land", ActAt=CLOCK, ActFor=0.2 * slow)
+            cf, air = (d.path["dive"](home, home, 16 * slow, -t) if t < 0 else home), t < 0
+        d.pose(CLOCK + t, air, cf)
+        if t >= began:
+            yield t - began, cf, air, (cf.p[1] - last) / dt if last is not None else 0.0
+        last = cf.p[1]
+
+
 def frames(d, clip, who, fps=60):
     """Flies a clip. Yields for every frame: seconds in the clip, the root's CFrame, airborne, climb speed.
     The rider sits on d.seat(); touch-down of "land" is d.touch (seconds in the clip)."""
+    if getattr(d, "grow", 1) > 1 and who == "wild" and clip in ("takeoff", "land", "paw"):
+        yield from giant(d, clip, fps)
+        return
     if clip == "scene":
         yield from scene(d, fps)
         return
