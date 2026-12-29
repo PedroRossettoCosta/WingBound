@@ -57,18 +57,18 @@ return {
 		CruiseUp = 3, HoverUp = 32, BrakeUp = 40, PathShare = 0.8, -- how the trunk points
 		ChestDive = -4, ChestBrake = 12, HipsCruise = 3, HipsBrake = -14,
 		Bank = 42, BankGravity = 34, BodyRoll = 0.8, ChestTurn = 7, HeadTurn = 26, HeadRoll = 0.3,
-		SailNeck = table.freeze({ 30, 6 }), BeatNeck = table.freeze({ 42, 10 }), DiveNeck = table.freeze({ 12, 2 }), BrakeNeck = table.freeze({ 72, 34 }), -- first and last neck segment
+		SailNeck = table.freeze({ 38, 8 }), BeatNeck = table.freeze({ 42, 10 }), DiveNeck = table.freeze({ 12, 2 }), BrakeNeck = table.freeze({ 72, 34 }), -- first and last neck segment
 		NeckFollow = 0.8, BrakeLook = -16,
 		TailFollow = 7, TailStraight = 0.85, TailDown = 5, BrakeTail = 34, LeapTail = 30, Rudder = 16, TailTwist = 22, TailIdle = 5,
 		-- up: sailing, middle of the beat, half its depth, dive, brake | forward: beat, folded, dive, brake | twist: cruise, under load, brake | up while folded
 		Arm = table.freeze({ 24, 26, 34, 38, 42, 9, -12, -34, 24, -8, -6, 6, 4 }),
 		Fore = table.freeze({ 27, 28, 38, 22, 38, 8, 8, -22, 20, -16, -8, 8, 16 }),
-		Hand = table.freeze({ -1, 0, 40, -8, 10, 6, -38, -72, 6, -34, -10, 4, -34 }),
+		Hand = table.freeze({ -1, 0, 40, -8, 10, 6, -38, -72, 6, -34, -10, 4, -25 }),
 		Close = 0.6, DiveClose = 0.75, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
 		Billow = 13, TipBend = 17,
 		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
-		FlareFrom = 1.9, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
+		FlareFrom = 1.65, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
 	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
