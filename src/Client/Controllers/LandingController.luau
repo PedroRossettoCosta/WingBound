@@ -23,16 +23,11 @@ local L = C.Landing
 local LandingController = {}
 local player = Players.LocalPlayer
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local FLAT = Vector3.new(1, 0, 1)
 
-type Flight = { home: CFrame, landing: number?, shadow: Part?, wind: ParticleEmitter? }
+type Flight = { home: CFrame, ready: number?, -- LandAt of the dive that is worked out
+	 landing: number?, shadow: Part?, wind: ParticleEmitter? }
 local flights: { [Model]: Flight } = {}
 local shakeFrom, shakeSize = -math.huge, 0
-
-local function smooth(k: number): number
-	k = math.clamp(k, 0, 1)
-	return k * k * (3 - 2 * k)
-end
 
 local function shake(size: number)
 	if Impact.ReducedMotion then return end
@@ -163,7 +158,9 @@ local function fly(dragon: Model, now: number)
 		end
 		local flight: Flight = flights[dragon] or { home = home }
 		flights[dragon] = flight
-		root.CFrame = Path.dive(home, goal, landAt - L.Dive - skyAt, left)
+		-- choosing the dive takes some frames; until then it circles on, which is also how the dive begins
+		if flight.ready ~= landAt and Path.prepare(home, goal, landAt - L.Dive - skyAt) then flight.ready = landAt end
+		root.CFrame = if flight.ready == landAt then Path.dive(home, goal, landAt - L.Dive - skyAt, left) else Path.sky(home, now - skyAt)
 		dragon:SetAttribute("Airborne", left > L.LegsOut)
 		announce(dragon, flight, goal, left)
 	else
@@ -177,7 +174,7 @@ end
 
 type Scene = {
 	dragon: Model, landAt: number, goal: CFrame, began: number, fov: number,
-	shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
+	search: Shots.Search?, shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
 }
 local scene: Scene? = nil
 local shownFor = 0 -- LandAt of the last scene, so a skipped one does not start again
@@ -238,7 +235,7 @@ local function begin(dragon: Model, landAt: number, goal: CFrame)
 	player:SetAttribute("QuestModal", true) -- hides the buttons and frees the pointer
 	scene = {
 		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), fov = camera.FieldOfView,
-		shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
+		search = nil, shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 	bars(true)
@@ -303,10 +300,16 @@ local function film(dt: number)
 	local shots = s.shots
 	if not shots then
 		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
-		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, function(left: number): CFrame
-			if left <= 0 or typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return s.goal end
-			return Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
-		end, function(eye: Vector3): boolean
+		if typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return end
+		-- the flight first, then the place to film it from: a little every frame, the camera waits where it is
+		local flight = flights[s.dragon]
+		if not flight or flight.ready ~= s.landAt then return end
+		local search = s.search or Shots.start(s.goal, function(left: number): CFrame
+			return if left <= 0 then s.goal else Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+		end)
+		s.search = search
+		if not Shots.search(search) then return end
+		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, search, function(eye: Vector3): boolean
 			return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
 		end)
 		s.shots = shots

@@ -265,8 +265,10 @@ def scene(d, fps=60, before=0.0):
     d.player, d.touch = goal * mini.V3(0, 3, -17), land["Dive"] + before
     d.rig["gaze"](d.model, None)
     attr.update(SkyAt=CLOCK, SkyHome=home)
-    camera, last = d.shots["new"](goal, d.player, d.config["TurnHeight"][d.id], d.size,
-                                      lambda left: d.path["dive"](home, goal, began, left) if left > 0 else goal), None
+    high = d.shots["start"](goal, lambda left: d.path["dive"](home, goal, began, left) if left > 0 else goal)
+    while not d.shots["search"](high):
+        pass
+    camera, last = d.shots["new"](goal, d.player, d.config["TurnHeight"][d.id], d.size, high), None
     d.low = camera["low"].v
     for i in range(-round((before + WARM) * fps), round((land["Dive"] + land["Settle"]) * fps)):
         t = began + i * dt

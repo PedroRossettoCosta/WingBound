@@ -17,6 +17,8 @@ return {
 	-- The point the body turns around in the air, and the dragon's size for the landing camera.
 	TurnHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
 	PoseDistance = 240,
+	-- How often a dragon is posed (DragonRig.due): studs from the camera at size 1, and times a second. Nearer than Near: every frame.
+	Detail = table.freeze({ Near = 70, Middle = 130, MiddleRate = 30, FarRate = 12, HiddenRate = 6 }),
 	Speed = 36,
 	Climb = 18,
 	Clearance = 20,
@@ -104,7 +106,7 @@ return {
 		-- camera of the scene (LandingShots): 1 High, 2 Land, 3 Roar. Studs, degrees and seconds; Roar and Fit grow with the dragon
 		Shots = table.freeze({
 			LandAt = 1.2, RoarAt = 1, -- cuts: before the touch-down, and after it
-			HighOut = 30, HighUp = { 36, 44, 52, 60 }, HighStep = 0.35, HighNear = 20, HighFar = 48, HighRise = 2, HighPan = 65,
+			SearchPoints = 4, SearchTurns = 3, HighOut = 30, HighUp = { 36, 44, 52, 60 }, HighStep = 0.35, HighNear = 20, HighFar = 48, HighRise = 2, HighPan = 65,
 			HighFit = 11.3, HighDrop = 2.6, HighLens = { 20, 70 }, HighLag = 0.18,
 			TreeTops = 29, TreesAway = 74, TreeShare = 0.7, TreeOpen = 1.3, ZoomLag = 0.35,
 			LandUp = 4.5, PlayerTall = 5.5, PlayerShare = 0.25, LandFeet = 2.5, LandAim = 0.2, LandLag = 0.2, -- the player's part of the height

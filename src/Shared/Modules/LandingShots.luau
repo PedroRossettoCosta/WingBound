@@ -30,13 +30,25 @@ local function lens(half: number, away: number, least: number, most: number): nu
 end
 
 -- The place at the edge of the clearing from which this flight looks best: near, not against the empty sky, no wild pan.
-local function highEye(goal: CFrame, path: (number) -> CFrame): Vector3
-	local points: { Vector3 } = {}
-	for left = L.Dive, S.LandAt, -S.HighStep do
-		table.insert(points, path(left).Position)
+-- It takes a while, so it is worked out in small parts: call LandingShots.search once a frame until it returns true.
+export type Search = { goal: CFrame, path: (number) -> CFrame, points: { Vector3 }, left: number, turn: number, best: Vector3, least: number }
+
+function LandingShots.start(goal: CFrame, path: (number) -> CFrame): Search
+	return { goal = goal, path = path, points = {}, left = L.Dive, turn = 0, best = goal.Position + Vector3.yAxis * S.HighUp[1], least = math.huge }
+end
+
+function LandingShots.search(s: Search): boolean
+	if s.left >= S.LandAt then
+		for _ = 1, S.SearchPoints do
+			if s.left < S.LandAt then break end
+			table.insert(s.points, s.path(s.left).Position)
+			s.left -= S.HighStep
+		end
+		return false
 	end
-	local best, least = goal.Position + Vector3.yAxis * S.HighUp[1], math.huge
-	for turn = 0, 345, 15 do
+	local goal, points, best, least = s.goal, s.points, s.best, s.least
+	local last = math.min(s.turn + 15 * (S.SearchTurns - 1), 345)
+	for turn = s.turn, last, 15 do
 		local out = CFrame.Angles(0, math.rad(turn), 0).LookVector * S.HighOut
 		for _, up in S.HighUp do
 			local eye = goal.Position + out + Vector3.yAxis * up
@@ -58,7 +70,8 @@ local function highEye(goal: CFrame, path: (number) -> CFrame): Vector3
 			end
 		end
 	end
-	return best
+	s.best, s.least, s.turn = best, least, last + 15
+	return s.turn > 345
 end
 
 -- The place for shot 2: the first of the list that is free. The last one stands inside the clearing, where no pine reaches.
@@ -75,12 +88,12 @@ function LandingShots.lowEye(goal: CFrame, ground: Vector3, free: ((Vector3) -> 
 	return eye
 end
 
--- path(left) = the dragon's root that many seconds before the touch-down; free(eye) = nothing stands there or in its view
-function LandingShots.new(goal: CFrame, player: Vector3, tall: number, size: number, path: (number) -> CFrame,
+-- high = the finished search for shot 1; free(eye) = nothing stands there or in its view
+function LandingShots.new(goal: CFrame, player: Vector3, tall: number, size: number, high: Search,
 	free: ((Vector3) -> boolean)?): Scene
 	local ground = Vector3.new(player.X, goal.Position.Y, player.Z)
 	return {
-		goal = goal, ground = ground, low = LandingShots.lowEye(goal, ground, free), tall = tall, size = size, high = highEye(goal, path),
+		goal = goal, ground = ground, low = LandingShots.lowEye(goal, ground, free), tall = tall, size = size, high = high.best,
 		shot = 0, aim = Vector3.zero, speed = Vector3.zero, fov = 0, zoom = 0,
 	}
 end

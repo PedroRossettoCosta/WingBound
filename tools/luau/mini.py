@@ -640,6 +640,12 @@ class Inst:
 
     def m_GetDescendants(self): return Table(enumerate(self.walk(), 1))
     def m_FindFirstChild(self, n, deep=None): return next((k for k in (self.walk() if deep else self.kids) if k.p["Name"] == n), None)
+    def m_IsDescendantOf(self, a):
+        up = self.p["Parent"]
+        while up and up is not a:
+            up = up.p["Parent"]
+        return up is a
+
     def m_WaitForChild(self, n): return self.m_FindFirstChild(n)
 
 

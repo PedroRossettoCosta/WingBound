@@ -266,7 +266,7 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 end
 
 function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
-	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.1)
+	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.25)
 	local p = mix(g.act or REST, REST, 0)
 	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
 	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
@@ -353,8 +353,9 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 
 	-- the weight on the spring: `lag` > 0 while neck and tail are still above where the trunk has gone
 	local goal = (body * at.Chest).Y - at.Chest.Y
-	for _ = 1, 4 do
-		local h = dt / 4
+	local steps = math.max(4, math.ceil(dt / 0.025))
+	for _ = 1, steps do
+		local h = dt / steps
 		s.lateSpeed += ((goal - s.late) * G.LateSpring ^ 2 - 2 * G.LateDamp * G.LateSpring * s.lateSpeed) * h
 		s.late += s.lateSpeed * h
 	end
