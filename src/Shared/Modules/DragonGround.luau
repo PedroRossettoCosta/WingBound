@@ -13,6 +13,7 @@ export type Ground = {
 	landed: number, -- seconds since the touch-down, math.huge if it did not just land
 	gaze: Vector3?, -- the point it looks at, measured from the root and turned with it (-Z ahead); nil = nothing special
 }
+type Piece = { name: string, long: number, up: number, share: number } -- one joint of neck or tail: length, slope at rest, share of a bend
 type Leg = {
 	name: string, front: boolean, right: boolean,
 	hip: Vector3, ankle: Vector3, toe: Vector3,
@@ -24,7 +25,7 @@ export type State = {
 	unit: number, -- 1 for a dragon with hips 3 studs up
 	hip: number, hind: Vector3, legs: { Leg },
 	fold: { [string]: CFrame }, wingUp: number,
-	neckUp: number, neck: { { long: number, up: number } }, tail: { { long: number, up: number } },
+	neckUp: number, neck: { Piece }, tail: { Piece },
 	late: number, lateSpeed: number, -- a weight on a spring that follows the trunk: neck and tail hang on it
 	gazeYaw: number, gazePitch: number, gazing: number, headAt: Vector3,
 }
@@ -55,9 +56,9 @@ local LANDING: { { at: number, pose: DragonActs.Pose } } = {
 	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2, wings = 0.55, wingUp = 48, wingBack = 14 } },
 	{ at = 1, pose = {} },
 }
-local LANDED, HANDOVER = 1, 0.3 -- an act (the roar) takes over during the last HANDOVER seconds
--- After it stands: a look at the player from close by, head low and tilted.
-local LOOK = { from = 0.75, full = 1.15, out = 1.7, over = 2.05, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
+local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
+-- As it stands up: a look at the player from close by, head low and tilted, until the roar gathers itself.
+local LOOK = { from = 0.55, full = 0.92, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
 
 local REST: DragonActs.Pose = {
 	pitch = 0, yaw = 0, roll = 0, drop = 0, fwd = 0,
@@ -162,25 +163,32 @@ function DragonGround.new(body: DragonFlight.Body): State
 		local a, b, line = knee - hip, ankle - knee, ankle - hip
 		table.insert(legs, {
 			name = name, front = string.sub(name, 4, 4) == "F", right = string.sub(name, 5, 5) == "R",
-			hip = hip, ankle = ankle, toe = Vector3.new(ankle.X, 0.12 * unit, ankle.Z - 0.45 * unit),
+			hip = hip, ankle = ankle, toe = Vector3.new(ankle.X, 0.12 * unit, ankle.Z - 0.6 * unit),
 			upper = a.Magnitude, lower = b.Magnitude, line = line, hinge = a:Cross(b).Unit,
 			atHip = math.acos(math.clamp(a.Unit:Dot(line.Unit), -1, 1)), atAnkle = math.acos(math.clamp(b.Unit:Dot(line.Unit), -1, 1)),
 		})
 	end
-	local function row(names: { string }): { { long: number, up: number } }
-		local out = {}
-		for i = 1, #names - 1 do
-			local d = at[names[i + 1]] - at[names[i]]
-			table.insert(out, { long = d.Magnitude, up = elevation(d) })
+	-- a joint that is not there is skipped, the others take its share
+	local function row(names: { string }, share: { number }?): { Piece }
+		local there, out: { Piece }, sum = {}, {}, 0
+		for i, name in names do
+			if at[name] then table.insert(there, { name = name, share = if share then share[i] or 0 else 1 }) end
 		end
+		for i = 1, #there - 1 do
+			local d = at[there[i + 1].name] - at[there[i].name]
+			sum += there[i].share
+			table.insert(out, { name = there[i].name, long = d.Magnitude, up = elevation(d), share = there[i].share })
+		end
+		for _, piece in out do piece.share /= sum end
 		return out
 	end
 	local tail = row({ "Tail1", "Tail2", "Tail3", "Tail4", "Tail5", "Tail6" })
-	table.insert(tail, { long = tail[5].long * 1.7, up = tail[5].up }) -- behind Tail6: the spear
+	local tip = tail[#tail]
+	table.insert(tail, { name = if at.Tail6 then "Tail6" elseif at.Tail5 then "Tail5" else "Tail4", long = tip.long * 1.7, up = tip.up, share = 0 }) -- behind the last joint: the spear
 	return {
 		body = body, unit = unit, hip = hind.Y, hind = Vector3.new(0, hind.Y, hind.Z), legs = legs,
 		fold = folded(at), wingUp = elevation(at.WingR_Outer - at.WingR_Shoulder),
-		neckUp = elevation(at.Head - at.Neck), neck = row({ "Neck", "Neck2", "Neck3", "Head" }), tail = tail,
+		neckUp = elevation(at.Head - at.Neck), neck = row({ "Neck", "Neck2", "Neck3", "Head" }, G.Neck), tail = tail,
 		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head,
 	}
 end
@@ -197,7 +205,7 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 	local sole = (leg.ankle - leg.toe).Magnitude
 	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(14) * p.drop * (if leg.front then 0.4 else 1)
 	local foot = CFrame.Angles(-heel, 0, 0)
-	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move
+	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * 0.78 * unit, 0) -- the claws stay above the ground
 	-- still out of reach: the foot leaves the ground and hangs under the body, a little pulled up
 	local off = smooth(((ankle - hip).Magnitude / reach - 1) / 0.3)
 	if off > 0 then
@@ -213,7 +221,7 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 	local swing = arc(leg.line, line)
 	local thigh = swing * CFrame.fromAxisAngle(leg.hinge, leg.atHip - atHip)
 	local shin = swing * CFrame.fromAxisAngle(leg.hinge, atAnkle - leg.atAnkle)
-	foot = foot:Lerp(shin * CFrame.Angles(rad(-30), 0, 0), off)
+	foot = foot:Lerp(shin * CFrame.Angles(rad(-30), 0, 0), off * off)
 	-- a front leg can strike (claw) or be pulled up (tuck)
 	local free = if leg.front and leg.right then p.claw elseif leg.front then off * math.clamp(p.tuck / 40, 0, 1) else 0
 	if free > 0 then
@@ -235,7 +243,7 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local p = mix(g.act or REST, REST, 0)
 	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
 	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
-	local busy = p.still * (1 - landing)
+	local busy = if g.landed < LOOK.out then 0 else p.still -- the roar gathers itself from LOOK.out on
 
 	-- the look: only at somebody, and only until the next act begins
 	local want = if g.gaze then (1 - busy) else 0
@@ -289,8 +297,8 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		local base, high, low = (chest * at.Neck).Y, 0, rad(-130)
 		for _ = 1, 9 do
 			local try, y, turned = (high + low) / 2, base, chestUp
-			for i, piece in s.neck do
-				turned += try * G.Neck[i]
+			for _, piece in s.neck do
+				turned += try * piece.share
 				y += piece.long * math.sin(piece.up + turned)
 			end
 			if y > p.lowAt * hip then high = try else low = try end
@@ -303,9 +311,10 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	neckYaw += (s.gazeYaw * 0.55 - neckYaw) * gazing
 	headYaw += (s.gazeYaw - headYaw) * gazing
 	local now = chest
-	for i, name in { "Neck", "Neck2", "Neck3" } do
-		turns[name] = CFrame.Angles(0, neckYaw * G.Neck[i], 0) * CFrame.Angles(bend * G.Neck[i], 0, 0)
-		now *= pivot(at[name], turns[name])
+	for _, piece in s.neck do
+		local turn = CFrame.Angles(0, neckYaw * piece.share, 0) * CFrame.Angles(bend * piece.share, 0, 0)
+		turns[piece.name] = turn
+		now *= pivot(at[piece.name], turn)
 	end
 	s.headAt = now * at.Head
 	-- the head keeps its own level: where it looks does not depend on what the neck does under it
@@ -325,7 +334,7 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		up = math.max(up, math.asin(math.clamp(floor / piece.long, -1, 0.6)))
 		height += piece.long * math.sin(up)
 		local turned = piece.up - up
-		turns["Tail" .. i] = CFrame.Angles(0, rad(p.tailCurl) * 0.67 + math.sin(time * 0.9 - i * 0.65) * (0.03 + 0.012 * i) * live, 0) * CFrame.Angles(turned - before, 0, 0)
+		turns[piece.name] = CFrame.Angles(0, rad(p.tailCurl) * 0.67 + math.sin(time * 0.9 - i * 0.65) * (0.03 + 0.012 * i) * live, 0) * CFrame.Angles(turned - before, 0, 0)
 		before = turned
 	end
 

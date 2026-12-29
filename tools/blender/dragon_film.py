@@ -1,10 +1,11 @@
 """T-084. Films the real DragonRig: a moving picture (GIF, real time) per clip, from the side and from behind at three quarters.
 
-    python tools/blender/dragon_film.py <out dir> [--model standin.glb] [--clips glide,beat,climb,bank,dive,land,hover]
+    python tools/blender/dragon_film.py <out dir> [--model standin.glb] [--clips glide,beat,climb,bank,dive,land,hover,scene]
         [--who wild,ridden] [--bare] [--sheet] [--fps 30|60] [--jobs 4]
 Starts Blender in the background itself (set BLENDER if it is not in the usual place).
 --model  a .glb whose name holds the dragon's id (Red ...). Without it the 48-bone stand-in is made from the 3D Artist's V2 Red.
 --bare   hides the wings: the body alone must read as flying.
+scene    the whole scene before a trial through its own camera (LandingShots): player as a box figure, a ring of trees. Wild only.
 --sheet  also stills: 8 pictures over the whole clip (_strip), and one whole wing beat in 8 pictures if there is one (_beat).
 --fps    frames a second at which the game code runs; the GIF always shows 30.
 The posts and lines on the ground stand 10 studs apart. The picture moves with the dragon's root, so what you see move is the pose.
@@ -59,7 +60,7 @@ def start():
             return "\n".join(lines) if any(x.startswith("FILM done") for x in lines) else "FAILED %s %s\n%s" % (clip, who, (r.stdout + r.stderr)[-1800:])
         bad = False
         with ThreadPoolExecutor(a.jobs) as pool:
-            for text in pool.map(one, [(c, w) for w in a.who.split(",") for c in a.clips.split(",")]):
+            for text in pool.map(one, [(c, w) for w in a.who.split(",") for c in a.clips.split(",") if c != "scene" or w == "wild"]):
                 print(text, flush=True)
                 bad = bad or "FAILED" in text
     sys.exit(1 if bad else 0)
@@ -73,6 +74,9 @@ RIDER = (  # a seated box rider, measured from its root: size, place, colour
     ((0.8, 0.8, 1.9), (-1.35, 0.1, -0.7), (0.08, 0.2, 0.55)), ((0.8, 0.8, 1.9), (1.35, 0.1, -0.7), (0.08, 0.2, 0.55)),
 )
 
+PLAYER = RIDER[:2] + (((0.9, 2, 0.9), (-0.5, -2, 0), (0.06, 0.06, 0.08)), ((0.9, 2, 0.9), (0.5, -2, 0), (0.06, 0.06, 0.08)),
+                      ((0.8, 2, 0.8), (-1.45, 0, 0), (0.08, 0.2, 0.55)), ((0.8, 2, 0.8), (1.45, 0, 0), (0.08, 0.2, 0.55)))
+
 
 def film(a):
     import bpy
@@ -81,6 +85,10 @@ def film(a):
     from mathutils import Matrix, Vector
 
     clip, who = a.clips, a.who
+    whole = clip == "scene"
+    if whole:
+        global W, H, VIEWS
+        W, H, VIEWS = 640, 360, ("scene",)
     d = motion.load(a.model)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
@@ -107,14 +115,15 @@ def film(a):
     keep = np.ones(len(d.tris), bool) if not a.bare else (d.wing[d.tris].max(1) < 0.5)
     _, first, same = np.unique(np.round(d.points, 4), axis=0, return_index=True, return_inverse=True)
     tris, part = same.ravel()[d.tris][keep], d.part[keep]
-    whole = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
-    dragon = solid(d.points[first] @ B.T, tris[whole], ((0.5, 0.07, 0.045), (0.75, 0.2, 0.08), (0.95, 0.6, 0.05)), part[whole], True)
+    flat = (tris[:, 0] != tris[:, 1]) & (tris[:, 1] != tris[:, 2]) & (tris[:, 0] != tris[:, 2])
+    dragon = solid(d.points[first] @ B.T, tris[flat], ((0.5, 0.07, 0.045), (0.75, 0.2, 0.08), (0.95, 0.6, 0.05)), part[flat], True)
 
     cube = np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (-0.5, 0.5)])
     sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
-    rider = solid(np.concatenate([(cube * s + p) @ B.T for s, p, _ in RIDER]), [[i + 8 * k for i in f] for k in range(len(RIDER)) for f in sides],
-                  [c for _, _, c in RIDER], [k for k in range(len(RIDER)) for _ in sides])
-    rider.hide_render = who == "wild"
+    figure = PLAYER if whole else RIDER
+    rider = solid(np.concatenate([(cube * s + p) @ B.T for s, p, _ in figure]), [[i + 8 * k for i in f] for k in range(len(figure)) for f in sides],
+                  [c for _, _, c in figure], [k for k in range(len(figure)) for _ in sides])
+    rider.hide_render = who == "wild" and not whole
 
     shots, beats, last = [], [], None
     every = a.fps // 30
@@ -125,14 +134,14 @@ def film(a):
         last = n
         if i % every == 0:
             seat = cf * d.seat()
-            shots.append((i, t, cf, d.skin()[first] @ cf.r.T + cf.p, seat, climb))
+            shots.append((i, t, cf, d.skin()[first] @ cf.r.T + cf.p, seat, climb, d.view if whole else None))
     # one whole beat, the one nearest to the middle of the clip
     pairs = list(zip(beats, beats[1:]))
     beat = min(pairs, key=lambda b: abs(b[0] + b[1] - 2 * i * 0.5), default=None)
 
     # the ground: real for landings, otherwise under the lowest place of the clip, so that it shows the speed
     roots = np.array([s[2].p for s in shots])
-    floor = 0.0 if clip == "land" else roots[:, 1].min() - 14
+    floor = 0.0 if clip in ("land", "scene") else roots[:, 1].min() - 14
     lo, hi = np.floor(roots.min(0) / 10) * 10 - 120, np.ceil(roots.max(0) / 10) * 10 + 120
     ground = lambda x, z, y=0.0: [x, -z, floor + y]  # noqa: E731
     solid([ground(lo[0], lo[2]), ground(hi[0], lo[2]), ground(hi[0], hi[2]), ground(lo[0], hi[2])], [(0, 1, 2, 3)], ((0.4, 0.56, 0.32),))
@@ -145,7 +154,18 @@ def film(a):
             points += [ground(p, q, 0.05) if axis == 0 else ground(q, p, 0.05) for p, q in ends]
     solid(points, faces, ((0.24, 0.36, 0.2),))
     posts, faces = [], []
-    for x in np.arange(lo[0], hi[0] + 1, 20):
+    if whole:
+        stem = np.array([[math.cos(w), math.sin(w)] for w in np.arange(6) * math.pi / 3])
+        for ring, count in ((42, 16), (52, 22), (64, 28)):  # the woods begin about 34 studs from the middle (ConfigDragon.Landing)
+            for k in range(count):
+                w, tall = (k + ring % 3 / 3) / count * 2 * math.pi, 34 + 7 * math.sin(k * 5.3 + ring)
+                for low, high, wide, tip in ((0, tall * 0.35, 1.1, 1.0), (tall * 0.2, tall * 0.65, 7.5, 2.5), (tall * 0.5, tall, 5.5, 0.1)):
+                    base, at = len(posts), np.array([math.cos(w) * ring, math.sin(w) * ring])
+                    posts += [[*(at + p * r), h] for r, h in ((wide, low), (tip, high)) for p in stem]
+                    faces += [[base + n, base + (n + 1) % 6, base + 6 + (n + 1) % 6, base + 6 + n] for n in range(6)]
+        solid(posts, faces, ((0.13, 0.27, 0.15),))
+        posts, faces = [], []
+    for x in [] if whole else np.arange(lo[0], hi[0] + 1, 20):
         for z in np.arange(lo[2], hi[2] + 1, 20):
             if np.hypot(roots[:, 0] - x, roots[:, 2] - z).min() < (13 if clip == "land" else 0):
                 continue
@@ -192,11 +212,13 @@ def film(a):
 
     size = d.size / 1.08
     yaw, pictures = None, []
-    for i, t, cf, skin, seat, climb in shots:
+    for i, t, cf, skin, seat, climb, lens in shots:
         now = motion.heading_of(cf)
         yaw = now if yaw is None else yaw + motion.wrap(now - yaw) * 0.12  # the camera turns with it, a little late
         dragon.data.vertices.foreach_set("co", (skin @ B.T).astype(np.float32).ravel())
         dragon.data.update()
+        if whole:
+            seat = motion.mini.look_at(d.player, motion.mini.V3(0, d.player.v[1], 0))
         m = np.eye(4)
         m[:3, :3], m[:3, 3] = B @ seat.r @ B.T, B @ seat.p
         rider.matrix_world = Matrix(m.tolist())
@@ -206,6 +228,12 @@ def film(a):
         before, was = cf.p, t
         pair = []
         for view in VIEWS:
+            if whole:
+                cam.data.angle = math.radians(lens["fov"])
+                look(Vector((B @ lens["eye"].v).tolist()), Vector((B @ lens["aim"].v).tolist()))
+                r.stamp_note_text = "left %+.2f s" % (d.touch - t)
+                pair.append(picture())
+                continue
             eye = aim + (right * -30 + [0, 1.5, 0] + ahead * -1 if view == "side" else ahead * -21 + right * 14 + [0, 8.5, 0]) * size
             eye[1] = max(eye[1], floor + 1)
             look(Vector((B @ eye).tolist()), Vector((B @ (aim + (ahead * -1 if view == "side" else 0) * size)).tolist()))
@@ -222,12 +250,12 @@ def film(a):
     if a.sheet:
         def still(at, kind, note):  # 8 pictures, side and behind: 2 rows of 4 for each
             cells = [pictures[k] for k in at]
-            rows = [np.concatenate([c[:, W * v:W * (v + 1)] for c in cells[k:k + 4]], 1) for v in range(2) for k in (0, 4)]
+            rows = [np.concatenate([c[:, W * v:W * (v + 1)] for c in cells[k:k + 4]], 1) for v in range(len(VIEWS)) for k in range(0, len(cells), 4)]
             to = os.path.join(a.out, name + kind)
             gif.save(to, np.concatenate(rows) / 255)
             print("FILM", to, note)
-        still([round(k * (len(pictures) - 1) / 7) for k in range(8)], "_strip.png", "the whole clip")
-        if beat:
+        still([round(k * (len(pictures) - 1) / (15 if whole else 7)) for k in range(16 if whole else 8)], "_strip.png", "the whole clip")
+        if beat and not whole:
             still([min(range(len(shots)), key=lambda s: abs(shots[s][0] - beat[0] - (beat[1] - beat[0]) * k / 8)) for k in range(8)], "_beat.png", "one beat, %.2f s" % ((beat[1] - beat[0]) / a.fps))
         else:
             print("FILM no whole wing beat in %s %s" % (clip, who))
