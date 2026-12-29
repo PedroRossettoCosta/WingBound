@@ -374,10 +374,10 @@ end
 -- Seconds since the leap and until the touch-down of a wild dragon in the air, nil for all others.
 local function wildFlight(model: Model, time: number): (number?, number)
 	local skyAt, landAt = model:GetAttribute("SkyAt"), model:GetAttribute("LandAt")
-	if type(skyAt) ~= "number" then return nil, 0 end
+	if type(skyAt) ~= "number" then return nil, math.huge end
 	local left = if type(landAt) == "number" then landAt - time else math.huge
 	local since = time - skyAt - LANDING.Crouch
-	if since < 0 or left <= 0 then return nil, 0 end
+	if since < 0 or left <= 0 then return nil, math.huge end
 	return since, left
 end
 
