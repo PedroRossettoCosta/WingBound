@@ -7,8 +7,8 @@
 ## Before the scene
 The player picks a dragon at the woods entrance: it takes off and circles until the player reaches the clearing. Crouch 0.55 s, hind legs throw it up, three heavy first beats with the whole trunk working, then the climbing turn. The circle must not look like a rail: sinks and gains, climbs and slows, beats in groups, sails between, looks around.
 
-## The scene, 10.5 s (now 7.8, at most 10.8)
-`left` = seconds until the feet touch, as in the code. `Dive` 4.6 becomes 6.8, `Settle` 3.2 becomes 3.7. The server only reads these numbers and is not edited.
+## The scene, 10.8 s (was 7.8, limit 10.8)
+`left` = seconds until the feet touch, as in the code. `Dive` 4.6 becomes 7.1, `Settle` 3.2 becomes 3.7. The server only reads these numbers and is not edited.
 | Time | Dragon | Camera |
 | --- | --- | --- |
 | left 6.8 to 5.6 | **Notices.** Head turns to the player first, one beat stops short, then neck, chest and wings follow into the turn. | **Shot 1**, low behind the player's shoulder, looking up. The eye stands still, it only pans. |
