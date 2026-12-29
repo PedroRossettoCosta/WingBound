@@ -93,6 +93,7 @@ return {
 		TopBack = 34, TopHeight = 48, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
 		ApproachBack = 18, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, -- where the flare begins
 		DiveSpeed = 48, -- faster than this only if nothing else fits
+		FullChecks = 10, GlancesASlice = 40, ChecksASlice = 3, -- choosing the approach: the best few are looked at closely; work for one frame
 		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
 		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
 		TouchSpeed = 3, TouchSink = 9,

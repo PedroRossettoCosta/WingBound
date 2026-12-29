@@ -50,8 +50,14 @@ type Plan = {
 	flight: number, -- seconds from the circle to the flare
 	knots: { Knot }, -- circle, pass, top, gate (where the flare begins), feet on the ground
 }
-local plans: { [number]: Plan } = {} -- by `began`; only a memory, so it is not worked out again every frame
-local planned = 0
+
+type Search = {
+	home: CFrame, goal: CFrame, began: number, flight: number, step: number, player: Vector3,
+	from: Vector3, fromSpeed: Vector3, fromPush: Vector3, passes: boolean, count: number,
+	same: { Vector3 }, byPass: { number }, bySpeed: { number }, byRound: { Vector3 }, -- see begin
+	shared: { Vector3 }, group: number, -- see glance
+	rough: { [number]: number }, best: { number }, next: number, least: number, chosen: number?, plan: Plan?, opened: boolean?,
+}
 
 local function plannedPoint(p: Plan, s: number): Vector3
 	local knots = p.knots
@@ -101,27 +107,28 @@ end
 
 -- How bad a flight is: hard turns and rolls, hard pushes, speed, a wing close to the player, and anything lower than
 -- the woods around the clearing.
-local SAMPLES = 44
+local SAMPLES, GLANCE = 44, 5 -- places looked at on a flight; at a glance only every so many
 local function inTrees(home: CFrame, at: Vector3): number -- studs below the tree tops that may stand there
 	local away = ((at - home.Position) * FLAT).Magnitude
 	return L.TreeTop * math.clamp((away - L.ClearRadius) / L.TreeEdge, 0, 1) - (at.Y - home.Position.Y)
 end
 
-local function cost(p: Plan, least: number): number
-	local step = p.flight / SAMPLES
-	local player = p.goal.Position + p.goal.LookVector * L.PlayerAt + Vector3.yAxis * 3
+local function cost(q: Search, points: { Vector3 }, least: number): number
+	local step, player = q.step, q.player
 	local turning, rolling, low, fast, push, near = 0, 0, 0, 0, 0, 0
-	local places: { Vector3 }, ways: { Vector3 }, turns: { number } = {}, {}, {} -- turns: radians per second at each sample
-	local last, lastWay = p.knots[1].p, p.knots[1].v * step
+	local ways: { Vector3 }, turns: { number } = {}, {} -- turns: radians per second at each sample
+	local last, lastWay = q.from, q.fromSpeed * step
+	local lastHeading = heading(lastWay)
 	for i = 1, SAMPLES do
-		local here = plannedPoint(p, i * step)
+		local here = points[i]
 		local way = here - last
-		places[i], ways[i] = here, way
-		turns[i] = shortest(heading(way) - heading(lastWay)) / step
+		ways[i] = way
+		local now = heading(way)
+		turns[i] = shortest(now - lastHeading) / step
 		turning = math.max(turning, math.abs(turns[i]))
 		fast = math.max(fast, way.Magnitude / step)
 		push = math.max(push, (way - lastWay).Magnitude / (step * step))
-		last, lastWay = here, way
+		last, lastWay, lastHeading = here, way, now
 	end
 	-- every part only adds up: worse than the best one already, so the rest is not worth working out
 	local known = turning + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
@@ -138,68 +145,168 @@ local function cost(p: Plan, least: number): number
 		local bank = math.clamp(math.atan(flat * rate / L.BankGravity), -L.Bank, L.Bank)
 		if lastBank then rolling = math.max(rolling, math.abs(bank - lastBank) / step) end
 		lastBank = bank
-		local body = places[i] + Vector3.yAxis * 3.3
+		local body = points[i] + Vector3.yAxis * 3.3
 		local flying = CFrame.Angles(0, heading(ways[i]), 0)
 		local wing = flying * CFrame.Angles(0, 0, bank) * Vector3.new(L.WingLong, 0, 0)
 		-- for the trees each wing counts at its full reach and its lowest, as it may roll a little less or more
 		local reach, drop = flying * Vector3.new(L.WingLong, 0, 0), Vector3.yAxis * math.abs(wing.Y)
-		low = math.max(low, inTrees(p.home, places[i]),
-			inTrees(p.home, body + reach - drop * (if wing.Y < 0 then 1 else 0)), inTrees(p.home, body - reach - drop * (if wing.Y > 0 then 1 else 0)))
+		low = math.max(low, inTrees(q.home, points[i]),
+			inTrees(q.home, body + reach - drop * (if wing.Y < 0 then 1 else 0)), inTrees(q.home, body - reach - drop * (if wing.Y > 0 then 1 else 0)))
 		near = math.max(near, L.WingRoom - math.min((body + wing - player).Magnitude, (body - wing - player).Magnitude))
 	end
 	return turning + rolling * 0.35 + low * 1.5 + near * 0.6 + math.max(0, fast - L.DiveSpeed) * 0.12 + push * 0.012
 end
 
-local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan
-	local known = plans[began]
-	if known and known.goal == goal and known.home == home then return known end
+-- The ways to fly it: past the player on the side of the landing place, some way round, and back at the top to either side.
+local function wayOf(q: Search, n: number): (Vector3, Vector3, number)
+	local round = if n % 2 == 0 then -1 else 1
+	local rest = n // 2
+	local way = if rest % 2 == 0 then -1 else 1
+	rest //= 2
+	local speed = L.PassSpeeds[rest % #L.PassSpeeds + 1]
+	local around = (rest // #L.PassSpeeds - L.PassWays) / L.PassWays * L.PassSpread
+	local look, up = q.goal.LookVector, Vector3.yAxis
+	local out = q.goal.RightVector * math.sin(around) - look * math.cos(around) -- from the player to the pass
+	-- straight across: at the pass it is closest
+	return q.goal.Position + look * L.PlayerAt + out * L.PassOut + up * L.PassHeight, out:Cross(up) * (way * speed), round
+end
+
+local function planOf(q: Search, passAt: Vector3, passSpeed: Vector3, topSpeed: Vector3, share: number): Plan
+	-- share = 1: a whole flight. 0: only what the pass and the turn at the top add to one, all else zero
+	local goal, look, up = q.goal, q.goal.LookVector, Vector3.yAxis
+	local flight, long = q.flight, q.flight + L.FlareTime
+	local knots: { Knot } = { { at = 0, p = q.from * share, v = q.fromSpeed * share, a = q.fromPush * share } }
+	if q.passes then
+		table.insert(knots, { at = long - L.PassAt, p = passAt, v = passSpeed, a = Vector3.zero })
+	end
+	table.insert(knots, { at = long - L.TopAt, p = (goal.Position - look * L.TopBack + up * L.TopHeight) * share, v = topSpeed, a = Vector3.zero })
+	table.insert(knots, { at = flight, p = (goal.Position - look * L.ApproachBack + up * L.ApproachHeight) * share,
+		v = (look * L.ApproachSpeed - up * L.ApproachSink) * share, a = Vector3.zero })
+	table.insert(knots, { at = long, p = goal.Position * share, v = (look * L.TouchSpeed - up * L.TouchSink) * share, a = Vector3.zero })
+	settle(knots)
+	return { home = q.home, goal = goal, began = q.began, flight = flight, knots = knots }
+end
+
+-- A flight is a sum: one that is the same for all, plus so much of the pass, its speed and the turn at the top.
+-- So these four are worked out once, and a place on any of the flights is only a sum.
+local function begin(home: CFrame, goal: CFrame, began: number, flight: number): Search
 	local function sky(t: number): Vector3
 		return skyPoint(home, t)
 	end
-	local from, fromSpeed = sky(began), slope(sky, began, 0.05)
-	local fromPush = (sky(began + 0.1) - from * 2 + sky(began - 0.1)) / 0.01
-	local look, up = goal.LookVector, Vector3.yAxis
-	local side = goal.RightVector
-	local player = goal.Position + look * L.PlayerAt
-	local touchSpeed = look * L.TouchSpeed - up * L.TouchSink
-	local passes = flight + L.FlareTime - L.PassAt -- seconds from the circle to the pass and to the top
-	local tops = flight + L.FlareTime - L.TopAt
-	local best: Plan? = nil
-	local least = math.huge
-	-- it passes the player on the side of the landing place, some way round, and turns back at the top to either side
-	for i = -L.PassWays, L.PassWays do
-		local around = i / L.PassWays * L.PassSpread
-		local out = side * math.sin(around) - look * math.cos(around) -- from the player to the pass
-		for _, speed in L.PassSpeeds do
-			for _, way in { -1, 1 } do
-				for _, round in { -1, 1 } do
-					local touch: Knot = { at = flight + L.FlareTime, p = goal.Position, v = touchSpeed, a = Vector3.zero }
-					local knots: { Knot } = { { at = 0, p = from, v = fromSpeed, a = fromPush } }
-					if passes > L.PassLeast then
-						table.insert(knots, {
-							at = passes, p = player + out * L.PassOut + up * L.PassHeight,
-							v = out:Cross(up) * (way * speed), a = Vector3.zero, -- straight across: here it is closest
-						})
-					end
-					table.insert(knots, { at = tops, p = goal.Position - look * L.TopBack + up * L.TopHeight, v = side * (round * L.TopSpeed), a = Vector3.zero })
-					table.insert(knots, { at = flight, p = goal.Position - look * L.ApproachBack + up * L.ApproachHeight, v = look * L.ApproachSpeed - up * L.ApproachSink, a = Vector3.zero })
-					table.insert(knots, touch)
-					settle(knots)
-					local plan: Plan = { home = home, goal = goal, began = began, flight = flight, knots = knots }
-					local c = cost(plan, least)
-					if c < least then
-						best, least = plan, c
-					end
-				end
-			end
+	local from = sky(began)
+	local q: Search = {
+		home = home, goal = goal, began = began, flight = flight, step = flight / SAMPLES,
+		player = goal.Position + goal.LookVector * L.PlayerAt + Vector3.yAxis * 3,
+		from = from, fromSpeed = slope(sky, began, 0.05), fromPush = (sky(began + 0.1) - from * 2 + sky(began - 0.1)) / 0.01,
+		passes = flight + L.FlareTime - L.PassAt > L.PassLeast, count = 0,
+		same = {}, byPass = {}, bySpeed = {}, byRound = {},
+		shared = {}, group = -1,
+		rough = {}, best = {}, next = 0, least = math.huge, plan = nil,
+	}
+	q.count = if q.passes then (2 * L.PassWays + 1) * #L.PassSpeeds * 4 else 2
+	local zero, one = Vector3.zero, Vector3.xAxis
+	local same, byPass = planOf(q, zero, zero, zero, 1), planOf(q, one, zero, zero, 0)
+	local bySpeed, byRound = planOf(q, zero, one, zero, 0), planOf(q, zero, zero, goal.RightVector * L.TopSpeed, 0)
+	for i = 1, SAMPLES do
+		local s = i * q.step
+		q.same[i], q.byRound[i] = plannedPoint(same, s), plannedPoint(byRound, s)
+		q.byPass[i], q.bySpeed[i] = plannedPoint(byPass, s).X, plannedPoint(bySpeed, s).X
+	end
+	return q
+end
+
+-- A quick look at one flight with a few of the samples: hard turns, speed and the woods.
+local function glance(q: Search, n: number): number
+	local passAt, passSpeed, round = wayOf(q, n)
+	local group = n // (4 * #L.PassSpeeds) -- these all pass at the same place
+	local shared = q.shared
+	if q.group ~= group then
+		q.group = group
+		for i = GLANCE, SAMPLES, GLANCE do
+			shared[i] = q.same[i] + passAt * q.byPass[i]
 		end
 	end
-	if planned > 20 then
-		plans, planned = {}, 0
+	local step, edge = q.step * GLANCE, L.WingLong * 0.8 - L.ClearRadius
+	local last, lastWay = q.from, q.fromSpeed * step
+	local turning, fast, push, low = 0, 0, 0, 0
+	local middle = q.home.Position
+	for i = GLANCE, SAMPLES, GLANCE do
+		local here = shared[i] + passSpeed * q.bySpeed[i] + q.byRound[i] * round
+		local way = here - last
+		turning = math.max(turning, math.abs(math.atan2(way:Cross(lastWay).Y, (way * FLAT):Dot(lastWay))))
+		fast = math.max(fast, way.Magnitude)
+		push = math.max(push, (way - lastWay).Magnitude)
+		local off = here - middle
+		if off.Y < L.TreeTop then
+			low = math.max(low, L.TreeTop * math.min(((off * FLAT).Magnitude + edge) / L.TreeEdge, 1) - off.Y)
+		end
+		last, lastWay = here, way
 	end
-	planned += 1
-	plans[began] = best :: Plan
-	return best :: Plan
+	return turning / step + low * 0.15 + math.max(0, fast / step - L.DiveSpeed * 0.9) * 0.12 + push / (step * step) * 0.02
+end
+
+-- One slice of the search. true = the flight is chosen.
+local function work(q: Search): boolean
+	if q.plan then return true end
+	if q.next < q.count then
+		-- all of them at a glance; the best few are kept in order
+		for _ = 1, L.GlancesASlice do
+			local n = q.next
+			if n >= q.count then break end
+			q.next += 1
+			local c = glance(q, n)
+			local best = q.best
+			if #best < L.FullChecks or c < q.rough[best[#best]] then
+				q.rough[n] = c
+				local at = math.min(#best + 1, L.FullChecks) -- a full list loses its last one
+				while at > 1 and c < q.rough[best[at - 1]] do
+					best[at] = best[at - 1]
+					at -= 1
+				end
+				best[at] = n
+			end
+		end
+		return false
+	end
+	local chosen = q.chosen
+	for _ = 1, L.ChecksASlice do
+		local n = q.best[q.next - q.count + 1]
+		if not n then break end
+		q.next += 1
+		local passAt, passSpeed, round = wayOf(q, n)
+		local points: { Vector3 } = {}
+		for i = 1, SAMPLES do
+			points[i] = q.same[i] + passAt * q.byPass[i] + passSpeed * q.bySpeed[i] + q.byRound[i] * round
+		end
+		local c = cost(q, points, q.least)
+		if c < q.least then
+			q.least, chosen = c, n
+		end
+	end
+	q.chosen = chosen
+	if q.next - q.count < #q.best then return false end
+	local passAt, passSpeed, round = wayOf(q, chosen or 0)
+	q.plan = planOf(q, passAt, passSpeed, q.goal.RightVector * (round * L.TopSpeed), 1)
+	return true
+end
+
+local searches: { [number]: Search } = {} -- by `began`; only a memory, so it is not worked out again every frame
+local kept = 0
+local function searchFor(home: CFrame, goal: CFrame, began: number, flight: number): Search
+	local q = searches[began]
+	if q and q.goal == goal and q.home == home then return q end
+	if kept > 20 then
+		searches, kept = {}, 0
+	end
+	kept += 1
+	searches[began] = begin(home, goal, began, flight)
+	return searches[began]
+end
+
+local function planFor(home: CFrame, goal: CFrame, began: number, flight: number): Plan
+	local q = searchFor(home, goal, began, flight)
+	while not work(q) do end
+	return q.plan :: Plan
 end
 
 -- Where the body points: along its way, leaning into the turn as hard as the turn asks for.
@@ -231,10 +338,27 @@ function LandingPath.sky(home: CFrame, t: number): CFrame
 end
 
 -- left = seconds until the feet touch; began = seconds after take-off at which the dive started
-function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: number): CFrame
+-- when the dive really begins, and how long it takes until the feet touch
+local function shorter(began: number): (number, number)
 	local late = math.max(0, L.DiveFrom - began) -- it finishes its leap first
-	began += late
-	local dive = L.Dive - late
+	return began + late, L.Dive - late
+end
+
+-- Chooses the flight of a dive before it is flown, a slice each call. true = ready. Not needed for the right answer,
+-- but without it the first call of `dive` does the whole search at once.
+function LandingPath.prepare(home: CFrame, goal: CFrame, began: number): boolean
+	local from, dive = shorter(began)
+	local q = searchFor(home, goal, from, dive - L.FlareTime)
+	if not q.opened and not q.plan then
+		q.opened = true -- laying out the search was this call's slice
+		return false
+	end
+	return work(q)
+end
+
+function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: number): CFrame
+	local dive
+	began, dive = shorter(began)
 	if left > dive then return LandingPath.sky(home, began - (left - dive)) end
 	local flight = dive - L.FlareTime
 	local p = planFor(home, goal, began, flight)
