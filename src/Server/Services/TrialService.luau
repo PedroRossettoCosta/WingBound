@@ -21,7 +21,7 @@ local Combat = require(script.Parent.CombatService)
 local Trial = {}
 type Task = {
 	kind: string, count: number, windup: number?, extra: number?, -- all kinds
-	chain: {number}?, quick: {number}?, window: number?, dash: number?, feint: number?, fooled: boolean?, fire: number?, -- Attacks, Stones
+	window: number?, dash: number?, feint: number?, fooled: boolean?, fire: number?, -- Attacks, Stones
 	sleep: {number}?, grace: number?, -- Sneak
 }
 type Attempt = {
@@ -70,6 +70,10 @@ local function refreshLabels()
 end
 
 local function act(dragon: Model, name: string?, at: number?, windup: number?)
+	if name ~= "Swipe" and name ~= "Sweep" then
+		dragon:SetAttribute("ActHold", nil)
+		dragon:SetAttribute("ActWindow", nil)
+	end
 	dragon:SetAttribute("ActAt", at or workspace:GetServerTimeNow())
 	dragon:SetAttribute("ActFor", windup or 0)
 	dragon:SetAttribute("Act", name)
@@ -291,7 +295,7 @@ end
 
 -- The dragon pulls back, then lunges so the blow lands exactly at `windup` seconds from now.
 -- stopped() = true cancels it (feints).
-local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, window: number, stopped: () -> boolean)
+local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, window: number, hold: number, stopped: () -> boolean)
 	local root = a.dragon.PrimaryPart
 	if not root then return end
 	local color = if dash then DASH_RED else BLUE
@@ -301,11 +305,23 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
 	a.strikeAt = at
 	showRemote:FireAllClients(owner, "Strike", {
-		at = at, lead = windup, window = window, dash = dash, attacker = a.dragon, from = a.center, to = a.position,
+		at = at, lead = windup, hold = hold, window = window, dash = dash, attacker = a.dragon, from = a.center, to = a.position,
 	})
 	local rest = CFrame.lookAt(a.center, a.center + forward)
 	local lunge = math.min(0.18, windup * 0.3)
-	tween(root, windup - lunge, {CFrame = rest - forward * 2.5}, Enum.EasingStyle.Sine)
+	local pull = windup - hold - lunge
+	local back = rest - forward * 2.5
+	if hold > 0 then
+		local release = windup - (window + C.Rhythm.HoldAt)
+		local stop = release - hold
+		tween(root, stop, {CFrame = root.CFrame:Lerp(back, stop / pull)}, Enum.EasingStyle.Linear)
+		task.delay(release, function()
+			if stopped() or not root.Parent or a.strikeAt ~= at then return end
+			tween(root, pull - stop, {CFrame = back}, Enum.EasingStyle.Linear)
+		end)
+	else
+		tween(root, pull, {CFrame = back}, Enum.EasingStyle.Sine)
+	end
 	task.delay(windup - lunge, function()
 		if stopped() or not root.Parent then return end
 		if not dash then
@@ -368,12 +384,14 @@ end
 
 -- One attack. The press counts only close to the hit, and only the right button counts.
 -- A feint starts the same way and stops halfway. True = the player handled it.
-local function attack(p: Player, a: Attempt, dash: boolean, windup: number, window: number, feint: boolean, fooled: boolean): boolean
+local function attack(p: Player, a: Attempt, dash: boolean, windup: number, window: number, hold: number, feint: boolean, fooled: boolean): boolean
 	local impact = os.clock() + windup
+	a.dragon:SetAttribute("ActHold", hold)
+	a.dragon:SetAttribute("ActWindow", window)
 	act(a.dragon, if dash then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
 	glow(a, if dash then DASH_RED else BLUE)
 	local cancelled = false
-	strike(p, a, dash, windup, window, function() return cancelled or not stillActive(a) end)
+	strike(p, a, dash, windup, window, hold, function() return cancelled or not stillActive(a) end)
 	local character = a.character
 	if feint then
 		local stop = os.clock() + windup * 0.55
@@ -450,10 +468,35 @@ end
 
 local tasks: {[string]: (Player, Attempt, Task) -> ()} = {}
 
+type Beat = {kind: string, lead: number, hold: number, extra: number}
+type Rhythm = {beats: {[string]: any}, patterns: {string}, dash: number?}
+
+-- Draw uniformly from all patterns except the last, including after a miss.
+local function chain(rhythm: Rhythm, previous: number): (number, {Beat})
+	local index = rng:NextInteger(1, #rhythm.patterns - (if previous > 0 then 1 else 0))
+	if previous > 0 and index >= previous then index += 1 end
+	local pattern = rhythm.patterns[index]
+	local hits: {Beat} = {}
+	for i = 1, #pattern do
+		local kind = string.sub(pattern, i, i)
+		local timing = rhythm.beats[kind]
+		if kind == "D" then
+			table.insert(hits, {kind = kind, lead = timing[1], hold = 0, extra = 0})
+			table.insert(hits, {kind = kind, lead = timing[2], hold = 0, extra = C.Rhythm.DoubleExtra})
+		elseif kind == "W" then
+			table.insert(hits, {kind = kind, lead = timing[1] + timing[2], hold = timing[2], extra = 0})
+		else
+			table.insert(hits, {kind = kind, lead = timing, hold = 0, extra = 0})
+		end
+	end
+	return index, hits
+end
+
 -- Chains of claw swipes (blue: block) and tail sweeps (red: dash), with an uneven rhythm and feints.
 -- A missed hit costs a heart and ends the chain; the chain does not count.
 function tasks.Attacks(p, a, t)
-	local chain, quick = t.chain or {1, 1}, t.quick or {1.4, 1.7}
+	local rhythm: Rhythm = (C.Rhythm :: any)[Dragons[a.index].id]
+	local previous = 0
 	local done = 0
 	while done < t.count do
 		progress(p, a, done, t.count)
@@ -464,20 +507,25 @@ function tasks.Attacks(p, a, t)
 		end
 		say(p, if (t.dash or 0) > 0 then "Blue: Block. Red: Dash." else "Block when the ring closes.")
 		local clean = true
-		local dashed = false
-		for i = 1, rng:NextInteger(chain[1], chain[2]) do
-			local windup = if i == 1 then t.windup or C.Windup else rng:NextNumber(quick[1], quick[2])
-			-- Two sweeps in a row need time for the dash to come back.
-			local dash = rng:NextNumber() < (t.dash or 0) and not (dashed and windup < C.DashAgain)
-			dashed = dash
-			local window = t.window or C.DefenseWindow
-			if rng:NextNumber() < (t.feint or 0) then
-				clean = attack(p, a, rng:NextNumber() < 0.5, windup, window, true, t.fooled == true)
+		local hits: {Beat}
+		if a.practice then
+			hits = {{kind = "N", lead = t.windup or C.Windup, hold = 0, extra = 0}}
+		else
+			previous, hits = chain(rhythm, previous)
+		end
+		for _, beat in hits do
+			local windup, kind = beat.lead, beat.kind
+			local chance = if a.practice then t.dash else rhythm.dash
+			local dash = kind ~= "D" and windup >= C.Rhythm.MinSweep and rng:NextNumber() < (chance or 0)
+			local window = (t.window or C.DefenseWindow) + beat.extra
+			local plain = kind == "H" or kind == "N"
+			if (plain or kind == "W") and rng:NextNumber() < (t.feint or 0) then
+				clean = attack(p, a, rng:NextNumber() < 0.5, windup, window, beat.hold, true, t.fooled == true)
 				if not clean then break end
 				pause(rng:NextNumber(0.3, 0.6))
 			end
-			local fire = if t.fire and rng:NextNumber() < t.fire then burn(p, a, 1, windup + 0.35) else nil
-			clean = attack(p, a, dash, windup, window, false, false)
+			local fire = if plain and t.fire and rng:NextNumber() < t.fire then burn(p, a, 1, windup + 0.35) else nil
+			clean = attack(p, a, dash, windup, window, beat.hold, false, false)
 			if fire then
 				local burned = false
 				local untilTime = os.clock() + 0.45

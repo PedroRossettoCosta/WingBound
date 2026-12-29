@@ -18,10 +18,11 @@ local UISkin = require(Shared:WaitForChild("Modules"):WaitForChild("UISkin"))
 local Sounds = require(script.Parent:WaitForChild("SoundController"))
 local M = C.Marks
 
-type Strike = { attacker: Model?, at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
+type Strike = { hold: number?, attacker: Model?, at: number, lead: number, window: number, dash: boolean, from: Vector3, to: Vector3 }
 type Fire = { at: number, lead: number, points: { Vector3 } }
 type Result = { result: string, text: string?, ring: boolean }
 type Mark = {
+	window: number?, hold: number?,
 	owner: Player,
 	at: number,
 	lead: number,
@@ -122,6 +123,7 @@ end
 -- sideways does not dodge the claw: only Block does.
 local function lane(owner: Player, strike: Strike)
 	local mark = newMark(owner, strike.at, strike.lead)
+	mark.window, mark.hold = strike.window, strike.hold
 	local y = level({ strike.from, strike.to, (strike.from + strike.to) / 2 })
 	local base = newPart("Part", BLUE, 0.8, mark)
 	local fill = newPart("Part", BLUE, 0.35, mark)
@@ -163,6 +165,7 @@ end
 -- Tail: a wide red arc in front of the dragon that fills from the dragon outwards.
 local function tail(owner: Player, strike: Strike)
 	local mark = newMark(owner, strike.at, strike.lead)
+	mark.window, mark.hold = strike.window, strike.hold
 	local line = flat(strike.to - strike.from)
 	local forward = if line.Magnitude > 0.5 then line.Unit else Vector3.zAxis
 	local radius = C.TrialRadius + M.ArcPast
@@ -275,7 +278,8 @@ local function drawMarks(now: number)
 		local mark = _marks[i]
 		local left = mark.at - now
 		if left > 0 then
-			mark.fill(math.clamp(1 - left / math.max(mark.lead, 0.05), 0, 1), left)
+			local share = TimingRing.share(left, mark.lead, mark.window or 0, mark.hold)
+			mark.fill(1 - share, left)
 			continue
 		end
 		if mark.hit then
@@ -350,7 +354,7 @@ end
 
 local function showRing(strike: Strike)
 	_ring:show({
-		at = strike.at, lead = strike.lead, window = strike.window,
+		at = strike.at, lead = strike.lead, window = strike.window, hold = strike.hold,
 		kind = if strike.dash then "Dash" else "Block",
 	})
 end
@@ -361,14 +365,22 @@ local function tick(now: number)
 		return
 	end
 	local left = strike.at - now
+	local hold = strike.hold or 0
+	local share = TimingRing.share(left, strike.lead, strike.window, hold)
+	local move = strike.lead - hold
 	if left <= 0 then
 		_strike = nil
 	elseif _ticks < 2 and left <= strike.window then
 		_ticks = 2
 		Sounds.play("RingTick", nil)
-	elseif _ticks < 1 and left <= (strike.lead + strike.window) / 2 then
-		_ticks = 1
-		Sounds.play("RingTick", nil)
+	elseif _ticks == 0 then
+		-- On a held strike the first tick is the release, not the start of the wait.
+		local release = if hold > 0 then left <= strike.window + C.Rhythm.HoldAt
+			else share * move <= (move + strike.window) / 2
+		if release then
+			_ticks = 1
+			Sounds.play("RingTick", nil)
+		end
 	end
 end
 

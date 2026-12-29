@@ -294,7 +294,7 @@ class Game:
                 "coroutine": tab(create=Co, resume=lambda c: c.resume(), status=lambda c: c.status, close=lambda c: c.close(), **{"yield": co_yield}),
                 "task": tab(delay=lambda t, f, *a: s.delay(t, f, *a), spawn=lambda f, *a: s.spawn_task(f, *a), wait=lambda *a: co_yield()),
                 "table": tab(find=lambda t, v, i=1: next((n for n, x in t.seq() if n >= i and x == v), None), insert=insert, remove=remove, freeze=lambda t: t, clone=lambda t: Table(t)), "tostring": str, "tonumber": float,
-                "string": tab(format=lambda f, *a: f % a), "script": Path("script")}
+                "string": tab(sub=lambda s, i, j: s[i-1:j], format=lambda f, *a: f % a), "script": Path("script")}
 
     @staticmethod
     def typeof(v):
@@ -305,7 +305,7 @@ class Game:
         and nothing of an old strike moves the dragon while the next one winds up."""
         late, frame = self.C["SwipeDelay"], 1 / 60 + 1e-6
         real = [s for s in self.strikes if s[3] is None]
-        for start, hit, window, _ in real:
+        for start, hit, window, _, hold in real:
             nexts = [s[0] for s in self.strikes if s[0] > start]
             end = min(nexts + [hit + 9])
             got = [(t, k) for t, k in self.fx if hit - frame <= t <= min(end, hit + 0.6)]
@@ -314,12 +314,15 @@ class Game:
             assert end >= hit + late - frame, ("next attack before this one was decided", start, hit, end)
             lunge = min(0.18, (hit - start) * 0.3)
             stray = [t - start for t in self.rootmoves if start + frame < t < hit - lunge - frame]
+            if hold:
+                release = hit - window - self.C["Rhythm"]["HoldAt"]
+                stray = [dt for dt in stray if abs(start + dt - release) > frame]
             assert not stray, ("an old strike moved the dragon", start, hit, stray)
         for k, v in self.lags.items(): assert max(v) <= late + 0.08 + 2 * frame, (k, max(v))
 
     # ---- what the client gets
     def event(self, owner, kind, data=None):
-        if kind == "Strike": self.strikes.append([self.t, data["at"] - 5000, data["window"], None])
+        if kind == "Strike": self.strikes.append([self.t, data["at"] - 5000, data["window"], None, data["hold"]])
         if kind == "Stop": self.strikes[-1][3] = self.t
         self.bot.event(self, kind, data)
         if hasattr(self, "client"):
@@ -341,7 +344,10 @@ class Game:
         def verdict(_, o, txt=None):
             self.ring_until = self.t + 0.7
             self.log.append(("ringresult", self.t, o, txt))
-        self.modules["TimingRing"] = tab(new=lambda g: tab(show=ring, hide=lambda r: setattr(self, "ring_until", 0), result=verdict))
+        timing = open(os.path.join(ROOT, "src/Shared/Modules/TimingRing.luau"), encoding="utf8").read()
+        body = timing[timing.index("function TimingRing.share"):timing.index("local function circle")]
+        share = load("TimingRing.share", dict(self.g, R=self.C["Rhythm"], TimingRing=Table()), body+"return TimingRing.share")
+        self.modules["TimingRing"] = tab(share=share, new=lambda g: tab(show=ring, hide=lambda r: setattr(self, "ring_until", 0), result=verdict))
         def words(card, icon, text):
             assert len(text.split()) <= 6, text
             self.log.append(("card", self.t, text))
