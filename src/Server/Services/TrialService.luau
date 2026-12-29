@@ -27,7 +27,7 @@ type Task = {
 type Attempt = {
 	index: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
-	failed: boolean, practice: boolean, missed: number?, -- when the practice try went wrong
+	failed: boolean, practice: boolean, realStarted: boolean?, missed: number?, -- when the practice try went wrong
 	props: {Instance}, glow: Highlight,
 	returnAt: number?, sampleFire: (() -> ())?,
 	strikeAt: number?, -- server time of the newest hit
@@ -839,6 +839,7 @@ local function begin(p: Player, a: Attempt)
 			p:SetAttribute("TrialGoal", nil)
 			teach(p, a, entry, known)
 			progress(p, a, 0, entry.count)
+			a.realStarted = true
 			say(p, "Now for real!")
 			p:SetAttribute("TrialCue", "Real")
 			pause(1.1)
@@ -876,6 +877,10 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			if not deadline or now >= deadline then
 				if deadline then
 					if a.practice then
+						-- Only the introductory lesson permits a free withdrawal.
+						-- Later lessons retain the long grace period, but abandoning
+						-- an ongoing trial must go through the usual quest restart.
+						if a.realStarted then return "Fail" end
 						Trial.clear(p)
 						return nil
 					end
