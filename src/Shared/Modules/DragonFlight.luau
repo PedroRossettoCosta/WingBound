@@ -372,7 +372,10 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	end
 
 	-- Wings, seen from the chest. Close to the ground no tip may beat into it.
-	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), smooth((0.9 - left) / 0.4))
+	-- A ridden dragon sinks slowly at the end and is low long before the touch: there the height counts, not the time.
+	local size = state.body.size
+	local close = mix(smooth((0.9 - left) / 0.4), 1 - smooth((riddenHeight(left) / size - FLY.LowHeight[1]) / (FLY.LowHeight[2] - FLY.LowHeight[1])), level)
+	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), close)
 	local strength = deep * (1 + FLY.ClimbDepth * math.max(climb, hover, brake * 0.6) + 0.15 * effort)
 	local inward = math.clamp(bend / 1.2, -1, 1)
 	for _, wing in state.wings do

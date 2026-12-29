@@ -67,7 +67,7 @@ return {
 		Arm = table.freeze({ 24, 16, 35, 26, 36, 9, -12, -44, 24, -8, -6, 6, 4, 16, -46 }),
 		Fore = table.freeze({ 27, 24, 38, 8, 38, 8, 8, -62, 20, -16, -8, 8, 16, 8, -58 }),
 		Hand = table.freeze({ -1, 0, 40, -10, 10, 6, -38, -88, 6, -34, -10, 4, -25, 0, -70 }),
-		Close = 0.6, DiveClose = 0.95, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
+		Close = 0.6, DiveClose = 0.95, InnerFold = 0.25, TurnLift = 8, LowUp = 14, LowHeight = table.freeze({ 4, 7 }), -- fingers, turns, close to the ground (ridden: all of it below the first height, none above the second, studs at size 1)
 		Billow = 13, TipBend = 17,
 		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
