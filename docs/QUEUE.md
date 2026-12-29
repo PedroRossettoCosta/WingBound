@@ -369,3 +369,6 @@ Pedro, 2026-12-29: "For the dragon test that we have to block with the circle ti
 - **Demo 5 built 2026-12-29 01:16** from 8924406 (93 scripts match), QA tests it as T-096. BASE has the `DangerSign` stub; backup `WingBound_BASE_before_demo5.rbxl`.
 - **T-094:** Pedro allows about 20,000 ForgeGUI credits for Black, then judges it before any other dragon. Three pictures made, `black_concept_3.png` chosen (bent legs, free tail); one model job started from it (request wb-black-v4-model-1).
 - **T-094 Black model 1 made** (`dragon-models/black/black_v4_model.glb`, 15,542 triangles, one mesh, 2048 textures, no bones). Shape good: bent hind legs, clear wings, long tail (curves to one side). Weak: skin too smooth and shiny, snout and teeth rough up close, scales nearly gone. Waits for Pedro; no more credits until then.
+
+### New dragon sizes (Pedro, 2026-12-29, replaces 5x/8x/10x)
+Pedro: "maybe that is too big hahaahah, do the smallest 3x bigger than us, the medium 5x, and the biggest 7x". Height at the back, player 5.2 studs: Brown 3x (16), Green 4x (21), Navy 5x (26), Red 5.5x (29), White 6x (31), Black 7x (36).
