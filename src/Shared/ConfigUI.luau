@@ -75,6 +75,7 @@ return {
 		-- bigger screens: scale grows with height / GrowFrom, up to MaxGrow
 		GrowFrom = 600, MaxGrow = 1.6,
 		CalmOpacity = 0.45, -- the arc while steady
+		PlateHeight = 58, PlateOpacity = 0.55, -- dark backing while there is wind
 		WindAttention = 0.6, -- at least this clear while wind is warned or blowing
 		QuietBelow = 0.25, -- |balance| under this stays fully quiet
 		Rise = 14, Settle = 3, -- how fast it gets louder and quieter (per second)
