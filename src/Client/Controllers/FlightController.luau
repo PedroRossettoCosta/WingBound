@@ -17,27 +17,86 @@ local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", D
 local RIDE_STEP = "WB_Ride"
 local Controller = {}
 
--- The server flies the dragon (DragonService); every client shows each ride smoothly from the positions it sends.
--- Dragon and rider are placed together from one CFrame, right before the camera reads the rider.
-local tracks: {[Model]: RideTrack.Track} = {}
+-- Sample the same server path for the local rider and every observer.
+type Ride = {
+	track: RideTrack.Track,
+	last: CFrame?,
+	drive: Rig.Drive,
+	saddle: CFrame?,
+}
+local tracks: {[Model]: Ride} = {}
+local localRoot: BasePart? = nil
+local localSeat = CFrame.identity
+
+local function newRide(): Ride
+	return {track = RideTrack.new(), last = nil, saddle = nil, drive = {velocity = Vector3.zero, turn = 0}}
+end
+
+local function sampleRide(ride: Ride, dt: number): CFrame?
+	local play = ride.track.play
+	local cf = RideTrack.sample(ride.track, dt)
+	if not cf then return nil end
+	local last = ride.last
+	ride.last = cf
+	local drive = ride.drive
+	-- Differentiate the smoothed playback, never the replicated part or the
+	-- bobbing saddle. DragonRig filters the result. Ignore playback resets.
+	if last and play and dt > 0 and math.abs((ride.track.play or play) - play) < C.Playback.Snap then
+		local a, b = last.LookVector, cf.LookVector
+		drive.velocity = (cf.Position - last.Position) / dt
+		drive.turn = math.atan2(a:Cross(b).Y, a:Dot(b)) / dt
+	else
+		drive.velocity, drive.turn = Vector3.zero, 0
+	end
+	return cf
+end
+
+local function steadySeat(dragon: Model): CFrame
+	local height = (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number
+	local forward = (dragon:GetAttribute("RiderForward") or 0) :: number
+	return CFrame.new(0, height, -forward)
+end
 
 local function showRides(dt: number)
-	for dragon, track in tracks do
+	local now = workspace:GetServerTimeNow()
+	local camera = workspace.CurrentCamera
+	for dragon, ride in tracks do
 		local root = dragon.PrimaryPart
 		if not dragon.Parent or not root then
 			tracks[dragon] = nil
 			continue
 		end
-		local cf = RideTrack.sample(track, dt)
+		local cf = sampleRide(ride, dt)
 		if not cf then continue end
 		root.CFrame = cf
 		local id = dragon:GetAttribute("Rider")
 		local rider = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		if rider == player or (camera and (cf.Position - camera.CFrame.Position).Magnitude < C.PoseDistance) then
+			Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true, ride.drive)
+			ride.saddle = Rig.seat(dragon)
+		end
 		local seat = rider and rider:GetAttribute("Mounted") == true and rider.Character
 			and rider.Character:FindFirstChild("HumanoidRootPart")
 		if seat and seat:IsA("BasePart") and seat.Anchored then
-			seat.CFrame = cf * CFrame.new(0, (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number, -((dragon:GetAttribute("RiderForward") or 0) :: number))
+			-- Distant dragons keep their last pose and matching saddle.
+			local seated = root.CFrame * (ride.saddle or steadySeat(dragon))
+			if rider == player then
+				-- Roblox follows the humanoid. Give the camera the unanimated
+				-- saddle, then apply the full body transform before rendering.
+				localRoot, localSeat = seat, seated
+				seat.CFrame = cf * steadySeat(dragon)
+			else
+				seat.CFrame = seated
+			end
 		end
+	end
+end
+
+local function seatLocalRider()
+	local root = localRoot
+	localRoot = nil
+	if root and root.Anchored and root.Parent == player.Character and player:GetAttribute("Mounted") then
+		root.CFrame = localSeat
 	end
 end
 
@@ -77,14 +136,15 @@ function Controller:Start()
 	local moveRemote = Shared:WaitForChild("DragonMove") :: UnreliableRemoteEvent
 	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number)
 		if not dragon or not dragon.Parent then return end -- not streamed in here
-		local track = tracks[dragon]
-		if not track then
-			track = RideTrack.new()
-			tracks[dragon] = track
+		local ride = tracks[dragon]
+		if not ride then
+			ride = newRide()
+			tracks[dragon] = ride
 		end
-		RideTrack.push(track, t, pos, yaw)
+		RideTrack.push(ride.track, t, pos, yaw)
 	end)
 	Run:BindToRenderStep(RIDE_STEP, Enum.RenderPriority.Camera.Value - 1, showRides)
+	Run:BindToRenderStep("WB_RiderSeat", Enum.RenderPriority.Camera.Value + 1, seatLocalRider)
 	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
 	powerRemote.OnClientEvent:Connect(function(power: string?)
 		Controller.Power = power
@@ -316,7 +376,7 @@ function Controller:Start()
 	Run.PreSimulation:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		for _, dragon in Tags:GetTagged("WingDragon") do
-			if dragon:IsA("Model") and dragon.PrimaryPart and workspace.CurrentCamera
+			if dragon:IsA("Model") and not tracks[dragon] and dragon.PrimaryPart and workspace.CurrentCamera
 				and (dragon.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < C.PoseDistance then
 				Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true)
 			end
