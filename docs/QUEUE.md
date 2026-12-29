@@ -361,3 +361,8 @@ Pedro, 2026-12-29: "For the dragon test that we have to block with the circle ti
 - **Reach and room (Lead Animator, Red / Black, ring radius 30, inner 19; from the chest joint to the ring centre):** stand 52 / 58 away, body turned 40 degrees, neck bent back to the ring. Paw reaches the centre with a new low pose, all of the inner 19 only with one heavy step of 15 / 18 in the wind-up. Tail reaches all of it if the body turns about 45 degrees more. Lowered head reaches about the centre. Worked out, no new pose built.
 - **All six at once (Brown / Red / Black):** standing with folded wings 38x93 / 62x150 / 77x186; smallest distance middle to middle while one lands or takes off beside one of its own size 140 / 210 / 260, Black beside Brown about 215. Six resting in fixed places with only one flying at a time saves most ground.
 - **Pedro 2026-12-29:** yes, in the demo all six dragons are always there; rarity (Black 5%, White 20%) can come back later.
+
+### Demo 5 (2026-12-29)
+- Merged and reviewed (Engineer PASS): T-091 fire circle fix, T-092 block rhythm with held claw, T-093 red danger sign, phone ring fix. Building waits until Studio is free (Pedro is in Play in Demo 4); `DangerSign` needs an empty stub in BASE.
+- After Demo 5: red sign shows for another player's Captain (Developer, FXController Windup: skip when QuestOwner is set and not me); claw should stand still for the whole WAIT (Lead Animator); a player can leave during practice between tasks and pick the dragon again with full hearts (Developer, TrialService practice branch).
+- T-094 Black: first ForgeGUI picture made (`WingBound-dev/dragon-models/black/black_concept_1.png`); hind legs too straight, a second try needs Pedro's OK for the cost.
