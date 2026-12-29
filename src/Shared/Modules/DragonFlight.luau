@@ -242,7 +242,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, bodyPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
-		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * rise * beat, 0)
+		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * smooth(air.left / 0.35) * rise * beat, 0)
 		local chest = turned(rad(FLY.ChestTurn) * bend, restPitch + rad(FLY.ChestBeat) * wave(FLY.LiftLate) * deep * beat
 			+ rad(mix(mix(0, FLY.ChestDive, dive), FLY.ChestBrake, brake)), missingRoll * (1 - FLY.BodyRoll))
 		return CFrame.new(shift) * whole, CFrame.new(0, FLY.ChestHeave * rise * beat, 0) * chest

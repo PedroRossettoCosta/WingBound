@@ -96,15 +96,16 @@ return {
 		DustCount = 70, Stones = 12,
 		PassAt = 4.6, TopAt = 2.9, -- seconds before the touch-down: closest to the player, and top of the climb after it
 		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
-		-- camera of the scene (LandingShots): Pass = first shot, Wide = landing, Close = face
+		-- camera of the scene (LandingShots): 1 High, 2 Land, 3 Roar. Studs, degrees and seconds; Roar and Fit grow with the dragon
 		Shots = table.freeze({
-			LongFov = 26, ZoomLag = 0.3, MoveFrom = 3.7, MoveTime = 2.2, -- seconds before the touch-down, and how long the move takes
-			PassBack = 6.5, PassSide = 3, PassUp = 5.2, PassTilt = 0.06, PassFov = 72, PassFit = 12, PassLag = 0.22,
-			WideBack = 1.5, WideSide = 9, WideUp = 1.4, WideFov = 60, WideFit = 9.5, WideLag = 0.16,
-			CloseAt = 0.95, CloseTime = 1, CloseFront = 15.5, CloseSide = 8, CloseUp = 2, CloseBow = 0, CloseFov = 55, Push = 0.8,
-			FaceFront = 2, FaceHeight = 0.72,
+			LandAt = 1.2, RoarAt = 1.25, -- cuts: before the touch-down, and after it
+			HighOut = 30, HighUp = { 36, 44, 52, 60 }, HighStep = 0.35, HighNear = 20, HighFar = 48, HighRise = 2, HighPan = 65,
+			HighFit = 11.3, HighDrop = 2.6, HighLens = { 20, 70 }, HighLag = 0.18,
+			TreeTops = 29, TreesAway = 74, TreeShare = 0.7, TreeOpen = 1.3, ZoomLag = 0.35,
+			LandBack = 10, LandSide = 10, LandUp = 1.1, LandAim = 26, LandRise = { 0.24, 0.31 }, LandFov = 46, LandLag = 0.2,
+			RoarFront = 11.8, RoarSide = 3, RoarUp = 0.9, RoarFov = 70, FaceFront = 2, FaceHeight = 0.85, FaceSide = 2, Push = 0.35,
 		}),
-		CutIn = 0.7, SkipAfter = 0.6, Bars = 0.1,
+		SkipAfter = 0.6, Bars = 0.1,
 		PassDust = 30, PassShake = 0.05,
 		TitleAt = 2.1,
 		Shake = 0.16, RoarShake = 0.07, ShakeTime = 0.9,

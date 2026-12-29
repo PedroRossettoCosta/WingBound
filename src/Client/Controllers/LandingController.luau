@@ -176,7 +176,7 @@ end
 -- ===== the scene =====
 
 type Scene = {
-	dragon: Model, landAt: number, goal: CFrame, began: number, from: CFrame, fov: number,
+	dragon: Model, landAt: number, goal: CFrame, began: number, fov: number,
 	shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
 }
 local scene: Scene? = nil
@@ -237,7 +237,7 @@ local function begin(dragon: Model, landAt: number, goal: CFrame)
 	player:SetAttribute("Cutscene", true)
 	player:SetAttribute("QuestModal", true) -- hides the buttons and frees the pointer
 	scene = {
-		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), from = camera.CFrame, fov = camera.FieldOfView,
+		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), fov = camera.FieldOfView,
 		shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
@@ -285,22 +285,24 @@ local function film(dt: number)
 	local size = sizeOf(s.dragon)
 	local shots = s.shots
 	if not shots then
-		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size)
+		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
+		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size, function(left: number): CFrame
+			if left <= 0 or typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return s.goal end
+			return Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+		end)
 		s.shots = shots
 	end
 	local v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
-	-- the lens stays out of cliffs and trees: seen from the player, later from the dragon's face
+	-- the lens stays out of cliffs and trees: seen from the player, in the last shot from the dragon's face
 	local ignore: { Instance } = { character, s.dragon }
-	local subject = if v.close > 0.5 then v.aim else body.Position + Vector3.yAxis * 1.5
+	local subject = if v.shot == 3 then v.aim else body.Position + Vector3.yAxis * 1.5
 	local eye = clearView(subject, v.eye, ignore)
-	local came = smooth((os.clock() - s.began) / L.CutIn)
-	eye = s.from.Position:Lerp(eye, came)
 	local near = (eye - body.Position).Magnitude < 3.5
 	if near ~= s.hidden then
 		s.hidden = near
 		fade(character, if near then 1 else 0)
 	end
-	local view = s.from.Rotation:Lerp(CFrame.lookAt(eye, v.aim).Rotation, came) + eye
+	local view = CFrame.lookAt(eye, v.aim)
 
 	local t = os.clock() - shakeFrom
 	if t < L.ShakeTime then
@@ -308,7 +310,7 @@ local function film(dt: number)
 		view *= CFrame.Angles(math.noise(t * 22, 1) * power, math.noise(t * 22, 2) * power, math.noise(t * 22, 3) * power * 0.7)
 	end
 	camera.CFrame = view
-	camera.FieldOfView = s.fov + (v.fov - s.fov) * came
+	camera.FieldOfView = v.fov
 
 	if not s.passed and -after <= L.PassAt then -- it sweeps by: the air hits the ground around the player
 		s.passed = true
