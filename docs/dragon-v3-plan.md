@@ -54,3 +54,9 @@ Study film of large bats, eagles, swans and albatrosses first; write what you to
 - In steady flight the head moves up and down less than half as much as the chest.
 - No tears or see-through wing skin in any pose, no bone jumps at 30 or 60 frames a second, no wing through the ground or the rider.
 - Six film clips per dragon (glide, beat, climb, bank, dive, land) passed by the Lead Animator, stills by the Art Director, then checked in the game by QA.
+
+## Log
+- **T-082:** look sheet for Red written; handed to the 3D Artist once Pedro answers the permission question in that terminal.
+- **T-083:** waits for that answer.
+- **T-084:** in progress on a stand-in skeleton. Bone list unchanged. New pivots on Red (game studs): Chest (0, 3.4, -0.3), Hips (0, 3.3, 0.7), Body stays (0, 3.16, 1.47).
+- **T-085:** done on `agent/developer` c2764c9 (uses the animators' API at 4eab897), the Developer's offline tests pass at 30 and 60 frames a second on old and stand-in bones. Not merged, not reviewed. Still to check in Studio by QA: final motion, real camera, two players. Goes to the Engineer (T-086) together with T-084.
