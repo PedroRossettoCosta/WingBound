@@ -77,7 +77,7 @@ class Dragon:
         root.set("CFrame", CF())
         self.root = root
         self.model.set("PrimaryPart", root)
-        self.model.attr.update(HasDragonBones=True, DragonPose="Red", DragonScale=size)
+        self.model.attr.update(HasDragonBones=True, DragonPose="Red", DragonScale=size, RiderHeight=6.6 * k, RiderForward=0.8)
         self.model.set("Parent", service)
         self.at = {n: v * k for n, v in AT.items()}
         self.k, self.bone = k, {}
@@ -161,11 +161,11 @@ def level(yaw, at):
 
 
 FLAT = {  # ridden: speed, climb, turn of a level root, as functions of the seconds
-    "beat": lambda t: (36, 0, 0), "cruise": lambda t: (36, 0, 0), "climb": lambda t: (31, 18, 0), "hover": lambda t: (2, 0, 0),
+    "beat": lambda t: (36, 0, 0), "glide": lambda t: (36, 0, 0), "cruise": lambda t: (36, 0, 0), "climb": lambda t: (31, 18, 0), "hover": lambda t: (2, 0, 0),
     "bank": lambda t: (34, 0, 0 if t < 2.5 else 1.1 if t < 5.5 else -1.1), "dive": lambda t: (36, 0, 0) if t < 2.5 else (31, -18, 0),
-    "brake": lambda t: (36, 0, 0) if t < 2.5 else (36 * math.exp(-1.6 * (t - 2.5)), 0, 0),
+    "start": lambda t: (36 * (1 - math.exp(-4 * t)), 18 * (1 - math.exp(-8 * t)), 0), "brake": lambda t: (36, 0, 0) if t < 2.5 else (36 * math.exp(-1.6 * (t - 2.5)), 0, 0),
 }
-SPAN = {"beat": (3, 7), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (12.5, 17.5)}
+SPAN = {"beat": (3, 7), "glide": (3, 7), "start": (0, 3), "cruise": (3, 13), "climb": (2, 7), "hover": (2, 7), "bank": (2, 9), "dive": (2, 7), "brake": (2, 6), "leap": (0.3, 4.5), "sky": (6, 14), "land": (12.5, 17.5)}
 BEATING = ("beat",)
 
 
@@ -176,6 +176,8 @@ def film(name, size, fps=60, step=1):
     wild = name in ("leap", "sky", "land")
     if name in BEATING:
         d.require("ConfigDragon")["Fly"]["SailTime"] = 0  # only beats, no sailing
+    if name == "glide":
+        d.require("ConfigDragon")["Fly"].update(SailTime=1e9, BeatsInRow=0)
     begin, home = 1000.0, CF()
     if wild:
         d.model.attr.update(SkyAt=begin, SkyHome=home, Airborne=True)
@@ -266,6 +268,21 @@ def angle(a, b):
     return math.degrees(math.acos(max(-1, min(1, (np.trace(a.T @ b) - 1) / 2))))
 
 
+def rider_gap(d, fr):
+    """studs between the upper arm and forearm of the wing (0.3 thick) and a seated rider: body 2 wide, and with arms hanging 4 wide"""
+    out = {}
+    for f in fr:
+        for w in ("WingL_", "WingR_"):
+            j = [f["seat"].r.T @ (f["w"][w + n].p - f["seat"].p) for n in ("Shoulder", "Forearm", "Outer")]
+            for a, b, n in ((j[0], j[1], "upper arm"), (j[1], j[2], "forearm")):
+                for k in np.linspace(0, 1, 9):
+                    p = a + (b - a) * k
+                    for wide in (1.0, 2.0):
+                        g = float(np.linalg.norm(np.maximum(np.abs(p - (0, 0.4, 0)) - (wide, 2.2, 0.6), 0))) - 0.3 * d.k
+                        out[wide] = min(out.get(wide, (99,)), (g, n, round(f["t"], 2)))
+    return "rider gap: body %.2f (%s, %.2f s), with arms %.2f (%s, %.2f s)" % (*out[1.0], *out[2.0])
+
+
 def numbers(name, size, fps):
     d, fr = film(name, size, fps)
     up = lambda f, n: (f["w"][n].p - f["root"].p)[1]
@@ -274,8 +291,8 @@ def numbers(name, size, fps):
     tips = [(min((f["w"][w + "_Finger%d_Tip" % i] * V3(np.array(ENDS["Finger%d_Tip" % i]) * (m * d.k, d.k, d.k) - d.at[w + "_Finger%d_Tip" % i])).v[1]
                  for w, m in (("WingL", -1), ("WingR", 1)) for i in range(1, 5)), f["t"]) for f in fr]
     seat = [angle(a["seat"].r.T @ a["root"].r, np.eye(3)) for a in fr]
-    return "%-7s %d fps size %.2f | up-down: chest %.2f neck root %.2f head %.2f | fastest %.1f deg %s at %.2f s | lowest wing end %.2f at %.2f s | body tilt %.0f to %.0f" % (
-        name, fps, size, np.ptp(chest), np.ptp(neck), np.ptp(head), *fast, *min(tips), min(seat), max(seat))
+    return "%-7s %d fps size %.2f | up-down: chest %.2f neck root %.2f head %.2f | fastest %.1f deg %s at %.2f s | lowest wing end %.2f at %.2f s | body tilt %.0f to %.0f | seat off its rest place %.2f | %s" % (
+        name, fps, size, np.ptp(chest), np.ptp(neck), np.ptp(head), *fast, *min(tips), min(seat), max(seat), max(float(np.linalg.norm(f['root'].r.T @ (f['seat'].p - f['root'].p) - (0, 6.6 * d.k, -0.8))) for f in fr), rider_gap(d, fr))
 
 
 def main():

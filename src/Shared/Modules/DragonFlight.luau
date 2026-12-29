@@ -8,7 +8,8 @@
 -- Inside, every segment first gets its whole turn against its anchor (root, chest or hips). The turn of a joint is the
 -- difference to the segment before it. Elevations are wanted angles above the horizon, so one table fits all bodies.
 
-local FLY = require(script.Parent.Parent:WaitForChild("ConfigDragon")).Fly
+local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
+local FLY = ConfigDragon.Fly
 local DragonFlight = {}
 
 export type Body = {
@@ -167,7 +168,7 @@ end
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local at, dt, first = state.body.at, air.dt, state.soft.brake == nil
 	local turns: { [string]: CFrame } = {}
-	local left = if air.left > 0 then air.left else math.huge -- in the air there is always time left; 0 = nobody knows
+	local left = air.left
 	state.high = math.max(0, state.high + air.climb * dt)
 
 	-- What kind of flight is this?
@@ -219,7 +220,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 
 	-- Trunk. The wings pull the chest up, the hips answer later.
 	local rise = -cos(stroke(phase - FLY.LiftLate)) * deep
-	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2) - at.Body
+	-- it turns around a point close to the saddle, so the rider is hardly carried about
+	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2)
+	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, missingPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
 		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * rise * beat, 0)
@@ -271,8 +274,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	end
 
 	-- Tail: the wave runs out through it, growing; it follows the way the body went, and steers.
-	local bodyWhole = bodyTurn.Rotation * hips
-	local before = CFrame.identity
+	-- every segment is held against the calm trunk, so the swing of the hips bends it at its root and does not tip it over
+	local calmTrunk = trunkTurns(0).Rotation
+	local before = bodyTurn.Rotation * hips
 	local heading, aim = air.yaw, trunk
 	local leap = 1 - smooth((air.since - 0.2) / 0.7)
 	local side, sink = 0, 0
@@ -287,9 +291,10 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		sink += math.clamp(state.trailPitch[i] - aim, -0.3, 0.3)
 		heading, aim = state.trailYaw[i], state.trailPitch[i]
 		local down = rad(mix(mix(FLY.TailDown, 0, dive), FLY.BrakeTail, math.max(brake, hover * 0.5))) * mix(0.4, 1.1, k) - rad(FLY.LeapTail) * leap * (1 - k)
-		local beat = rad(mix(FLY.TailBeat[1], FLY.TailBeat[2], k)) * wave(FLY.LiftLate + FLY.WaveLate * (1 + i * FLY.TailLate)) * deep
+		local beat = rad(mix(FLY.TailBeat[1], FLY.TailBeat[2], k)) * wave(FLY.LiftLate + FLY.WaveLate + FLY.TailLate * i) * deep
 		local idle = rad(FLY.TailIdle) * k * sin(air.time * 1.5 - i * 0.6)
 		local whole = turned(side - bend * rad(FLY.Rudder) * k + idle, down + beat + sink - state.tailDown[i] * FLY.TailStraight, -bankSpeed * rad(FLY.TailTwist) * k)
+		whole = calmTrunk * whole
 		turns[name] = before:Inverse() * whole
 		before = whole
 	end
@@ -317,6 +322,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			return rad(up), rad(reach) * s, rad(twist)
 		end
 		local armUp, armOut, armTwist = part(FLY.Arm, 0)
+		-- beside the rider: the upper arm never goes much higher than this, the forearm does the rest
+		local over = armUp - rad(FLY.ArmTop)
+		if over > 0 then armUp -= over - rad(12) * (1 - math.exp(-over / rad(12))) end
 		local foreUp, foreOut, foreTwist = part(FLY.Fore, 0.18)
 		local handUp, handOut, handTwist = part(FLY.Hand, 0.42)
 		local function whole(up: number, out: number, twist: number, rest: number): CFrame
