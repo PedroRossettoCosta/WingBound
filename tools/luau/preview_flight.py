@@ -40,7 +40,7 @@ for _s, _m in (("L", -1), ("R", 1)):
         for _k, _v in zip(("", "_Shin", "_Foot"), _p):
             AT[_n + _s + _k] = np.array(_v) * (_m, 1, 1)
         UP[_n + _s], UP[_n + _s + "_Shin"], UP[_n + _s + "_Foot"] = ("Chest" if _n == "LegF" else "Hips"), _n + _s, _n + _s + "_Shin"
-ENDS = {"Head": (0, 6.35, -4.4), "Tail6": (0, 3.8, 12.2), "Finger1_Tip": (12, 8.6, 1.0), "Finger2_Tip": (10.3, 6.2, 3.5), "Finger3_Tip": (7.8, 4.8, 4.2), "Finger4_Tip": (5.1, 4.4, 4.0)}
+ENDS = {"Head": (0, 6.35, -4.4), "Tail6": (0, 4.1, 12.1), "Finger1_Tip": (12, 8.6, 1.0), "Finger2_Tip": (10.3, 6.2, 3.5), "Finger3_Tip": (7.8, 4.8, 4.2), "Finger4_Tip": (5.1, 4.4, 4.0)}
 RED, DARK, SKIN, BONE = (0.72, 0.16, 0.12), (0.45, 0.08, 0.08), (0.85, 0.42, 0.25), (0.93, 0.85, 0.7)
 
 
@@ -257,6 +257,7 @@ def gif(pool, d, frames, wings, path):
 def sheet(pool, d, frames, wings, path, count=8):
     pick = [frames[round(i * (len(frames) - 1) / (count - 1))] for i in range(count)]
     cells = [q[0] / 255 for q in pool.map(draw, [[s] for s in scenes(d, pick, wings, (360, 270))])]
+    os.makedirs(os.path.dirname(path), exist_ok=True)
     P.save(path, np.vstack([np.hstack(cells[i:i + 2]) for i in range(0, count, 2)]))
     print("wrote", path)
 
@@ -270,7 +271,7 @@ def numbers(name, size, fps):
     up = lambda f, n: (f["w"][n].p - f["root"].p)[1]
     chest, head, neck = ([up(f, n) for f in fr] for n in ("Chest", "Head", "Neck"))
     fast = max((angle(a["turn"][n], b["turn"][n]), n, b["t"]) for a, b in zip(fr, fr[1:]) for n in d.at)
-    tips = [(min((f["w"][w + "_Finger%d_Tip" % i] * V3(np.array(ENDS["Finger%d_Tip" % i]) * (m * d.k, d.k, d.k) - d.at[w + "_Finger%d_Tip" % i])).v)[1]
+    tips = [(min((f["w"][w + "_Finger%d_Tip" % i] * V3(np.array(ENDS["Finger%d_Tip" % i]) * (m * d.k, d.k, d.k) - d.at[w + "_Finger%d_Tip" % i])).v[1]
                  for w, m in (("WingL", -1), ("WingR", 1)) for i in range(1, 5)), f["t"]) for f in fr]
     seat = [angle(a["seat"].r.T @ a["root"].r, np.eye(3)) for a in fr]
     return "%-7s %d fps size %.2f | up-down: chest %.2f neck root %.2f head %.2f | fastest %.1f deg %s at %.2f s | lowest wing end %.2f at %.2f s | body tilt %.0f to %.0f" % (

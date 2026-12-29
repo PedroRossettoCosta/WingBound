@@ -66,7 +66,7 @@ return {
 		Hand = table.freeze({ -1, 0, 40, -8, 10, 6, -38, -72, 6, -34, -10, 4, -34 }),
 		Close = 0.6, DiveClose = 0.75, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
 		Billow = 13, TipBend = 17,
-		HindLeg = table.freeze({ -52, -46, -38, 24, 14, -20 }), ForeLeg = table.freeze({ -62, 46, -58, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
+		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
 		FlareFrom = 1.9, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
 	}),

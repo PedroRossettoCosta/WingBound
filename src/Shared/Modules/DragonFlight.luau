@@ -166,11 +166,12 @@ end
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local at, dt, first = state.body.at, air.dt, state.soft.brake == nil
 	local turns: { [string]: CFrame } = {}
+	local left = if air.left > 0 then air.left else math.huge -- in the air there is always time left; 0 = nobody knows
 	state.high = math.max(0, state.high + air.climb * dt)
 
 	-- What kind of flight is this?
 	local slope = air.climb / math.max(air.speed, 10)
-	local flare = smooth((FLY.FlareFrom - air.left) / 0.6)
+	local flare = smooth((FLY.FlareFrom - left) / 0.6)
 	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12)), 6, dt)
 	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
 	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then 8 else 4.5, dt)
@@ -203,7 +204,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local look = follow(state, "look", turn, 9, dt)
 	local bend = follow(state, "bend", turn, 4.5, dt)
 	local wantBank = math.clamp(math.atan(turn * math.max(air.speed, 6) / FLY.BankGravity), -rad(FLY.Bank), rad(FLY.Bank))
-	local bank = follow(state, "bank", wantBank * (1 - brake) * smooth(air.left / 0.6), 4, dt)
+	local bank = follow(state, "bank", wantBank * (1 - brake) * smooth(left / 0.6), 4, dt)
 	local bankSpeed = (state.soft.bank :: Soft).v
 	-- a root that is already banked and pitched needs only what is missing
 	local missingRoll = bank - follow(state, "rootRoll", air.roll, 14, dt)
@@ -212,7 +213,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	trunkGoal = mix(trunkGoal, rad(FLY.HoverUp), hover * (1 - flare))
 	trunkGoal = mix(trunkGoal, rad(FLY.BrakeUp), brake)
 	local trunk = follow(state, "trunk", trunkGoal, 5, dt)
-	local missingPitch = (trunk - air.pitch) * smooth(air.left / 0.5)
+	local missingPitch = (trunk - air.pitch) * smooth(left / 0.5)
 	trunk = air.pitch + missingPitch
 
 	-- Trunk. The wings pull the chest up, the hips answer later.
@@ -293,7 +294,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	end
 
 	-- Wings, seen from the chest. Close to the ground no tip may beat into it.
-	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), smooth((0.9 - air.left) / 0.4))
+	local low = math.max((1 - smooth((state.high - 2) / 9)) * (1 - smooth((air.since - 1.2) / 0.6)), smooth((0.9 - left) / 0.4))
 	local strength = deep * (1 + FLY.ClimbDepth * math.max(climb, hover, brake * 0.6) + 0.15 * effort)
 	local inward = math.clamp(bend / 1.2, -1, 1)
 	for _, wing in state.wings do
@@ -336,14 +337,14 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 
 	-- Legs: they trail with bent knees and loose feet, late; before the touch-down they reach for the ground.
 	local tucked = smooth((air.since - 0.12) / 0.9)
-	local reach = smooth((FLY.ReachFrom - air.left) / FLY.ReachTime)
+	local reach = smooth((FLY.ReachFrom - left) / FLY.ReachTime)
 	local hang = follow(state, "hang", math.max(hover, brake * 0.6), 3, dt)
 	for _, leg in state.legs do
 		local n = if leg.front then FLY.ForeLeg else FLY.HindLeg
 		local function joint(i: number, late: number): CFrame
 			local away = mix(n[i], n[i] * FLY.HangShare, hang) * tucked
 			local swing = rad(FLY.LegSwing) * (0.5 + 0.5 * i) * wave(late + leg.late) * deep * tucked
-			local goal = n[i + 3] * smooth(air.left / 0.3)
+			local goal = n[i + 3] * smooth(left / 0.3)
 			local out = if i == 1 then rad(FLY.LegSide) * math.clamp(bend, -1, 1) * tucked else 0
 			return CFrame.Angles((rad(away) + swing) * (1 - reach) + rad(goal) * reach, 0, out * (1 - reach))
 		end
