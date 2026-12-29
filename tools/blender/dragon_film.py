@@ -1,11 +1,12 @@
 """T-084. Films the real DragonRig: a moving picture (GIF, real time) per clip, from the side and from behind at three quarters.
 
-    python tools/blender/dragon_film.py <out dir> [--model standin.glb] [--clips glide,beat,climb,bank,dive,land,hover,scene]
+    python tools/blender/dragon_film.py <out dir> [--model standin.glb] [--clips glide,beat,climb,bank,dive,land,hover,scene,takeoff]
         [--who wild,ridden] [--bare] [--sheet] [--fps 30|60] [--jobs 4]
 Starts Blender in the background itself (set BLENDER if it is not in the usual place).
 --model  a .glb whose name holds the dragon's id (Red ...). Without it the 48-bone stand-in is made from the 3D Artist's V2 Red.
 --bare   hides the wings: the body alone must read as flying.
 scene    the whole scene before a trial through its own camera (LandingShots): player as a box figure, a ring of trees. Wild only.
+takeoff  a wild dragon leaves its clearing, from a held camera low behind the player. Wild only.
 --sheet  also stills: 8 pictures over the whole clip (_strip), and one whole wing beat in 8 pictures if there is one (_beat).
 --fps    frames a second at which the game code runs; the GIF always shows 30.
 The posts and lines on the ground stand 10 studs apart. The picture moves with the dragon's root, so what you see move is the pose.
@@ -60,7 +61,7 @@ def start():
             return "\n".join(lines) if any(x.startswith("FILM done") for x in lines) else "FAILED %s %s\n%s" % (clip, who, (r.stdout + r.stderr)[-1800:])
         bad = False
         with ThreadPoolExecutor(a.jobs) as pool:
-            for text in pool.map(one, [(c, w) for w in a.who.split(",") for c in a.clips.split(",") if c != "scene" or w == "wild"]):
+            for text in pool.map(one, [(c, w) for w in a.who.split(",") for c in a.clips.split(",") if c not in ("scene", "takeoff") or w == "wild"]):
                 print(text, flush=True)
                 bad = bad or "FAILED" in text
     sys.exit(1 if bad else 0)
@@ -85,7 +86,7 @@ def film(a):
     from mathutils import Matrix, Vector
 
     clip, who = a.clips, a.who
-    whole = clip == "scene"
+    whole = clip in ("scene", "takeoff")
     if whole:
         global W, H, VIEWS
         W, H, VIEWS = 640, 342, ("scene",)  # a phone in landscape
@@ -141,7 +142,7 @@ def film(a):
 
     # the ground: real for landings, otherwise under the lowest place of the clip, so that it shows the speed
     roots = np.array([s[2].p for s in shots])
-    floor = 0.0 if clip in ("land", "scene") else roots[:, 1].min() - 14
+    floor = 0.0 if clip in ("land", "scene", "takeoff") else roots[:, 1].min() - 14
     lo, hi = np.floor(roots.min(0) / 10) * 10 - 120, np.ceil(roots.max(0) / 10) * 10 + 120
     ground = lambda x, z, y=0.0: [x, -z, floor + y]  # noqa: E731
     solid([ground(lo[0], lo[2]), ground(hi[0], lo[2]), ground(hi[0], hi[2]), ground(lo[0], hi[2])], [(0, 1, 2, 3)], ((0.4, 0.56, 0.32),))
@@ -231,7 +232,7 @@ def film(a):
             if whole:
                 cam.data.angle = math.radians(lens["fov"])
                 look(Vector((B @ lens["eye"].v).tolist()), Vector((B @ lens["aim"].v).tolist()))
-                r.stamp_note_text = "left %+.2f s" % (d.touch - t)
+                r.stamp_note_text = "left %+.2f s" % (d.touch - t) if clip == "scene" else "take-off %+.2f s" % (t - d.touch)
                 pair.append(picture())
                 continue
             eye = aim + (right * -30 + [0, 1.5, 0] + ahead * -1 if view == "side" else ahead * -21 + right * 14 + [0, 8.5, 0]) * size

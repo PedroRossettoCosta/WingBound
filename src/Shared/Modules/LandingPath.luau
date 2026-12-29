@@ -13,9 +13,24 @@ local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
+-- Seconds of flight behind it. The leap starts slowly and has caught up with the circle's time at LeapJoin.
+local function flown(t: number): number
+	if t <= L.Crouch then return 0 end
+	local since, ease = math.max(t, L.LeapJoin) - L.CircleFrom, L.CircleEase
+	local s = since * since / (since + ease)
+	if t >= L.LeapJoin then return s end
+	local v = 1 - (ease / (since + ease)) ^ 2
+	local a = 2 * ease * ease / (since + ease) ^ 3
+	local long = L.LeapJoin - L.Crouch
+	local u = (t - L.Crouch) / long
+	local u3 = u * u * u
+	local u4, u5 = u3 * u, u3 * u * u
+	return L.LeapSpeed * long * (u - 6 * u3 + 8 * u4 - 3 * u5)
+		+ s * (10 * u3 - 15 * u4 + 6 * u5) + v * long * (-4 * u3 + 7 * u4 - 3 * u5) + a * long * long * (u3 - 2 * u4 + u5) / 2
+end
+
 local function skyPoint(home: CFrame, t: number): Vector3
-	local since = math.max(0, t - L.Crouch)
-	local s = since * since / (since + L.LeapEase) -- the legs push it off, no jerk
+	local s = flown(t)
 	-- quick tight turn at first, then the wide circle
 	local turn = L.Speed / L.Radius * s + L.ClimbTurn * (1 - math.exp(-s / L.ClimbTurnTime))
 	local settled = smooth((s - L.WidenAfter) / L.Widen)
@@ -226,8 +241,13 @@ function LandingPath.sky(home: CFrame, t: number): CFrame
 		return skyPoint(home, at)
 	end, t)
 	local off = smooth((t - L.Crouch) / L.LeapTurn)
+	-- the legs have thrown its chest up already: half of the climb is there at once, the rest when the tail has room
+	local lifted = 0.5 * smooth((t - L.Crouch) / 0.3) + 0.5 * smooth((t - L.Crouch) / L.LeapPitch)
 	local rest = heading(home.LookVector)
-	return pose(skyPoint(home, t), rest + shortest(yaw - rest) * off, pitch * off, bank * off)
+	local flying = pose(skyPoint(home, t), rest + shortest(yaw - rest) * off, pitch * lifted, bank * off)
+	-- at first it leans around its body, not around the ground below it: else the lifting nose throws it backwards
+	local middle = Vector3.yAxis * L.LeapMiddle * (1 - smooth((t - L.LeapJoin * 0.4) / (L.LeapJoin * 0.6)))
+	return flying + (middle - flying:VectorToWorldSpace(middle))
 end
 
 -- left = seconds until the feet touch; began = seconds after take-off at which the dive started

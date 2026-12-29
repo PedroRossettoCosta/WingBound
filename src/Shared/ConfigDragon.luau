@@ -74,7 +74,9 @@ return {
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
 	Landing = table.freeze({
-		Crouch = 0.55, LeapEase = 0.32, LeapTurn = 0.95, -- take-off: it gathers itself, then the legs throw it forward and up
+		Crouch = 0.8, LeapTurn = 0.95, LeapPitch = 1.7, -- take-off: it notices and gathers itself, then the hind legs throw it forward and up; seconds until it points where it flies
+		LeapSpeed = 0.6, LeapJoin = 4.5, LeapMiddle = 3.2, -- it leaves the ground at this share of its flying speed and gains slowly; from LeapJoin (seconds after the take-off) on it is on the circle's own time
+		CircleFrom = 0.55, CircleEase = 0.32, -- the circle's time. It fixes where a dragon is at any moment: do not change
 		ClimbRadius = 23, ClimbOut = 1.35, ClimbTurn = 1.7, ClimbTurnTime = 2, -- the climbing turn inside the clearing
 		Rise = 3, WidenAfter = 3.4, Widen = 5, -- climbs slower and slower, then out to the wide circle
 		Radius = 34, Height = 62, Speed = 32, -- the circle: studs, studs, studs per second

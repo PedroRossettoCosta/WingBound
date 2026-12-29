@@ -152,6 +152,8 @@ local PUSH: Pose = { pitch = 24, drop = 0.1, fwd = 0.2, neck = -30, head = 8, wi
 function DragonActs.crouch(state: State, time: number, k: number): Pose
 	local pose = if k < 0.72 then mix(NEUTRAL, CROUCH, smooth(k / 0.72)) else mix(CROUCH, PUSH, ((k - 0.72) / 0.28) ^ 2)
 	state.key, state.shown, state.from, state.since = "Crouch", pose, nil, time
+	pose = table.clone(pose)
+	pose.leap = k -- DragonGround plays the whole take-off by its own clock
 	return pose
 end
 
