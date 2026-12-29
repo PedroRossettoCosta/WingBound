@@ -86,16 +86,16 @@ local LEAPT = 0.8
 -- So it falls and swings as something that heavy does. What must look quick, the push and the strike of the wings, is short here.
 -- With `floor` the feet stay on their place in the world while the root already rises, or still sinks: they let go when the leg is
 -- out of reach. pitch is against the horizon, wingTip bends elbow and wrist (+ up), heel lets the ankle fold (-) or stretch.
-local GIANT = table.freeze({ Size = 1.08, WingLow = -40, LetGo = { 0.8, 1.5 }, Trail = Vector3.new(0, 0.05, 0.75) }) -- LetGo: front and hind feet, how far out of reach (share of the leg) until they hang free
+local GIANT = table.freeze({ Size = 1.08, WingLow = -40, LetGo = { 1.8, 1.5 }, HeelFrom = 0.92, HeelOver = 1.5, Trail = Vector3.new(0, 0.05, 0.75) }) -- LetGo: front and hind feet, how far out of reach (share of the leg) until they hang free
 local GIANT_LEAP: { { at: number, pose: DragonActs.Pose, free: boolean? } } = {
 	{ at = -0.8, pose = {} },
 	{ at = -0.62, pose = { pitch = 4, drop = -0.03, neck = 14, head = -5, wings = 0.4, open = 0.3, wingUp = 50, still = 0.6 } },
 	{ at = -0.36, pose = { pitch = 5, drop = 0.8, fwd = -0.16, neck = -14, head = 10, wings = 1, open = 0.75, wingUp = 66, wingBack = 8, tailLow = 0.8, heel = -9, still = 1 } },
-	{ at = -0.15, pose = { pitch = 6, drop = 0.89, fwd = -0.2, neck = -20, head = 12, wings = 1, open = 0.95, wingUp = 80, wingBack = 6, wingTip = 6, tailLow = 0.9, heel = -11, still = 1 } },
-	{ at = -0.07, pose = { pitch = 28, drop = 0.62, fwd = -0.05, neck = -12, head = 6, wings = 1, wingUp = 68, wingBack = -8, wingTip = 24, tailLow = 0.7, heel = -4, still = 1 } },
-	{ at = 0, free = true, pose = { pitch = 50, drop = -0.24, fwd = 0.28, neck = 0, wings = 1, wingUp = 38, wingBack = -14, wingTip = 26, tailLow = 0.3, still = 1 } },
-	{ at = 0.1, pose = { pitch = 56, drop = -0.24, fwd = 0.28, neck = 4, wings = 1, wingUp = 10, wingBack = -12, wingTip = 16, still = 1 } },
-	{ at = 0.22, pose = { pitch = 54, drop = -0.12, fwd = 0.2, neck = 4, wings = 1, wingUp = 6, wingBack = -4, wingTip = -2, still = 1 } },
+	{ at = -0.23, pose = { pitch = 6, drop = 0.89, fwd = -0.2, neck = -20, head = 12, wings = 1, open = 0.95, wingUp = 80, wingBack = 6, wingTip = 6, tailLow = 0.9, heel = -11, still = 1 } },
+	{ at = -0.09, pose = { pitch = 22, drop = 0.52, fwd = -0.05, neck = -12, head = 6, wings = 1, wingUp = 68, wingBack = -8, wingTip = 24, tailLow = 0.7, heel = -4, still = 1 } },
+	{ at = 0, free = true, pose = { pitch = 50, drop = 0.03, fwd = 0.28, neck = 0, wings = 1, wingUp = 38, wingBack = -14, wingTip = 26, tailLow = 0.3, still = 1 } },
+	{ at = 0.1, pose = { pitch = 56, drop = -0.02, fwd = 0.28, neck = 4, wings = 1, wingUp = 10, wingBack = -12, wingTip = 16, still = 1 } },
+	{ at = 0.22, pose = { pitch = 54, drop = -0.02, fwd = 0.2, neck = 4, wings = 1, wingUp = 6, wingBack = -4, wingTip = -2, still = 1 } },
 	{ at = 0.8, pose = { pitch = 38, wings = 1, wingUp = 30, still = 1 } },
 }
 -- hind feet, knees, ankles; then the chest comes down on the front legs; the body swings past and rises slowly, neck and tail last
@@ -103,9 +103,9 @@ local GIANT_LANDING: { { at: number, pose: DragonActs.Pose } } = {
 	{ at = -0.6, pose = { pitch = 48, drop = -0.1, neck = 8, wings = 1, wingUp = 42, still = 1 } },
 	{ at = -0.1, pose = { pitch = 48, drop = -0.2, neck = 6, wings = 1, wingUp = 46, still = 1 } },
 	{ at = 0, pose = { pitch = 46, drop = 0, neck = 6, heel = 14, wings = 1, wingUp = 44, still = 1 } },
-	{ at = 0.12, pose = { pitch = 40, drop = 0.5, fwd = 0.02, neck = 6, heel = 16, wings = 1, wingUp = 36, tailLow = 0.1, still = 1 } },
-	{ at = 0.26, pose = { pitch = 22, drop = 0.84, fwd = 0.05, neck = 10, heel = -6, wings = 1, wingUp = 36, tailLow = 0.2, still = 1 } },
-	{ at = 0.42, pose = { pitch = -4, drop = 0.86, fwd = 0.08, neck = 12, heel = -11, wings = 1, wingUp = 46, tailLow = 0.5, still = 1 } },
+	{ at = 0.12, pose = { pitch = 40, drop = 0.5, fwd = 0.02, neck = 6, heel = 16, wings = 1, wingUp = 52, tailLow = 0.1, still = 1 } },
+	{ at = 0.26, pose = { pitch = 22, drop = 0.84, fwd = 0.05, neck = 10, heel = -6, wings = 1, wingUp = 52, tailLow = 0.2, still = 1 } },
+	{ at = 0.42, pose = { pitch = -4, drop = 0.86, fwd = 0.08, neck = 12, heel = -11, wings = 1, wingUp = 52, tailLow = 0.5, still = 1 } },
 	{ at = 0.58, pose = { pitch = -9, drop = 0.74, fwd = 0.08, neck = -8, head = -4, heel = -10, wings = 1, wingUp = 48, tailLow = 0.75, still = 1 } },
 	{ at = 0.95, pose = { pitch = -3, drop = 0.3, fwd = 0.03, neck = -10, heel = -3, wings = 1, wingUp = 42, tailLow = 0.5, still = 1 } },
 	{ at = 1.35, pose = { pitch = 2, drop = -0.03, neck = 4, wings = 0.5, wingUp = 40, still = 0.6 } },
@@ -286,12 +286,12 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 	local move = Vector3.new(0, math.max(0, step) * 0.45 * unit, 0)
 	local reach = leg.upper + leg.lower
 	-- sinking puts the heel down, stretching raises it
-	local far = (floor * (leg.ankle + move) - hip).Magnitude - reach * 0.985
+	local far = (floor * (leg.ankle + move) - hip).Magnitude - reach * (if s.giant and not leg.front then GIANT.HeelFrom else 0.985) -- a giant's ankle begins to stretch before the knee is done
 	local sole = (leg.ankle - leg.toe).Magnitude
-	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1) + rad(p.heel) * (if leg.front then 0.4 else 1)
+	local heel = math.clamp(far / (sole * (if s.giant and not leg.front then GIANT.HeelOver else 1)), 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1) + rad(p.heel) * (if leg.front then 0.4 else 1)
 	local foot = CFrame.Angles(-heel, 0, 0)
-	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * 0.78 * unit, 0) -- the claws stay above the ground
-	if s.giant and heel < 0 then ankle += Vector3.new(0, -heel * 0.85 * unit, 0) end
+	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * (if s.giant then 1.06 else 0.78) * unit, 0) -- the claws stay above the ground
+	if s.giant and heel < 0 then ankle += Vector3.new(0, -heel * 0.6 * unit, 0) end
 	foot, ankle = floor.Rotation * foot, floor * ankle
 	-- still out of reach: the foot leaves the ground and hangs under the body, a little pulled up
 	local off = smooth(((ankle - hip).Magnitude / reach - 1) / (if not s.giant then 0.3 elseif leg.front then GIANT.LetGo[1] else GIANT.LetGo[2]))

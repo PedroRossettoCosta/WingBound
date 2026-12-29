@@ -70,7 +70,17 @@ def files(real, name, size):
     def config(text):
         text, n = re.subn(r'(id = "%s", size = )[\d.]+' % name, r"\g<1>%g" % size, text)
         assert n == 1
+        # a giant that sinks as fast as a small dragon would hang above the ground for ever: the same enlargement
+        text = swap(text, "\tClimb = 18,", "\tClimb = %.4f," % (18 * slow))
+        text, n = re.subn(r"(\tClimbEase = )([\d.]+)", lambda m: "%s%.5f" % (m[1], float(m[2]) / slow), text)
+        assert n == 1
         return swap(text, "Crouch = 0.8, LeapTurn", "Crouch = %.4f, LeapTurn" % (0.8 * slow))
     copy("ConfigDragon", config)
-    copy("DragonFlight", lambda t: swap(t, "return table.freeze(DragonFlight)", FLIGHT.replace("SMALL", str(SMALL))))
+    def flight(t):  # the height above the ground, seen from the enlarged flight
+        t = swap(t, "local function riddenHeight(left: number): number\n", "local realHeight\nlocal function riddenHeight(left: number): number\n\tif true then return realHeight(left * %.6f) / %.6f end\n" % (slow, grow))
+        at = t.index("local function riddenHeight")
+        real = t[at:t.index("\nend\n", at) + 5].replace("local function riddenHeight(left: number): number\n\tif true then return realHeight(left * %.6f) / %.6f end\n" % (slow, grow), "realHeight = function(left: number): number\n")
+        at = t.index("\nend\n", at) + 5
+        return t[:at] + real + t[at:]
+    copy("DragonFlight", lambda t: swap(flight(t), "return table.freeze(DragonFlight)", FLIGHT.replace("SMALL", str(SMALL))))
     return out, grow, slow

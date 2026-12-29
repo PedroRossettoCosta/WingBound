@@ -200,8 +200,8 @@ type Flight = {
 }
 local AIR, LANDING = ConfigDragon.Air, ConfigDragon.Landing
 -- A giant's own times, in seconds of a dragon of size `Size` (times `slow`): how long the ground pose keeps the body after the leap,
--- how long before the touch-down it takes trunk and legs, and how long that takes.
-local GIANT = table.freeze({ Size = 1.08, LeapHold = 0.16, ReachFrom = 0.62, HoldTime = 0.42 })
+-- how long before the touch-down it takes trunk and legs (ridden also: at this height, 1 = a third of its hips), and how long that takes.
+local GIANT = table.freeze({ Size = 1.08, LeapHold = 0.16, ReachFrom = 0.62, ReachHeight = 3, HoldTime = 0.42 })
 
 -- A dragon on the 48-bone skeleton: DragonFlight and DragonGround move all of it, wild and ridden alike.
 type Whole = {
@@ -527,9 +527,11 @@ end
 local function holdGiant(w: Whole, model: Model, root: BasePart, dt: number, airborne: boolean, wild: boolean, left: number)
 	local leaping = w.standing.leapAt < GIANT.LeapHold
 	local held = true
+	-- a ridden giant sinks slower and slower: it is close to the ground long before the touch-down
+	local close = left < math.huge and not wild and riddenHeight(left) < GIANT.ReachHeight * w.standing.unit
 	if not airborne then
 		w.stood, w.floor, w.left = root.CFrame, nil, nil
-	elseif left < GIANT.ReachFrom * w.slow then
+	elseif left < GIANT.ReachFrom * w.slow or close then
 		local place = model:GetAttribute("LandCF") :: CFrame?
 		w.floor = if wild and place then root.CFrame:Inverse() * place else CFrame.new(0, -riddenHeight(left), 0)
 		w.left = left

@@ -41,27 +41,29 @@ def knee(d, now, leg):
     return angle(hip - mid, end - mid), float(bend @ axis) / (np.linalg.norm(axis) * np.linalg.norm(mid - hip) * np.linalg.norm(end - mid))
 
 
-def ball(d, now, foot):
-    at = d.rest[foot].p + [0, 0.12 * d.scale - d.rest[foot].p[1], -0.45 * d.scale / 0.626]
+def toes(d, now, foot):
+    """The place of the claws, which has to stand still while the heel rises and sinks."""
+    unit = d.rest["LegBL"].p[1] / 3
+    at = d.rest[foot].p + [0, 0.12 * unit - d.rest[foot].p[1], -0.6 * unit]
     return now[foot] * (d.rest[foot].get("Inverse")() * mini.V3(at))
 
 
 def ridden(d, fps, off=None):
-    """Down from 26 studs a size over flat ground. off: broken off this many seconds before the touch."""
-    ride = motion.Ride(d.config, 26.0)
+    """Down from 26 enlarged studs over flat ground. off: broken off this many seconds before the touch."""
+    ride = motion.Ride(d.config, 26.0 * d.grow)
     ride.velocity *= 0
     ride.mode = "Fly"
     for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
         d.model.attr.pop(k, None)
     d.pose(motion.CLOCK - 9, False, mini.CF())
     broken = None
-    for i in range(-2 * fps, 9 * fps):
+    for i in range(-2 * fps, 14 * fps):
         t = i / fps
         if i >= 0 and ride.mode == "Fly" and broken is None:
             ride.mode = "Land"
         left = ride.left()
         if off is not None and left is not None and left <= off and broken is None:
-            broken, ride.mode, ride.altitude, left = t, "Fly", 60.0, None
+            broken, ride.mode, ride.altitude, left = t, "Fly", 60.0 * d.grow, None
         ride.step([0.0, 0.0, 0.0], 1 / fps)
         left = ride.left()
         air = ride.mode != "Ground"
@@ -78,9 +80,11 @@ def measure(job):
     grow, slow = d.grow, d.slow
     frames = motion.frames(d, "takeoff", "wild", fps) if clip == "leap" else motion.frames(d, "land", "wild", fps) if clip == "land" else ridden(d, fps, off)
     fast, last, low, slide, knees, way, feet = (0, "", 0), None, (9e9, 0, ""), (0, "", 0), [999, 0], 9.0, {}
-    touch = {}
-    for k, (t, cf, air, _) in enumerate(frames):
+    touch, foot = {}, {leg: (d.weights * (d.joints == d.names.index(leg + "_Foot"))).sum(1) > 0.6 for leg in ("LegFL", "LegFR", "LegBL", "LegBR")}
+    ankle = d.rest["LegBL"].p[1] / 3
+    for t, cf, air, _ in frames:
         now = d.places()
+        skin = (d.skin(now) @ cf.r.T + cf.p)[:, 1] if clip != "off" else None
         turn = {n: b.p["Transform"].r for n, b in d.bone.items()}
         when = t - (d.touch or 0) if clip in ("leap", "land") else t
         if last and t > 0:
@@ -88,20 +92,24 @@ def measure(job):
         last = turn
         for leg in ("LegFL", "LegFR", "LegBL", "LegBR"):
             a, side = knee(d, now, leg)
-            knees, way = [min(knees[0], a), max(knees[1], a)], min(way, side)
-            here = (cf * ball(d, now, leg + "_Foot")).v
-            before = feet.get(leg)
-            # on the ground: neither this place of the foot nor the last one is higher than it stands at rest
-            down = here[1] < 0.3 * d.scale / 0.626
+            # judged while the ground pose has the legs: the flight's own legs are DragonFlight's
+            if clip == "leap" and -0.8 * slow < when < 0.2 * slow or clip == "land" and when > -0.2 * slow or clip == "ridden" and not air:
+                knees, way = [min(knees[0], a), max(knees[1], a)], min(way, side)
+            here = (cf * toes(d, now, leg + "_Foot")).v
+            down = skin is not None and float(skin[foot[leg]].min()) < 0.05 * ankle  # the claws or the sole
             if down and leg not in touch:
                 touch[leg] = when
-            if before is not None and down and before[1] < 0.3 * d.scale / 0.626:
-                slide = max(slide, (float(np.hypot(*(here - before)[[0, 2]])) * fps, leg, when))
-            feet[leg] = here
-        if clip != "off" and k % max(1, fps // 15) == 0:
-            y = (d.skin(now) @ cf.r.T + cf.p)[:, 1]
+            feet.setdefault(leg, []).append((when, here, down))
+        if clip != "off":
+            y = skin
             q = int(y.argmin())
             low = min(low, (float(y[q]), when, d.names[d.joints[q][d.weights[q].argmax()]]))
+    # a foot that stands: down now and for a moment before and after, so that rolling on and off its toes does not count
+    wide = max(1, round(0.05 * slow * fps))
+    for leg, row in feet.items():
+        for i in range(wide, len(row) - wide):
+            if all(r[2] for r in row[i - wide:i + wide + 1]):
+                slide = max(slide, (float(np.hypot(*(row[i][1] - row[i - 1][1])[[0, 2]])) * fps, leg, row[i][0]))
     out, bad = [], 0
 
     def note(text, fails):
@@ -110,7 +118,8 @@ def measure(job):
         bad += bool(fails)
     limit = JOINT * 30 / min(fps, 60) if clip != "off" or fps >= 30 else None
     note("fastest %s %.0f deg a frame at %+.2f s" % (fast[1], fast[0], fast[2]), limit and fast[0] > limit)
-    note("knees %.0f to %.0f deg" % tuple(knees), knees[0] < KNEE[0] or knees[1] > KNEE[1] or way < WAY)
+    if clip != "off":
+        note("knees %.0f to %.0f deg, on their own side by %.2f" % (*knees, way), knees[0] < KNEE[0] or knees[1] > KNEE[1] or way < WAY)
     if clip != "off":
         note("lowest %.2f at %+.2f s (%s)" % low, low[0] < GROUND * grow)
         note("feet slide %.2f studs a second (%s, %+.2f s)" % slide, slide[0] > SLIDE * slow)
