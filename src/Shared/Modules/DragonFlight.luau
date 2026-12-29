@@ -37,6 +37,7 @@ export type State = {
 	phase: number, -- 0 = wings up, half a turn (pi) = wings down
 	hz: number, deep: number, -- beats per second and depth of this body
 	flown: boolean, -- its root pitches and banks by itself (a wild dragon); a ridden root stays level
+	diving: number, -- seconds since a ridden dive began, 0 = none
 	sailing: boolean, turnover: number, -- beats or seconds left before it changes between beating and sailing
 	high: number, -- studs climbed since the leap
 	soft: { [string]: Soft },
@@ -98,7 +99,7 @@ function DragonFlight.new(body: Body): State
 	local state: State = {
 		body = body, beats = 0, phase = 0,
 		hz = FLY.Beat * body.size ^ -FLY.BeatBySize, deep = body.size ^ FLY.DepthBySize,
-		flown = false, sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
+		flown = false, diving = 0, sailing = false, turnover = FLY.BeatsInRow, high = 0, soft = {},
 		trailYaw = {}, trailPitch = {}, wings = {}, legs = {},
 		neck = {}, neckUp = {}, neckLong = {}, tail = {}, tailDown = {}, tailEnd = Vector3.zAxis,
 	}
@@ -174,6 +175,14 @@ local function folding(phase: number): number
 	return if s > 0 then sin(math.min(s / 0.94, math.pi)) ^ 2 else 0
 end
 
+-- Height of a ridden dragon this long before its feet touch: the server lets it sink fast, then slower and slower.
+local function riddenHeight(left: number): number
+	local fast, ease = ConfigDragon.Climb, ConfigDragon.ClimbEase
+	local slow = (fast - 0.5) / ease
+	local late = math.log(1 + ease * slow / 0.5) / ease
+	return if left > late then slow + fast * (left - late) else 0.5 * (math.exp(ease * left) - 1) / ease
+end
+
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local at, dt, first = state.body.at, air.dt, state.soft.brake == nil
 	local turns: { [string]: CFrame } = {}
@@ -186,17 +195,29 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local slope = air.climb / math.max(air.speed, 10)
 	local flare = smooth((FLY.FlareFrom - left) / FLY.FlareOver)
 	local brake = follow(state, "brake", math.max(flare, smooth((-air.push - FLY.BrakeFrom) / FLY.BrakeOver) * smooth(air.speed / 12) * level), if flare > 0 then FLY.SnapOpen else 6, dt)
-	local hover = follow(state, "hover", 1 - smooth((air.speed - 4) / 16), 4, dt)
-	local dive = follow(state, "dive", smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare), if flare > 0 then FLY.SnapOpen else FLY.TuckIn, dt)
+	local hover = follow(state, "hover", 1 - smooth((mix(air.speed, Vector3.new(air.velocity.X, 0, air.velocity.Z).Magnitude, level) - 4) / 16), 4, dt)
+	-- a ridden dragon that sinks slowly is about to land, that is no dive
+	local rushing = mix(1, smooth((air.speed - FLY.DiveSpeed[1]) / (FLY.DiveSpeed[2] - FLY.DiveSpeed[1])), level)
+	-- A ridden root stays level and sinks at less than 25 degrees, so its dive is all pose: one short lift of the wings,
+	-- then the tuck; they snap open when it levels out.
+	local ridden = if state.flown then 0 else 1
+	local stoop = smooth((-slope - FLY.StoopFrom) / FLY.StoopOver) * (1 - flare) * rushing
+	if ridden == 1 and stoop > (if state.diving > 0 then 0.5 else 0.6) then state.diving += dt else state.diving = 0 end
+	local diveGoal = smooth((-slope - FLY.DiveFrom) / FLY.DiveOver) * (1 - flare) * rushing
+	if ridden == 1 then diveGoal = if state.diving > FLY.LiftTime * 0.6 then 1 else 0 end
+	local dive = follow(state, "dive", diveGoal, if flare > 0 or (ridden == 1 and diveGoal == 0) then FLY.SnapOpen else FLY.TuckIn, dt)
+	local tuck = dive * ridden
+	local lift = follow(state, "lift", if state.diving > 0 and state.diving < FLY.LiftTime then 1 else 0, 14, dt)
 	local climb = follow(state, "climb", smooth((slope - 0.08) / 0.35), 4, dt)
 	local effort = follow(state, "effort", smooth(air.push / 25), 4, dt)
 	local calm = slope < 0.12 and hover < 0.3 and brake < 0.3 and effort < 0.4 and air.since > 2.5
-	if state.sailing and (not calm or state.turnover <= 0) then
+	local gliding = level > 0.5 and slope < -FLY.GlideFrom -- a ridden dragon that sinks a little just holds its wings out
+	if state.sailing and (not calm or (state.turnover <= 0 and not gliding)) then
 		state.sailing, state.turnover = false, FLY.BeatsInRow
-	elseif not state.sailing and calm and state.turnover <= 0 then
+	elseif not state.sailing and calm and (state.turnover <= 0 or gliding) then
 		state.sailing, state.turnover = true, FLY.SailTime
 	end
-	local power = follow(state, "power", if (state.sailing or dive > 0.35) and brake < 0.5 then 0 else 1, if brake > 0.3 then 7 else 3.5, dt)
+	local power = follow(state, "power", if (state.sailing or dive > 0.35 or state.diving > 0) and brake < 0.5 then 0 else 1, if brake > 0.3 then 7 else 3.5, dt)
 	power = math.clamp(power, 0, 1)
 	if first then state.phase = if air.since < 0.3 then 0 else FLY.DownShare * math.pi end -- the leap starts with the wings up
 
@@ -223,26 +244,28 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	bank = mix(air.roll, bank, level)
 	local missingRoll = bank - air.roll
 	local path = math.asin(math.clamp(slope, -0.95, 0.95))
+	if path < 0 then path *= rushing end
 	local trunkGoal = path * FLY.PathShare + rad(FLY.CruiseUp) * (1 - dive)
+	trunkGoal = mix(trunkGoal, -rad(FLY.StoopDown), if state.diving > FLY.LiftTime * 0.6 then 1 else 0) + rad(FLY.LiftTrunk) * lift
 	trunkGoal = mix(trunkGoal, rad(FLY.HoverUp), hover * (1 - flare))
 	trunkGoal = mix(trunkGoal, rad(FLY.BrakeUp), brake)
 	local trunk = follow(state, "trunk", trunkGoal, 5, dt)
 	local missingPitch = mix(rad(FLY.CruiseUp) * (1 - dive), trunk - air.pitch, level) * smooth(left / 0.5)
 	trunk = air.pitch + missingPitch
 	-- the rider leans with Body, so chest, hips and tail take a part of it
-	local bodyPitch = missingPitch * FLY.BodyShare
+	local bodyPitch = missingPitch * mix(FLY.BodyShare, FLY.StoopBody, tuck)
 	local restPitch = missingPitch - bodyPitch
 
 	-- Trunk. The wings pull the chest up, the hips answer later.
 	local rise = -cos(stroke(phase - FLY.LiftLate)) * deep
 	-- it turns around a point close to the saddle, so the rider is hardly carried about
 	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2)
-	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
+	mid = mid:Lerp(Vector3.new(0, ConfigDragon.TurnHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
 		local whole = turned(0, bodyPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
-		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * rise * beat, 0)
+		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * smooth(air.left / 0.35) * rise * beat, 0)
 		local chest = turned(rad(FLY.ChestTurn) * bend, restPitch + rad(FLY.ChestBeat) * wave(FLY.LiftLate) * deep * beat
-			+ rad(mix(mix(0, FLY.ChestDive, dive), FLY.ChestBrake, brake)), missingRoll * (1 - FLY.BodyRoll))
+			+ rad(mix(mix(0, FLY.ChestDive, dive * (1 - ridden)), FLY.ChestBrake, brake)), missingRoll * (1 - FLY.BodyRoll))
 		return CFrame.new(shift) * whole, CFrame.new(0, FLY.ChestHeave * rise * beat, 0) * chest
 	end
 	local bodyTurn, chestTurn = trunkTurns(1)
@@ -280,6 +303,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			up = mix(up, curve(FLY.DiveNeck[1], FLY.DiveNeck[2]), dive)
 			up = mix(up, curve(FLY.BrakeNeck[1], FLY.BrakeNeck[2]), math.max(brake, hover * 0.7))
 			up += trunk * mix(FLY.NeckFollow, FLY.NeckFollow * 0.5, k) - air.pitch
+			if tuck > 0 then up = mix(up, trunk + rad(FLY.StoopNeck) * (1 - k), tuck) end -- neck in one line with the trunk
 			ups[i] = up
 			flat += state.neckLong[i] * math.max(cos(up), 0.25)
 		end
@@ -292,7 +316,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			turns[state.neck[i]] = before:Inverse() * whole
 			before = whole
 		end
-		local nose = mix(mix(path * 0.3, path * 0.75, dive), rad(FLY.BrakeLook), brake)
+		local nose = mix(mix(path * 0.3, mix(path * 0.75, trunk, ridden), dive), rad(FLY.BrakeLook), brake)
 		local whole = turned(mix(look * rad(FLY.HeadTurn), gazeYaw, seen), mix(nose - air.pitch, gazeUp, seen), bank * FLY.HeadRoll - air.roll)
 		turns.Head = before:Inverse() * whole
 		turns.Jaw = CFrame.Angles(-rad(FLY.JawBeat) * math.max(0, wave(0.3)) * deep, 0, 0)
@@ -307,7 +331,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local side, sink = 0, 0
 	-- Before the touch-down no segment may reach into the ground: it curls up as the ground comes near.
 	local guard = smooth((FLY.TailGuardFrom - left) / 0.4)
-	local ground = -math.max(left - FLY.TailAhead, 0) * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink) -- how far below the root it is a moment later, from what is left to fall
+	-- how far below the root it is a moment later, from what is left to fall
+	local soon = math.max(left - mix(FLY.TailAhead, FLY.TailAheadRidden, level), 0)
+	local ground = if guard > 0 then -mix(soon * (FLY.SinkShare * math.max(-air.climb, 0) + FLY.TouchSink), riddenHeight(soon), level) else 0
 	local lean = CFrame.Angles(air.pitch, 0, 0)
 	local place = if #state.tail > 0 then at.Body + bodyTurn * (at.Hips - at.Body) + bodyTurn.Rotation * (turns.Hips * (at.Tail1 - at.Hips)) else Vector3.zero
 	for i, name in state.tail do
@@ -358,12 +384,12 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			-- n: see ConfigDragon.Fly.Arm
 			local up = mix(n[1], n[2], power) + n[3] * cos(stroke(phase - late)) * strength
 			up += n[13] * fold
-			up = mix(up, n[4], dive)
+			up = mix(up, mix(n[4], n[14], ridden), dive) + FLY.LiftWings * lift
 			up = mix(up, n[5] + n[3] * cos(stroke(phase - late)) * strength * 1.05, brake)
 			up += (outer - inner) * FLY.TurnLift
 			up += (math.max(up, 0) * 0.55 + FLY.LowUp - up) * low
 			local reach = (n[6] * sin(stroke(phase - late)) * deep + n[7] * fold) * (1 - FLY.ClimbReach * climb) -- else the skin creases at the haunch
-			reach = mix(mix(reach, n[8], dive), reach + n[9], brake)
+			reach = mix(mix(reach, mix(n[8], n[15], ridden), dive), reach + n[9], brake)
 			local twist = mix(n[10] + n[11] * sin(stroke(phase - late - 0.2)) * deep, n[12], brake)
 			return rad(up), rad(reach) * s, rad(twist)
 		end

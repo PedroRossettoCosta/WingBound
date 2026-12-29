@@ -23,16 +23,11 @@ local L = C.Landing
 local LandingController = {}
 local player = Players.LocalPlayer
 local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
-local FLAT = Vector3.new(1, 0, 1)
 
-type Flight = { home: CFrame, landing: number?, shadow: Part?, wind: ParticleEmitter? }
+type Flight = { home: CFrame, ready: number?, -- LandAt of the dive that is worked out
+	 landing: number?, shadow: Part?, wind: ParticleEmitter? }
 local flights: { [Model]: Flight } = {}
 local shakeFrom, shakeSize = -math.huge, 0
-
-local function smooth(k: number): number
-	k = math.clamp(k, 0, 1)
-	return k * k * (3 - 2 * k)
-end
 
 local function shake(size: number)
 	if Impact.ReducedMotion then return end
@@ -163,7 +158,9 @@ local function fly(dragon: Model, now: number)
 		end
 		local flight: Flight = flights[dragon] or { home = home }
 		flights[dragon] = flight
-		root.CFrame = Path.dive(home, goal, landAt - L.Dive - skyAt, left)
+		-- choosing the dive takes some frames; until then it circles on, which is also how the dive begins
+		if flight.ready ~= landAt and Path.prepare(home, goal, landAt - L.Dive - skyAt) then flight.ready = landAt end
+		root.CFrame = if flight.ready == landAt then Path.dive(home, goal, landAt - L.Dive - skyAt, left) else Path.sky(home, now - skyAt)
 		dragon:SetAttribute("Airborne", left > L.LegsOut)
 		announce(dragon, flight, goal, left)
 	else
@@ -176,8 +173,8 @@ end
 -- ===== the scene =====
 
 type Scene = {
-	dragon: Model, landAt: number, goal: CFrame, began: number, from: CFrame, fov: number,
-	shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
+	dragon: Model, landAt: number, goal: CFrame, began: number, fov: number,
+	search: Shots.Search?, shots: Shots.Scene?, hidden: boolean, passed: boolean, controls: any, titled: boolean, roared: boolean,
 }
 local scene: Scene? = nil
 local shownFor = 0 -- LandAt of the last scene, so a skipped one does not start again
@@ -237,8 +234,8 @@ local function begin(dragon: Model, landAt: number, goal: CFrame)
 	player:SetAttribute("Cutscene", true)
 	player:SetAttribute("QuestModal", true) -- hides the buttons and frees the pointer
 	scene = {
-		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), from = camera.CFrame, fov = camera.FieldOfView,
-		shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
+		dragon = dragon, landAt = landAt, goal = goal, began = os.clock(), fov = camera.FieldOfView,
+		search = nil, shots = nil, hidden = false, passed = false, controls = controls, titled = false, roared = false,
 	}
 	camera.CameraType = Enum.CameraType.Scriptable
 	bars(true)
@@ -268,6 +265,23 @@ local function clearView(subject: Vector3, eye: Vector3, ignore: { Instance }): 
 	return eye
 end
 
+-- No pine around the lens and nothing in front of what it shows. Branches cannot be found by rays or boxes, their trunks can.
+local function roomFor(eye: Vector3, shown: { Vector3 }, ignore: { Instance }): boolean
+	local near = OverlapParams.new()
+	near.FilterDescendantsInstances = ignore
+	for _, part in workspace:GetPartBoundsInRadius(eye, L.Shots.LandRoom, near) do
+		if part.CanCollide and string.sub(part.Name, -6) == "_Trunk" then return false end -- WorldParts.pineTree
+	end
+	if #workspace:GetPartBoundsInRadius(eye, 3, near) > 0 then return false end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	for _, point in shown do
+		if workspace:Raycast(eye, point - eye, params) then return false end
+	end
+	return true
+end
+
 local function film(dt: number)
 	local s = scene
 	if not s then return end
@@ -285,22 +299,32 @@ local function film(dt: number)
 	local size = sizeOf(s.dragon)
 	local shots = s.shots
 	if not shots then
-		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size)
+		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
+		if typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return end
+		-- the flight first, then the place to film it from: a little every frame, the camera waits where it is
+		local flight = flights[s.dragon]
+		if not flight or flight.ready ~= s.landAt then return end
+		local search = s.search or Shots.start(s.goal, function(left: number): CFrame
+			return if left <= 0 then s.goal else Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+		end)
+		s.search = search
+		if not Shots.search(search) then return end
+		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, search, function(eye: Vector3): boolean
+			return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
+		end)
 		s.shots = shots
 	end
 	local v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
-	-- the lens stays out of cliffs and trees: seen from the player, later from the dragon's face
+	-- the lens stays out of cliffs and trees: seen from the player, in the last shot from the dragon's face
 	local ignore: { Instance } = { character, s.dragon }
-	local subject = if v.close > 0.5 then v.aim else body.Position + Vector3.yAxis * 1.5
+	local subject = if v.shot == 3 then v.aim else body.Position + Vector3.yAxis * 1.5
 	local eye = clearView(subject, v.eye, ignore)
-	local came = smooth((os.clock() - s.began) / L.CutIn)
-	eye = s.from.Position:Lerp(eye, came)
 	local near = (eye - body.Position).Magnitude < 3.5
 	if near ~= s.hidden then
 		s.hidden = near
 		fade(character, if near then 1 else 0)
 	end
-	local view = s.from.Rotation:Lerp(CFrame.lookAt(eye, v.aim).Rotation, came) + eye
+	local view = CFrame.lookAt(eye, v.aim)
 
 	local t = os.clock() - shakeFrom
 	if t < L.ShakeTime then
@@ -308,7 +332,7 @@ local function film(dt: number)
 		view *= CFrame.Angles(math.noise(t * 22, 1) * power, math.noise(t * 22, 2) * power, math.noise(t * 22, 3) * power * 0.7)
 	end
 	camera.CFrame = view
-	camera.FieldOfView = s.fov + (v.fov - s.fov) * came
+	camera.FieldOfView = v.fov
 
 	if not s.passed and -after <= L.PassAt then -- it sweeps by: the air hits the ground around the player
 		s.passed = true

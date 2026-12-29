@@ -12,8 +12,13 @@ return {
 	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
 	-- Rider's root on the uploaded models, measured from their backs: height and studs toward the head.
 	SeatForward = 0.8,
-	SeatHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
+	-- The seated rider's hips end 1 stud below the root: saddle top + 1.1 (tools/luau/test_dragon_motion.py measures it).
+	SeatHeight = table.freeze({ Brown = 4.75, Green = 4.45, Navy = 4.8, Red = 5.6, White = 7.3, Black = 8.25 }) :: { [string]: number },
+	-- The point the body turns around in the air, and the dragon's size for the landing camera.
+	TurnHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
 	PoseDistance = 240,
+	-- How often a dragon is posed (DragonRig.due): studs from the camera at size 1, and times a second. Nearer than Near: every frame.
+	Detail = table.freeze({ Near = 70, Middle = 130, MiddleRate = 30, FarRate = 12, HiddenRate = 6 }),
 	Speed = 36,
 	Climb = 18,
 	Clearance = 20,
@@ -49,7 +54,7 @@ return {
 	Fly = table.freeze({
 		Beat = 0.74, BeatBySize = 1.4, DepthBySize = 0.6, -- beats per second at size 1; big dragons beat slower and deeper
 		HoverBeat = 0.4, ClimbBeat = 0.1, ClimbDepth = 0.3, DownShare = 0.57, -- share of the beat that goes down
-		BeatsInRow = 4, SailTime = 2.6, -- level flight: beats, then seconds of sailing
+		BeatsInRow = 4, SailTime = 2.6, GlideFrom = 0.05, -- level flight: beats, then seconds of sailing
 		LiftLate = 0.6, WaveLate = 1.4, TailLate = 0.45, -- chest after the wings, hips after the chest, each tail segment after the one before (a whole beat = 6.28)
 		SeatHold = 0.7, ArmTop = 28, ArmTopTurn = 22, ClimbReach = 0.6, BodyShare = 0.55, BodyHeave = 0.24, ChestHeave = 0.16, BodyBeat = 1, ChestBeat = 7, HipsBeat = 6, -- studs, degrees
 		TailBeat = table.freeze({ 11, 27 }), JawBeat = 3, -- first and last tail segment
@@ -60,16 +65,18 @@ return {
 		SailNeck = table.freeze({ 38, 8 }), BeatNeck = table.freeze({ 42, 10 }), DiveNeck = table.freeze({ 12, 2 }), BrakeNeck = table.freeze({ 72, 34 }), -- first and last neck segment
 		NeckFollow = 0.8, GazeSide = 70, GazeUp = 35, GazeDown = 50, BrakeLook = -16,
 		TailFollow = 7, TailStraight = 0.85, TailDown = 1, BrakeTail = 34, LeapTail = 30, Rudder = 16, TailTwist = 22, TailIdle = 5,
-		-- up: sailing, middle of the beat, half its depth, dive, brake | forward: beat, folded, dive, brake | twist: cruise, under load, brake | up while folded
-		Arm = table.freeze({ 24, 16, 35, 26, 36, 9, -12, -44, 24, -8, -6, 6, 4 }),
-		Fore = table.freeze({ 27, 24, 38, 8, 38, 8, 8, -62, 20, -16, -8, 8, 16 }),
-		Hand = table.freeze({ -1, 0, 40, -10, 10, 6, -38, -88, 6, -34, -10, 4, -25 }),
+		-- up: sailing, middle of the beat, half its depth, dive, brake | forward: beat, folded, dive, brake | twist: cruise, under load, brake | up while folded | ridden dive: up, forward
+		Arm = table.freeze({ 24, 16, 35, 26, 36, 9, -12, -44, 24, -8, -6, 6, 4, 16, -46 }),
+		Fore = table.freeze({ 27, 24, 38, 8, 38, 8, 8, -62, 20, -16, -8, 8, 16, 8, -58 }),
+		Hand = table.freeze({ -1, 0, 40, -10, 10, 6, -38, -88, 6, -34, -10, 4, -25, 0, -70 }),
 		Close = 0.6, DiveClose = 0.95, InnerFold = 0.25, TurnLift = 8, LowUp = 14, -- fingers, turns, close to the ground
 		Billow = 13, TipBend = 17,
 		HindLeg = table.freeze({ -82, 42, -66, 24, 14, -20 }), ForeLeg = table.freeze({ -24, -70, -38, 30, -12, 10 }), -- thigh, shin, foot: trailing, then reaching for the ground
 		HangShare = 0.55, LegSwing = 4, LegSide = 8, ReachFrom = 1.2, ReachTime = 0.6,
-		TailGuardFrom = 2, SinkShare = 0.35, TouchSink = 5, TailRoom = table.freeze({ 2.2, 1.1 }), TailEnd = 1.2, TailCurl = 0.6, TailAhead = 0.12, TailSoft = 24, -- the tail stays above the ground: root and tip of it, studs
-		FlareFrom = 1.5, FlareOver = 0.35, TuckIn = 8, SnapOpen = 11, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35,
+		TailGuardFrom = 2, SinkShare = 0.35, TouchSink = 5, TailRoom = table.freeze({ 2.2, 1.1 }), TailEnd = 1.2, TailCurl = 0.6, TailAhead = 0.12, TailAheadRidden = 0.2, TailSoft = 24, -- the tail stays above the ground: root and tip of it, studs
+		-- the dive of a ridden dragon: from this slope on, a short lift first (seconds, degrees), then nose, trunk and neck down
+		StoopFrom = 0.15, StoopOver = 0.2, LiftTime = 0.28, LiftWings = 14, LiftTrunk = 5, StoopDown = 31, StoopBody = 0.85, StoopNeck = 6,
+		FlareFrom = 1.5, FlareOver = 0.35, TuckIn = 8, SnapOpen = 11, BrakeFrom = 9, BrakeOver = 22, DiveFrom = 0.22, DiveOver = 0.35, DiveSpeed = table.freeze({ 16, 30 }),
 	}),
 	-- Flight feel (server)
 	-- A picked wild dragon takes off, circles above its clearing and lands in front of the player (LandingPath).
@@ -85,9 +92,10 @@ return {
 		-- on the way it passes the player and turns back above the clearing, at PassAt and TopAt
 		PlayerAt = 18, -- studs from the landing place to the player
 		PassOut = 11, PassHeight = 10.5, PassSpeeds = table.freeze({ 24, 31, 38, 45 }), PassSpread = math.rad(144), PassWays = 7, PassLeast = 1.6, -- beside the player, above the ground
-		TopBack = 34, TopHeight = 46, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
+		TopBack = 34, TopHeight = 48, TopSpeed = 12, WingLong = 13.8, WingRoom = 6, BankLook = 0.26,
 		ApproachBack = 18, ApproachHeight = 19, ApproachSpeed = 23, ApproachSink = 24, -- where the flare begins
 		DiveSpeed = 48, -- faster than this only if nothing else fits
+		FullChecks = 10, GlancesASlice = 40, ChecksASlice = 3, PlansKept = 12, -- choosing the approach: the best few are looked at closely; work for one frame
 		ClearRadius = 34, TreeEdge = 9, TreeTop = 47, -- the woods around a clearing, for choosing the approach
 		Flare = math.rad(44), FlareEarly = 0.4, FlareRaise = 1.1, LevelTime = 0.5, RollIn = 0.7, RollOut = 0.9,
 		TouchSpeed = 3, TouchSink = 9,
@@ -96,15 +104,18 @@ return {
 		DustCount = 70, Stones = 12,
 		PassAt = 4.6, TopAt = 2.9, -- seconds before the touch-down: closest to the player, and top of the climb after it
 		LookAt = 0.9, -- seconds after the touch-down: it looks at the player, then roars
-		-- camera of the scene (LandingShots): Pass = first shot, Wide = landing, Close = face
+		-- camera of the scene (LandingShots): 1 High, 2 Land, 3 Roar. Studs, degrees and seconds; Roar and Fit grow with the dragon
 		Shots = table.freeze({
-			LongFov = 26, ZoomLag = 0.3, MoveFrom = 3.7, MoveTime = 2.2, -- seconds before the touch-down, and how long the move takes
-			PassBack = 6.5, PassSide = 3, PassUp = 5.2, PassTilt = 0.06, PassFov = 72, PassFit = 12, PassLag = 0.22,
-			WideBack = 1.5, WideSide = 9, WideUp = 1.4, WideFov = 60, WideFit = 9.5, WideLag = 0.16,
-			CloseAt = 0.95, CloseTime = 1, CloseFront = 15.5, CloseSide = 8, CloseUp = 2, CloseBow = 0, CloseFov = 55, Push = 0.8,
-			FaceFront = 2, FaceHeight = 0.72,
+			LandAt = 1.2, RoarAt = 1, -- cuts: before the touch-down, and after it
+			SearchPoints = 4, SearchTurns = 3, HighOut = 30, HighUp = { 36, 44, 52, 60 }, HighStep = 0.35, HighNear = 20, HighFar = 48, HighRise = 2, HighPan = 65,
+			HighFit = 11.3, HighDrop = 2.6, HighLens = { 20, 70 }, HighLag = 0.18,
+			TreeTops = 29, TreesAway = 74, TreeShare = 0.7, TreeOpen = 1.3, ZoomLag = 0.35,
+			LandUp = 4.5, PlayerTall = 5.5, PlayerShare = 0.25, LandFeet = 2.5, LandAim = 0.2, LandLag = 0.2, -- the player's part of the height
+			LandPlaces = { { 40, 28 }, { 40, 20 }, { 40, 36 }, { 37, 28 }, { 37, 20 }, { 37, 36 }, { 40, 44 }, { 34, 32 }, { 34, 24 }, { 34, 40 }, { 31, 34 }, { 31, 26 }, { 31, 42 } }, -- studs from the landing, degrees beside the player
+			LandRoom = 10, -- studs to the nearest trunk: outside its branches
+			RoarFront = 11.8, RoarSide = 3, RoarUp = 0.9, RoarFov = 70, FaceFront = 2, FaceHeight = 0.85, FaceSide = 2, Push = 0.35,
 		}),
-		CutIn = 0.7, SkipAfter = 0.6, Bars = 0.1,
+		SkipAfter = 0.6, Bars = 0.1,
 		PassDust = 30, PassShake = 0.05,
 		TitleAt = 2.1,
 		Shake = 0.16, RoarShake = 0.07, ShakeTime = 0.9,

@@ -8,6 +8,10 @@
 The player picks a dragon at the woods entrance: it takes off and circles until the player reaches the clearing. Crouch 0.55 s, hind legs throw it up, three heavy first beats with the whole trunk working, then the climbing turn. The circle must not look like a rail: sinks and gains, climbs and slows, beats in groups, sails between, looks around.
 
 ## The scene, 10.8 s (was 7.8, limit 10.8)
+**Camera since 2026-12-29 (after the Art Director's review; wins over the camera column below).** Three held shots, cut only between two moves:
+1. **High** (left 7.1 to 1.2): at the edge of the clearing, 36 to 60 studs up, chosen for each flight from its path. Trees or ground in every picture; the dragon sweeps past the small player, climbs and dives.
+2. **Land** (1.2 to 1 s after the touch): about 40 studs from the landing at eye height, behind the whole player and to one side, narrow lens: both at their true size, the player a bit over a quarter of the height. Takes the first place of `Shots.LandPlaces` without a pine around the lens and with a free view (`LandingController.roomFor`; `tools/luau/test_landing_camera.py`). Wings stay wide until 0.55 s after the touch.
+3. **Roar** (from 1 s after it): just above the ground in front of the dragon, head above the tree tops. The player is behind the lens.
 `left` = seconds until the feet touch, as in the code. `Dive` 4.6 becomes 7.1, `Settle` 3.2 becomes 3.7. The server only reads these numbers and is not edited.
 | Time | Dragon | Camera |
 | --- | --- | --- |

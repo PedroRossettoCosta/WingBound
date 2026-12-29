@@ -211,7 +211,8 @@ type Whole = {
 -- What a flight controller knows better than the root shows. left = seconds until the feet touch while it lands, else nil.
 export type Drive = { velocity: Vector3, turn: number, left: number? }
 
-type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole? }
+type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole?,
+	turnOf: { [string]: CFrame }, count: number, checked: number }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
 
 type PartRig = { motors: { [string]: Motor6D }, shape: Shape, chest: { [BasePart]: Vector3 }, swollen: boolean }
@@ -298,11 +299,23 @@ local function actTurns(shape: Shape, p: DragonActs.Pose, time: number): { [stri
 	return turns
 end
 
-local function boneRig(model: Model): BoneRig?
-	local rig = _bones[model]
-	if rig then
-		return rig
+local function countBones(model: Model): number
+	local count = 0
+	for _, item in model:GetDescendants() do
+		if item:IsA("Bone") then count += 1 end
 	end
+	return count
+end
+
+local function boneRig(model: Model, time: number): BoneRig?
+	local rig = _bones[model]
+	-- after streaming out and in there are other bones, and they may come in several pieces: look again
+	if rig and rig.bones.Body[1]:IsDescendantOf(model) then
+		if math.abs(time - rig.checked) < 1 then return rig end
+		rig.checked = time
+		if countBones(model) == rig.count then return rig end
+	end
+	local old = rig
 	local root = model.PrimaryPart
 	if not root then
 		return nil
@@ -310,16 +323,28 @@ local function boneRig(model: Model): BoneRig?
 	local bones: { [string]: { Bone } } = {}
 	local rest: { [Bone]: CFrame } = {}
 	local at: { [string]: Vector3 } = {}
+	local turnOf: { [string]: CFrame } = {}
+	local count = 0
 	for _, bone in model:GetDescendants() do
 		if bone:IsA("Bone") then
-			bones[bone.Name] = bones[bone.Name] or {}
-			table.insert(bones[bone.Name], bone)
-			rest[bone] = root.CFrame.Rotation:Inverse() * bone.WorldCFrame.Rotation
-			at[bone.Name] = root.CFrame:PointToObjectSpace(bone.WorldCFrame.Position)
+			local name = bone.Name
+			count += 1
+			bones[name] = bones[name] or {}
+			table.insert(bones[name], bone)
+			-- a bone known from before rests as it did then
+			local turn = if old and old.turnOf[name] then old.turnOf[name] else root.CFrame.Rotation:Inverse() * bone.WorldCFrame.Rotation
+			rest[bone], turnOf[name] = turn, turn
+			at[name] = if old and old.at[name] then old.at[name] else root.CFrame:PointToObjectSpace(bone.WorldCFrame.Position)
 		end
 	end
-	if not bones.Body then
-		return nil -- still streaming in
+	-- still streaming in: it holds still until it is all there
+	if not bones.Body or (old and count < old.count) then
+		return nil
+	end
+	if at.Chest and at.Hips then
+		for _, name in JOINTS do
+			if not at[if string.find(name, "^Wing") then name .. "_Shoulder" else name] then return nil end
+		end
 	end
 	-- left and right by where the joint is, not by what the model calls it
 	local joint: { [string]: string } = {}
@@ -334,7 +359,8 @@ local function boneRig(model: Model): BoneRig?
 	end
 	local wing = if joint.WingL_Shoulder == "WingR" then at.WingL_Outer else at.WingR_Outer
 	local shape = if at.Tail4 and wing then newShape(placed, at.Tail4, wing, 0.5, 32, 0.17) else nil
-	local made: BoneRig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0, at = at, body = CFrame.identity }
+	local made: BoneRig = { bones = bones, rest = rest, joint = joint, shape = shape, air = 0, last = 0, at = at, body = CFrame.identity,
+		turnOf = turnOf, count = count, checked = time }
 	rig = made
 	if at.Chest and at.Hips then
 		local name: { [string]: string } = {}
@@ -353,6 +379,9 @@ local function boneRig(model: Model): BoneRig?
 			at = root.Position, yaw = 0, velocity = Vector3.zero, turn = 0, push = 0, fresh = true,
 			since = nil, landed = -math.huge, sky = {},
 		}
+	end
+	if old and old.count == count then -- the same dragon is back: its motion goes on
+		made.air, made.last, made.body, made.whole, made.flight, made.turns = old.air, old.last, old.body, old.whole, old.flight, old.turns
 	end
 	_bones[model] = made
 	return rig
@@ -559,11 +588,11 @@ end
 
 -- Turns are given around the dragon's own axes (X right, Y up, -Z forward) on top of the flying pose.
 local function poseBones(model: Model, time: number, airborne: boolean, drive: Drive?)
-	local rig = boneRig(model)
+	local rig = boneRig(model, time)
 	if not rig then
 		return
 	end
-	local dt = math.clamp(time - rig.last, 0, 0.1)
+	local dt = math.clamp(time - rig.last, 0, 0.25) -- far dragons are posed only a few times a second
 	rig.last = time
 	local since, left = wildFlight(model, time)
 	local wild = since ~= nil
@@ -674,6 +703,29 @@ local function partRig(model: Model): PartRig?
 	rig = { motors = motors, shape = shape, chest = { [body] = body.Size, [belly] = belly.Size }, swollen = false }
 	_parts[model] = rig
 	return rig
+end
+
+-- Is it this dragon's turn to be posed? Ask once a frame, before DragonRig.pose. away = studs from the camera; seen = on the
+-- screen; own = ridden by this player or landing for them. Far dragons take turns, so they are not all posed on one frame.
+type Due = { share: number, slot: number, rate: number }
+local _due: { [Model]: Due } = setmetatable({}, { __mode = "k" }) :: any
+local dueCount = 0
+function DragonRig.due(model: Model, time: number, away: number, seen: boolean, own: boolean): boolean
+	local D = ConfigDragon.Detail
+	local size = model:GetAttribute("DragonScale")
+	away /= if type(size) == "number" then size else 1
+	if own or (seen and away < D.Near) then return true end
+	local due = _due[model]
+	if not due then
+		dueCount += 1
+		due = { share = dueCount * 0.618 % 1, slot = 0, rate = 0 }
+		_due[model] = due
+	end
+	local rate = if not seen then D.HiddenRate elseif away < D.Middle then D.MiddleRate else D.FarRate
+	local slot = math.floor(time * rate + due.share)
+	if slot == due.slot and rate <= due.rate then return false end
+	due.slot, due.rate = slot, rate
+	return true
 end
 
 -- drive: optional, for a ridden dragon whose real speed and turn are known; otherwise measured from the root.

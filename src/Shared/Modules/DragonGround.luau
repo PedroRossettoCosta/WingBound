@@ -45,21 +45,24 @@ local G = table.freeze({
 	GazeSide = rad(70), GazeRate = 5, GazeIn = 3.2, -- furthest look to the side, how fast it follows and begins
 	WingLow = 32, FoldFrom = 15, FoldOver = 60, BackMost = 30, -- degrees; swept back further than FoldFrom = folding
 	Soft = 0.95, SoftOver = 0.035, -- share of a leg's reach from which it stretches softly, and how much is left then
+	Keel = Vector3.new(0, 1.42, -2.22), KeelFloor = 0.06, KeelSoft = 0.16, -- lowest place of the chest at rest, and how near the ground it may come (hips 3 studs up)
 	HeelMost = rad(42), -- it stands on its toes at most this far
 })
 
--- The touch-down, by seconds after it: hind feet, front feet, knees and trunk give, it stands up, the wings fold.
+-- The touch-down, by seconds after it: hind feet, front feet, knees and trunk give, it stands up. The wings: SPREAD.
 local LANDING: { { at: number, pose: DragonActs.Pose } } = {
-	{ at = 0, pose = { pitch = 9, drop = 0.12, neck = 6, wings = 1, wingUp = 50, tailLow = 0.2 } },
-	{ at = 0.12, pose = { pitch = 5, drop = 0.55, neck = 5, wings = 1, wingUp = 54, wingBack = -4, tailLow = 0.4 } },
-	{ at = 0.24, pose = { pitch = -7, drop = 0.92, neck = 0, wings = 1, wingUp = 57, wingBack = -4, tailLow = 0.5 } },
-	{ at = 0.42, pose = { pitch = -4, drop = 0.62, neck = 0, wings = 1, wingUp = 48, wingBack = 6, tailLow = 0.3 } },
-	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2, wings = 0.55, wingUp = 48, wingBack = 14 } },
+	{ at = 0, pose = { pitch = 9, drop = 0.12, neck = 6, tailLow = 0.2 } },
+	{ at = 0.12, pose = { pitch = 5, drop = 0.55, neck = 5, tailLow = 0.4 } },
+	{ at = 0.24, pose = { pitch = -7, drop = 0.92, neck = 0, tailLow = 0.5 } },
+	{ at = 0.42, pose = { pitch = -4, drop = 0.62, neck = 0, tailLow = 0.3 } },
+	{ at = 0.72, pose = { pitch = 1, drop = 0.02, neck = 2 } },
 	{ at = 1, pose = {} },
 }
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
+-- The wings have their own time: wide open through the squash, the best picture of the scene, then they fold.
+local SPREAD = { hold = 0.55, over = 1.25, up = 40 }
 -- As it stands up: a look at the player from close by, head low and tilted, until the roar gathers itself.
-local LOOK = { from = 0.55, full = 0.92, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
+local LOOK = { from = 0.6, full = 1.18, out = 1.3, over = 1.65, pose = { low = 1, lowAt = 1.62, head = 0, headRoll = 13, drop = 0.1, pitch = -3 } }
 
 -- The roar, by seconds after its hit. It gathers low, the chest swells and leads, the neck shoots forward and up joint by
 -- joint, the head arrives last with its mouth on the player; then it trembles, sweeps and empties, and settles with a heavy breath.
@@ -263,7 +266,7 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 end
 
 function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
-	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.1)
+	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.25)
 	local p = mix(g.act or REST, REST, 0)
 	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
 	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
@@ -294,6 +297,13 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	s.gazing += math.clamp(want - s.gazing, -G.GazeIn * dt, G.GazeIn * dt)
 	local looking = s.gazing * smooth((g.landed - LOOK.from) / (LOOK.full - LOOK.from)) * (1 - smooth((g.landed - LOOK.out) / (LOOK.over - LOOK.out)))
 	if looking > 0 and g.landed < LOOK.over then p = mix(p, LOOK.pose, looking * (1 - landing)) end
+	local spread = (1 - smooth((g.landed - SPREAD.hold) / (SPREAD.over - SPREAD.hold))) * (1 - cry)
+	if spread > 0 then
+		p.wings = math.max(p.wings * (1 - landing), spread)
+		p.wingUp += (SPREAD.up - p.wingUp) * spread
+		p.wingBack *= 1 - spread
+		p.open += (1 - p.open) * spread
+	end
 	if g.gaze then
 		local d = g.gaze - s.headAt
 		local flat = math.max(Vector3.new(d.X, 0, d.Z).Magnitude, 0.5)
@@ -324,22 +334,35 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	turns.Chest = CFrame.new(0, (breath * G.BreathLift * live + full * 0.9) * unit, -full * 0.5 * unit)
 		* CFrame.Angles(pitch * G.ChestShare + breath * G.BreathPitch * live + full * 0.35 + tremble(0) * ROAR.ShakeChest, 0, rad(p.roll) * 0.4 - sway * G.ShiftRoll * 0.6)
 	turns.Hips = CFrame.Angles(pitch * G.HipsShare, 0, 0)
-	local chest, hips = body * pivot(at.Chest, turns.Chest), body * pivot(at.Hips, turns.Hips)
+	local chest = body * pivot(at.Chest, turns.Chest)
+	-- the chest stops softly at the ground: the front of the trunk stays up, the hips still sink
+	local keel = chest * (G.Keel * unit)
+	local deep, soft = G.KeelFloor * unit - keel.Y, G.KeelSoft * unit
+	local held = if deep <= -soft then 0 elseif deep < soft then (deep + soft) ^ 2 / (4 * soft) else deep
+	local raise = held / (s.hind.Z - keel.Z)
+	if raise > 0 then
+		tilt = CFrame.Angles(raise, 0, 0) * tilt
+		body = CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
+		turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * tilt
+		chest = body * pivot(at.Chest, turns.Chest)
+	end
+	local hips = body * pivot(at.Hips, turns.Hips)
 	for _, leg in s.legs do
 		stand(s, leg, if leg.front then chest else hips, p, time, turns)
 	end
 
 	-- the weight on the spring: `lag` > 0 while neck and tail are still above where the trunk has gone
 	local goal = (body * at.Chest).Y - at.Chest.Y
-	for _ = 1, 4 do
-		local h = dt / 4
+	local steps = math.max(4, math.ceil(dt / 0.025))
+	for _ = 1, steps do
+		local h = dt / steps
 		s.lateSpeed += ((goal - s.late) * G.LateSpring ^ 2 - 2 * G.LateDamp * G.LateSpring * s.lateSpeed) * h
 		s.late += s.lateSpeed * h
 	end
 	local lag = math.clamp((s.late - goal) / unit, -1, 1)
 
 	-- neck: a bend spread over three joints, or as far down as brings the head to lowAt
-	local chestUp = pitch * (G.BodyShare + G.ChestShare) + full * 0.35
+	local chestUp = pitch * (G.BodyShare + G.ChestShare) + raise + full * 0.35
 	local bend = math.min(rad(p.neck) * G.NeckStretch, math.max(0, G.NeckBack - s.neckUp - chestUp))
 	if p.low > 0 then
 		local base, high, low = (chest * at.Neck).Y, 0, rad(-130)
@@ -396,7 +419,7 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	local lash = ROAR.Lash * smooth((roar - ROAR.LashLate + 0.2) / 0.3) * (1 - smooth((roar - ROAR.Hold - 0.2) / 0.6))
 	if g.act and not called then lash *= cry end -- another act has the body
 	-- tail: each piece has a slope of its own above the ground, and follows the one before it late
-	local height, before = (hips * at.Tail1).Y, pitch * (G.BodyShare + G.HipsShare)
+	local height, before = (hips * at.Tail1).Y, pitch * (G.BodyShare + G.HipsShare) + raise
 	for i, piece in s.tail do
 		local up = piece.up - rad(p.tail) * (0.4 + 0.12 * i) + lag * G.LateTail * i + math.sin(time * 1.1 - i * 0.7) * 0.03 * live
 		local flat = math.asin(math.clamp((G.TailLow * hip - height) / (piece.long * 1.5), -0.5, 0.25))
