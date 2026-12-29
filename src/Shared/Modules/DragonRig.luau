@@ -208,7 +208,8 @@ type Whole = {
 	since: number?, landed: number, -- times: left the ground, touched it
 	sky: { [string]: CFrame }, -- last pose in the air, to fade out of
 }
-export type Drive = { velocity: Vector3, turn: number } -- what a flight controller knows better than the root shows
+-- What a flight controller knows better than the root shows. left = seconds until the feet touch while it lands, else nil.
+export type Drive = { velocity: Vector3, turn: number, left: number? }
 
 type BoneRig = { bones: { [string]: { Bone } }, rest: { [Bone]: CFrame }, joint: { [string]: string }, shape: Shape?, air: number, last: number, flight: Flight?, turns: { [string]: CFrame }?, at: { [string]: Vector3 }, body: CFrame, whole: Whole? }
 local _bones: { [Model]: BoneRig } = setmetatable({}, { __mode = "k" }) :: any
@@ -497,6 +498,7 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 		end
 	end
 	w.at, w.yaw, w.fresh = root.Position, yaw, false
+	if drive and drive.left then left = math.max(drive.left, 0.01) end
 	local seen = _gaze[model]
 	local gaze = if seen then root.CFrame:PointToObjectSpace(seen) else nil
 	if airborne then
@@ -566,7 +568,7 @@ local function poseBones(model: Model, time: number, airborne: boolean, drive: D
 	local since, left = wildFlight(model, time)
 	local wild = since ~= nil
 	airborne = if model:GetAttribute("SkyAt") then wild else airborne
-	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if wild or rig.turns then 9 else 4))
+	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if rig.whole then (if airborne then 9 else 12) elseif wild or rig.turns then 9 else 4))
 	if rig.whole then
 		poseWhole(rig, rig.whole, model, time, dt, airborne, since, left, drive)
 		return
