@@ -105,11 +105,11 @@ class Dragon:
         self.wing = (self.weights * wings[self.joints]).sum(1)  # how much of a point hangs on a wing
         self.whole = "Chest" in self.rest and "Hips" in self.rest
 
-    def pose(self, time, airborne, cframe):
+    def pose(self, time, airborne, cframe, drive=None):
         self.model.set("Airborne", airborne)
         self.model.attr["Airborne"] = airborne
         self.root.set("CFrame", cframe)
-        self.rig["pose"](self.model, time, airborne)
+        self.rig["pose"](self.model, time, airborne, drive)
 
     def places(self):
         """Every joint now, measured from the root."""
@@ -176,6 +176,14 @@ class Ride:
         self.pos = self.pos + move
         if self.mode == "Land" and self.pos[1] < 0.01:
             self.mode, self.velocity, self.climb = "Ground", np.zeros(3), 0.0
+
+    def left(self):
+        """Seconds until the feet touch while it lands: sinks at full speed, then slower and slower (ClimbEase)."""
+        if self.mode != "Land":
+            return None
+        ease, fast = self.c["ClimbEase"], self.c["Climb"]
+        slow = (fast - 0.5) / ease  # from this height on the sinking eases out
+        return max(0, self.pos[1] - slow) / fast + math.log(1 + ease * min(self.pos[1], slow) / 0.5) / ease
 
     def cframe(self):
         return mini.CF(mini.axis(1, self.yaw), self.pos)
@@ -300,7 +308,10 @@ def frames(d, clip, who, fps=60):
         cf, air = ride.cframe(), ride.mode != "Ground"
         if not air and d.touch is None:
             d.touch = t
-        d.pose(CLOCK + t, air, cf)
+        drive = None
+        if ride.mode == "Land":  # what the flight controller will pass
+            drive = mini.Table(velocity=mini.V3(ride.velocity + [0, ride.climb, 0]), turn=0.0, left=ride.left())
+        d.pose(CLOCK + t, air, cf, drive)
         if i >= 0:
             yield t, cf, air, (cf.p[1] - last) / dt if last is not None else 0.0
         last = cf.p[1]
