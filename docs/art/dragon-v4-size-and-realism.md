@@ -2,23 +2,43 @@
 
 Replaces the look of `dragon-v3-look.md`. The 48-bone skeleton and the motion stay. Pedro's photos come later and guide mood, build and skin (never a copied film or game design).
 
-## Sizes
+## Sizes (Pedro, 2026-12-29: replaces every earlier number)
 
 ![sizes](dragon-sizes.png)
 
-Studs in game. Calculated from the V2 Black build bounds x `size` x `ModelScale` 0.58 and read off its side render; **not measured in Studio**, so treat as ±10%. Player: 5.2.
+Back height standing, against a player of 5.2 studs. The other columns follow today's proportions (±10%); the build sheets' own proportions win.
 
-| Dragon | `size` | Back (saddle) | Head (skull) | Wing top (raised) | Nose to tail |
-| --- | --- | --- | --- | --- | --- |
-| today's Black | 1.24 | 6 | 8.5 | 18 | 19 |
-| Brown | 1.7 | 8.5 | 12 | 25 | 26 |
-| Green | 1.9 | 9.5 | 13 | 27 | 29 |
-| Navy | 2.1 | 10.5 | 14 | 30 | 32 |
-| Red | 2.4 | 12 | 17 | 35 | 36 |
-| White | 2.75 | 14 | 19 | 40 | 42 |
-| Black | 3.2 | 16 | 22 | 46 | 49 |
+| Dragon | Times player | Back | Head top | Nose to tail `L` | Wing span | Front foot | Main claw | Eye |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Brown | 5x | 26 | 36 | 80 | 130 | 8 | 2.5 | 1.2 |
+| Green | 6x | 31 | 42 | 95 | 170 | 8 | 2.5 | 1.0 |
+| Navy | 7x | 36 | 49 | 110 | 200 | 9 | 3 | 1.2 |
+| Red | 8x | 42 | 57 | 125 | 240 | 12 | 4 | 1.5 |
+| White | 9x | 47 | 64 | 145 | 290 | 12 | 4 | 1.4 |
+| Black | 10x | 52 | 71 | 160 | 290 | 13 | 4.5 | 1.7 |
 
-I raised the small ones from the first proposal (Brown 1.5 to 1.7, Green 1.7 to 1.9, Navy 1.9 to 2.1, Red 2.2 to 2.4, White 2.6 to 2.75): 1.5 is only 21% taller than today's Black, too little to notice. Black stays 3.2.
+A player's head reaches about the top of the big dragons' foot and claws.
+
+## Detail for giants
+
+Two distances decide everything: **5 studs** (a player beside a foot or in the saddle) and **300 studs** (the dragon across the field or in the sky).
+
+### From 5 studs
+- **Skin in three layers:** big scales as real shape (below), small scales and creases in a normal map, fine grain that repeats. No smooth bare patch larger than the player.
+- **Texture:** one stretched 1024 map is not enough (roughly 5 pixels per stud). Use a repeating scale texture every 4 to 8 studs plus broad colour (darker back, pale belly, mud) on a second layer or by vertex colour. Aim 64 pixels per stud or better on feet, neck, shoulders, head. **The 3D Artist must verify how Roblox allows this before building.**
+- **Scales (studs):** face 0.5 to 1; feet and shins 0.6 to 1.2; neck and flanks 1 to 2; back armour 2.5 to 4; belly bands 2 to 3 high. Overlapping, with a shadow edge.
+- **Claws:** separate solid shapes, curved, growth rings, chipped tips, dirt at the root; knuckle wrinkles and a pad under each toe.
+- **Eyes:** a real eyeball with its own small texture (iris rings, slit pupil, one highlight), upper and lower lid, wet against matte skin. Never a flat neon dot.
+- **Saddle:** sized to the player, not the dragon: seat about 3 x 2, leather with stitching, buckles, straps round the base of the neck, stirrups. Leave a gap in the crest of about 6 x 8. **Moving the seat to neck or shoulders changes today's "weighted to `Body`" rule: Lead Animator and Developer must agree the bone first** (suggest `Chest`).
+
+### From 300 studs (a phone shows about 1 pixel per stud)
+- Shape features at least 5 studs thick or long: horns (base 3 or more), crest spines, tail end (at least `L`/15), claws as a dark foot edge. Fewer, bigger spines beat many small ones.
+- Colour in three large blocks (back, belly, wing skin); scale detail disappears, so it must not carry the look.
+- Wing finger bones at least 1.5 thick at the tips, or they vanish and the wing reads as a sheet.
+- Silhouette test from the Green, Brown, White sheet at 50 px high.
+
+### Cost (proposal, to be verified)
+Split the body into several meshes (head, neck, trunk, tail, legs, wings) so each stays inside the triangle limit; about 100k triangles near, a far model of about 15k beyond 150 studs, one dragon near at a time.
 
 ## What makes a dragon look like a toy, and the rule instead
 
@@ -28,7 +48,7 @@ I raised the small ones from the first proposal (Brown 1.5 to 1.7, Green 1.7 to 
 | Short neck, stubby legs, fat body | Neck at least as long as the trunk, tail at least neck plus trunk. Belly clear of the ground by at least 1/3 of back height, legs with visible knees, hocks and knuckled toes. |
 | Small wings stuck on | Full span at least 1.6 x nose-to-tail, growing out of a deep chest and shoulder muscle. |
 | Tubes, balls at joints, rounded tips | Muscle and bone shape everywhere: tapering limbs, tendons, bony brow, hip and shoulder; sharp horn and claw tips. |
-| Scales that grow with the body, one repeated pattern | Scale size is in studs, not in percent: about 0.3 (face) to 1.5 studs (back armour) on every dragon, so big dragons have many more. Three sizes, following the anatomy. |
+| Scales that grow with the body, one repeated pattern | Scale size is in studs, not in percent: see "Detail for giants", so big dragons have many more. Three sizes, following the anatomy. |
 | Smooth glossy plastic | Rough, matte hide with normal map: folds at joints, creases, scratches, scars, chipped horns. Roughness differs between belly, plates, claws. |
 | One clean saturated colour, outlines | Muted earth tones, at least three values: dark back, paler belly, mottling and grime at feet and mouth; horns bone-to-dark. No pure hues, no outlines. |
 | Thick flat rubber wings | Membrane reads paper-thin, sagging between fingers, with veins, lighter where light passes, ragged small notches; arm bones thick, finger bones thin. |
@@ -36,4 +56,3 @@ I raised the small ones from the first proposal (Brown 1.5 to 1.7, Green 1.7 to 
 
 Kids first still holds: fierce and grand, no gore or open wounds.
 
-**Watch:** at these sizes one 1024 texture will look blurred and stretched. The 3D Artist must propose how to keep detail (tiling scale texture or more mesh parts) within current Roblox limits before building.
