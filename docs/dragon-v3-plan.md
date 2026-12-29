@@ -70,5 +70,5 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-083 note (Lead Animator):** no haunch points on wing bones in V3; in V2 a folding wing dents the haunch.
 - **T-083:** question answered, the 3D Artist started building Red V3 on 2026-12-28 at about 23:39.
 - **T-084:** core wing beat passed by the Lead Animator; climb, bank, dive, brake and glide clips next.
-- **T-089:** first full film passed by the Lead Animator (agent/lead-animator b988e05), now with the Art Director. Not merged: wings can enter a pine's space on some paths (Rook), chest and a hind foot dip 0.25 studs at the landing (Kestrel). Offline only, Red stand-in.
+- **T-089:** first full film passed by the Lead Animator (agent/lead-animator b988e05), the Art Director sent it back for size and framing (player not visible, dragon too small in the frame). Not merged: wings can enter a pine's space on some paths (Rook), chest and a hind foot dip 0.25 studs at the landing (Kestrel). Offline only, Red stand-in.
 - **T-085 follow-up:** ridden landings must pass `drive.left` (Developer).
