@@ -143,6 +143,7 @@ Off-canvas: Capi, Jules and Pedro.
 ### Guardrails in place
 - GitHub: `main` is protected. Pedro merges pull requests.
 - Git: `tools/hooks/pre-push` refuses pushes to main from every CLI and worktree. Install once per clone: `sh tools/hooks/install.sh`.
+- Before every push, run `python tools/luau/check_names.py` (3 seconds): it finds undeclared names in `src`, such as a local used above its declaration, which crash in Roblox. Do not push unless it exits 0.
 - Claude Code: `.claude/settings.json` runs `tools/hooks/claude_guard.py`, which blocks pushing or merging to main, publishing, and DataStore schema or monetisation edits. Tests: `python tools/hooks/test_guard.py`.
 - A Claude terminal started in a Maestri role folder does not load the repo's settings, so each Claude terminal is started with them: `claude --model opus --settings C:/Users/USER/Documents/GitHub/WingBound/.claude/settings.json`.
 - When Pedro approves a blocked edit, he starts that terminal with `WINGBOUND_PEDRO_OK=1` set. Agents never set it.
