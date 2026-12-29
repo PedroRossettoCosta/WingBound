@@ -244,20 +244,40 @@ local function glance(q: Search, n: number): number
 	local step, edge = q.step * GLANCE, L.WingLong * 0.8 - L.ClearRadius
 	local last, lastWay = q.from, q.fromSpeed * step
 	local turning, fast, push, low = 0, 0, 0, 0
-	local middle = q.home.Position
+	local middle, treeTop, treeEdge = q.home.Position, L.TreeTop, L.TreeEdge
+	local bySpeed, byRound = q.bySpeed, q.byRound
 	for i = GLANCE, SAMPLES, GLANCE do
-		local here = shared[i] + passSpeed * q.bySpeed[i] + q.byRound[i] * round
+		local here = shared[i] + passSpeed * bySpeed[i] + byRound[i] * round
 		local way = here - last
 		turning = math.max(turning, math.abs(math.atan2(way:Cross(lastWay).Y, (way * FLAT):Dot(lastWay))))
 		fast = math.max(fast, way.Magnitude)
 		push = math.max(push, (way - lastWay).Magnitude)
 		local off = here - middle
-		if off.Y < L.TreeTop then
-			low = math.max(low, L.TreeTop * math.min(((off * FLAT).Magnitude + edge) / L.TreeEdge, 1) - off.Y)
+		if off.Y < treeTop then
+			low = math.max(low, treeTop * math.min(((off * FLAT).Magnitude + edge) / treeEdge, 1) - off.Y)
 		end
 		last, lastWay = here, way
 	end
 	return turning / step + low * 0.15 + math.max(0, fast / step - L.DiveSpeed * 0.9) * 0.12 + push / (step * step) * 0.02
+end
+
+-- How far a wing reaches into the player's room. That can only happen at the pass, where place and speed are known, so
+-- only the bank is missing. Costs more than a glance: only for flights that would be among the best.
+local function brush(q: Search, n: number): number
+	if not q.passes then return 0 end
+	local passAt, passSpeed, round = wayOf(q, n)
+	local wide = math.max(1, math.floor(L.BankLook / q.step + 0.5))
+	local middle = math.floor((q.flight + L.FlareTime - L.PassAt) / q.step + 0.5)
+	local function way(i: number): Vector3 -- from the sample before to this one
+		i = math.clamp(i, 2, SAMPLES)
+		local j = i - 1
+		return q.same[i] - q.same[j] + passAt * (q.byPass[i] - q.byPass[j]) + passSpeed * (q.bySpeed[i] - q.bySpeed[j]) + (q.byRound[i] - q.byRound[j]) * round
+	end
+	local rate = shortest(heading(way(middle + wide)) - heading(way(middle - wide))) / (2 * wide * q.step)
+	local bank = math.clamp(math.atan(passSpeed.Magnitude * rate / L.BankGravity), -L.Bank, L.Bank)
+	local wing = (passSpeed.Unit:Cross(Vector3.yAxis) * math.cos(bank) + Vector3.yAxis * math.sin(bank)) * L.WingLong
+	local off = passAt + Vector3.yAxis * 3.3 - q.player
+	return math.max(0, L.WingRoom - math.min((off + wing).Magnitude, (off - wing).Magnitude))
 end
 
 -- One slice of the search. true = the flight is chosen.
@@ -271,6 +291,7 @@ local function work(q: Search): boolean
 			q.next += 1
 			local c = glance(q, n)
 			local best = q.best
+			if #best < L.FullChecks or c < q.rough[best[#best]] then c += brush(q, n) * 0.6 end
 			if #best < L.FullChecks or c < q.rough[best[#best]] then
 				q.rough[n] = c
 				local at = math.min(#best + 1, L.FullChecks) -- a full list loses its last one

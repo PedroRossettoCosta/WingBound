@@ -4,8 +4,11 @@
 The old search took 4,989,107 steps in one frame. Exit code 1 if a check fails.
 """
 import argparse
+import math
 import os
 import sys
+
+import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -47,6 +50,20 @@ def main():
     check("whole search in one call", first <= OLD / 10, "%d steps, %.1f %% of the old one (limit 10)" % (first, 100 * first / OLD))
     again, _ = cost(path["dive"], home, goal, 16.0, 4.9)
     check("the same dive in the next frame", again <= AGAIN, "%d steps" % again)
+
+    # few looks must not choose a flight whose wing brushes the player: the worst one found, and some around the clock
+    kind.ev = ev  # no counting here, that is faster
+    land, room = mini.world(files)[0]("ConfigDragon")["Landing"], []
+    clearing = mini.look_at(mini.V3(318, 0, -124), mini.V3(258, 0, -64))
+    for began, way in ((16.2083, 135), (16.2083, 90), (18.8583, 180), (21.95, 0), (22.8333, 315), (14.0, 180)):
+        place = mini.CF(mini.axis(1, math.radians(way)), clearing.p)
+        player = place.p + place.r @ np.array([0, 3, -land["PlayerAt"]])
+        for i in range(29):
+            cf = path["dive"](clearing, place, began, 3.9 + i * 0.05)
+            for side in (-1, 1):
+                room.append((float(np.linalg.norm(cf.p + cf.r @ np.array([side * land["WingLong"], 3.3, 0]) - player)), began, way))
+    kind.ev = counted
+    check("wing tip and player", min(room)[0] >= land["WingRoom"], "%.1f studs at the closest (dive from %.2f, facing %d), at least %.0f" % (*min(room), land["WingRoom"]))
 
     far = mini.CF(mini.axis(1, 0.5), mini.V3(300, 0, 40).v)
     far_goal = mini.CF(mini.axis(1, 2.0), far.p)
