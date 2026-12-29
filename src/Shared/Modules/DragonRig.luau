@@ -199,6 +199,9 @@ type Flight = {
 	trail: { Vector2 }, -- where the tail segments still point: pitch, yaw
 }
 local AIR, LANDING = ConfigDragon.Air, ConfigDragon.Landing
+-- A giant's own times, in seconds of a dragon of size `Size` (times `slow`): how long the ground pose keeps the body after the leap,
+-- how long before the touch-down it takes trunk and legs (ridden also: at this height, 1 = a third of its hips), and how long that takes.
+local GIANT = table.freeze({ Size = 1.08, LeapHold = 0.16, ReachFrom = 0.62, ReachHeight = 3, HoldTime = 0.42 })
 
 -- A dragon on the 48-bone skeleton: DragonFlight and DragonGround move all of it, wild and ridden alike.
 type Whole = {
@@ -207,6 +210,10 @@ type Whole = {
 	at: Vector3, yaw: number, velocity: Vector3, turn: number, push: number, fresh: boolean,
 	since: number?, landed: number, -- times: left the ground, touched it
 	sky: { [string]: CFrame }, -- last pose in the air, to fade out of
+	-- giants (ConfigDragon.GiantFrom): the ground pose has trunk and legs a little longer after a leap, and sooner before a touch-down
+	giant: boolean, slow: number, -- slow: how many times slower than a small one
+	hold: number, -- 0..1: how much of trunk and legs is the ground pose
+	stood: CFrame?, floor: CFrame?, left: number?, -- the root when it last stood; the ground seen from the root; seconds to the touch-down
 }
 -- What a flight controller knows better than the root shows. left = seconds until the feet touch while it lands, else nil.
 export type Drive = { velocity: Vector3, turn: number, left: number? }
@@ -380,6 +387,7 @@ local function boneRig(model: Model, time: number): BoneRig?
 			name = name, flying = DragonFlight.new(body), standing = DragonGround.new(body),
 			at = root.Position, yaw = 0, velocity = Vector3.zero, turn = 0, push = 0, fresh = true,
 			since = nil, landed = -math.huge, sky = {},
+			giant = body.size > ConfigDragon.GiantFrom, slow = if body.size > ConfigDragon.GiantFrom then math.sqrt(body.size / GIANT.Size) else 1, hold = 1,
 		}
 	end
 	if old and old.count == count then -- the same dragon is back: its motion goes on
@@ -507,6 +515,36 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	return turns
 end
 
+-- Height of a ridden dragon this long before its feet touch, as DragonFlight works it out.
+local function riddenHeight(left: number): number
+	local fast, rate = ConfigDragon.Climb, ConfigDragon.ClimbEase
+	local slow = (fast - 0.5) / rate
+	local late = math.log(1 + rate * slow / 0.5) / rate
+	return if left > late then slow + fast * (left - late) else 0.5 * (math.exp(rate * left) - 1) / rate
+end
+
+-- A giant between air and ground: how much of trunk and legs the ground pose has now, and where the ground is.
+local function holdGiant(w: Whole, model: Model, root: BasePart, dt: number, airborne: boolean, wild: boolean, left: number)
+	local leaping = w.standing.leapAt < GIANT.LeapHold
+	local held = true
+	-- a ridden giant sinks slower and slower: it is close to the ground long before the touch-down
+	local close = left < math.huge and not wild and riddenHeight(left) < GIANT.ReachHeight * w.standing.unit
+	if not airborne then
+		w.stood, w.floor, w.left = root.CFrame, nil, nil
+	elseif left < GIANT.ReachFrom * w.slow or close then
+		local place = model:GetAttribute("LandCF") :: CFrame?
+		w.floor = if wild and place then root.CFrame:Inverse() * place else CFrame.new(0, -riddenHeight(left), 0)
+		w.left = left
+	elseif leaping and w.stood then
+		w.floor, w.left = root.CFrame:Inverse() * w.stood, nil
+	else
+		held = false
+		-- a landing broken off: the legs fade out of the pose they had. After a leap the ground stays behind.
+		if w.hold <= 0 then w.floor, w.left = nil, nil elseif not w.left and w.stood then w.floor = root.CFrame:Inverse() * w.stood end
+	end
+	w.hold = math.clamp(w.hold + (if held then dt else -dt) / (GIANT.HoldTime * w.slow), 0, 1)
+end
+
 -- The point in the world a dragon looks at (a player's head), nil = nothing. Set it every frame while it lasts.
 local _gaze: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
 function DragonRig.gaze(model: Model, point: Vector3?)
@@ -549,12 +587,28 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 		w.since, w.landed = nil, time
 	end
 	local air = rig.air
-	local stand = if air < 0.999
-		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed, gaze = gaze })
+	if w.giant then holdGiant(w, model, root, dt, airborne, wild ~= nil, left) end
+	local stand = if air < 0.999 or (w.giant and w.hold > 0)
+		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed, gaze = gaze, floor = w.floor, left = w.left })
 		else {}
+	-- a giant's trunk and legs go over by `hold`; neck, tail and wings by `air`, and keep the direction the flight gives them
+	local flying, keep = if w.giant then 1 - smooth(w.hold) else 0, {} :: { [string]: CFrame }
+	if w.giant and w.hold > 0 and air > 0.001 then
+		local function whole(from: { [string]: CFrame }, name: string): CFrame
+			return (from[name] or CFrame.identity).Rotation
+		end
+		local shown: { [string]: CFrame } = {}
+		for _, name in { "Body", "Chest", "Hips" } do shown[name] = (stand[name] or CFrame.identity):Lerp(w.sky[name] or CFrame.identity, flying) end
+		local chest = (whole(shown, "Body") * whole(shown, "Chest")):Inverse() * whole(w.sky, "Body") * whole(w.sky, "Chest")
+		local hips = (whole(shown, "Body") * whole(shown, "Hips")):Inverse() * whole(w.sky, "Body") * whole(w.sky, "Hips")
+		keep = { Neck = chest, WingL_Shoulder = chest, WingR_Shoulder = chest, Tail1 = hips }
+	end
 	for own, list in rig.bones do
 		local name = w.name[own]
-		local turn = (stand[name] or CFrame.identity):Lerp(w.sky[name] or CFrame.identity, if air < 0.001 then 0 else air)
+		local sky = w.sky[name] or CFrame.identity
+		if keep[name] then sky = keep[name] * sky end
+		local share = if w.giant and (name == "Body" or name == "Chest" or name == "Hips" or string.sub(name, 1, 3) == "Leg") then flying else air
+		local turn = (stand[name] or CFrame.identity):Lerp(sky, if share < 0.001 then 0 else share)
 		for _, bone in list do
 			local rest = rig.rest[bone]
 			bone.Transform = rest:Inverse() * turn * rest
@@ -599,7 +653,9 @@ local function poseBones(model: Model, time: number, airborne: boolean, drive: D
 	local since, left = wildFlight(model, time)
 	local wild = since ~= nil
 	airborne = if model:GetAttribute("SkyAt") then wild else airborne
-	rig.air += ((if airborne then 1 else 0) - rig.air) * math.min(1, dt * (if rig.whole then (if airborne then 9 else 12) elseif wild or rig.turns then 9 else 4))
+	local giant = rig.whole and rig.whole.giant and rig.whole
+	local high = airborne and not (giant and giant.standing.leapAt < GIANT.LeapHold)
+	rig.air += ((if high then 1 else 0) - rig.air) * math.min(1, dt * (if giant then (if high then 9 else 12) / giant.slow elseif rig.whole then (if airborne then 9 else 12) elseif wild or rig.turns then 9 else 4))
 	if rig.whole then
 		poseWhole(rig, rig.whole, model, time, dt, airborne, since, left, drive)
 		return

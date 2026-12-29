@@ -5,7 +5,8 @@
 
 local DragonActs = require(script.Parent:WaitForChild("DragonActs"))
 local DragonFlight = require(script.Parent:WaitForChild("DragonFlight"))
-local CROUCH = require(script.Parent.Parent:WaitForChild("ConfigDragon")).Landing.Crouch
+local ConfigDragon = require(script.Parent.Parent:WaitForChild("ConfigDragon"))
+local CROUCH = ConfigDragon.Landing.Crouch
 local DragonGround = {}
 
 export type Ground = {
@@ -13,6 +14,9 @@ export type Ground = {
 	act: DragonActs.Pose?, -- what DragonActs asks for now (crouch, landing, strikes, sleep ...), nil = idle
 	landed: number, -- seconds since the touch-down, math.huge if it did not just land
 	gaze: Vector3?, -- the point it looks at, measured from the root and turned with it (-Z ahead); nil = nothing special
+	-- giants only, while the root is still or already in the air:
+	floor: CFrame?, -- where it stood before the leap, or will stand after the landing, measured from the root now
+	left: number?, -- seconds until the touch-down, nil when it is not landing
 }
 type Piece = { name: string, long: number, up: number, share: number } -- one joint of neck or tail: length, slope at rest, share of a bend
 type Leg = {
@@ -23,6 +27,8 @@ type Leg = {
 }
 export type State = {
 	body: DragonFlight.Body,
+	keel: Vector3, -- giants: lowest place of the chest at rest, from the model's own joints
+	giant: boolean, slow: number, -- how many times slower than a dragon of size 1.08: the root of how much larger it is
 	unit: number, -- 1 for a dragon with hips 3 studs up
 	hip: number, hind: Vector3, legs: { Leg },
 	fold: { [string]: CFrame }, wingUp: number,
@@ -75,6 +81,36 @@ local LEAP: { { at: number, pose: DragonActs.Pose } } = {
 	{ at = 0.8, pose = { pitch = 40, drop = 0.23, fwd = 0.18, wings = 1, wingUp = 60, hang = 1, trail = 1, timed = 1, still = 1 } },
 }
 local LEAPT = 0.8
+
+-- GIANTS (T-095). The same shape, about 5 to 11 times as large. All times below are its own: `slow` times as long (Red: 3).
+-- So it falls and swings as something that heavy does. What must look quick, the push and the strike of the wings, is short here.
+-- With `floor` the feet stay on their place in the world while the root already rises, or still sinks: they let go when the leg is
+-- out of reach. pitch is against the horizon, wingTip bends elbow and wrist (+ up), heel lets the ankle fold (-) or stretch.
+local GIANT = table.freeze({ Size = 1.08, WingLow = -40, LetGo = { 1.8, 1.5 }, HeelFrom = 0.92, HeelOver = 1.5, Trail = Vector3.new(0, 0.05, 0.75) }) -- LetGo: front and hind feet, how far out of reach (share of the leg) until they hang free
+local GIANT_LEAP: { { at: number, pose: DragonActs.Pose, free: boolean? } } = {
+	{ at = -0.8, pose = {} },
+	{ at = -0.62, pose = { pitch = 4, drop = -0.03, neck = 14, head = -5, wings = 0.4, open = 0.3, wingUp = 50, still = 0.6 } },
+	{ at = -0.36, pose = { pitch = 5, drop = 0.8, fwd = -0.16, neck = -14, head = 10, wings = 1, open = 0.75, wingUp = 66, wingBack = 8, tailLow = 0.8, heel = -9, still = 1 } },
+	{ at = -0.23, pose = { pitch = 6, drop = 0.89, fwd = -0.2, neck = -20, head = 12, wings = 1, open = 0.95, wingUp = 80, wingBack = 6, wingTip = 6, tailLow = 0.9, heel = -11, still = 1 } },
+	{ at = -0.09, pose = { pitch = 22, drop = 0.52, fwd = -0.05, neck = -12, head = 6, wings = 1, wingUp = 68, wingBack = -8, wingTip = 24, tailLow = 0.7, heel = -4, still = 1 } },
+	{ at = 0, free = true, pose = { pitch = 50, drop = 0.03, fwd = 0.28, neck = 0, wings = 1, wingUp = 38, wingBack = -14, wingTip = 26, tailLow = 0.3, still = 1 } },
+	{ at = 0.1, pose = { pitch = 56, drop = -0.02, fwd = 0.28, neck = 4, wings = 1, wingUp = 10, wingBack = -12, wingTip = 16, still = 1 } },
+	{ at = 0.22, pose = { pitch = 54, drop = -0.02, fwd = 0.2, neck = 4, wings = 1, wingUp = 6, wingBack = -4, wingTip = -2, still = 1 } },
+	{ at = 0.8, pose = { pitch = 38, wings = 1, wingUp = 30, still = 1 } },
+}
+-- hind feet, knees, ankles; then the chest comes down on the front legs; the body swings past and rises slowly, neck and tail last
+local GIANT_LANDING: { { at: number, pose: DragonActs.Pose } } = {
+	{ at = -0.6, pose = { pitch = 48, drop = -0.1, neck = 8, wings = 1, wingUp = 42, still = 1 } },
+	{ at = -0.1, pose = { pitch = 48, drop = -0.2, neck = 6, wings = 1, wingUp = 46, still = 1 } },
+	{ at = 0, pose = { pitch = 46, drop = 0, neck = 6, heel = 14, wings = 1, wingUp = 44, still = 1 } },
+	{ at = 0.12, pose = { pitch = 40, drop = 0.5, fwd = 0.02, neck = 6, heel = 16, wings = 1, wingUp = 52, tailLow = 0.1, still = 1 } },
+	{ at = 0.26, pose = { pitch = 22, drop = 0.84, fwd = 0.05, neck = 10, heel = -6, wings = 1, wingUp = 52, tailLow = 0.2, still = 1 } },
+	{ at = 0.42, pose = { pitch = -4, drop = 0.86, fwd = 0.08, neck = 12, heel = -11, wings = 1, wingUp = 52, tailLow = 0.5, still = 1 } },
+	{ at = 0.58, pose = { pitch = -9, drop = 0.74, fwd = 0.08, neck = -8, head = -4, heel = -10, wings = 1, wingUp = 48, tailLow = 0.75, still = 1 } },
+	{ at = 0.95, pose = { pitch = -3, drop = 0.3, fwd = 0.03, neck = -10, heel = -3, wings = 1, wingUp = 42, tailLow = 0.5, still = 1 } },
+	{ at = 1.35, pose = { pitch = 2, drop = -0.03, neck = 4, wings = 0.5, wingUp = 40, still = 0.6 } },
+	{ at = 1.85, pose = {} },
+}
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds
 -- The wings have their own time: wide open through the squash, the best picture of the scene, then they fold.
 local SPREAD = { hold = 0.55, over = 1.25, up = 40 }
@@ -105,6 +141,7 @@ local REST: DragonActs.Pose = {
 	neck = 0, neckYaw = 0, head = 0, headYaw = 0, headRoll = 0, jaw = 0, low = 0, lowAt = 0.4,
 	wings = 0, wingUp = 48, wingBack = 0, open = 1, tail = 0, tailCurl = 0, tailLow = 0,
 	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1, 
+	heel = 0, wingTip = 0, -- giants: degrees
 	hang = 0, trail = 0, timed = 0, -- the leap: how far the front and the hind feet have let go, and that this, not the reach, decides it
 }
 
@@ -202,6 +239,7 @@ function DragonGround.new(body: DragonFlight.Body): State
 	local at = body.at
 	local hind = (at.LegBL + at.LegBR) / 2
 	local unit = hind.Y / 3
+	local giant = body.size > ConfigDragon.GiantFrom
 	local legs: { Leg } = {}
 	for _, name in { "LegFL", "LegFR", "LegBL", "LegBR" } do
 		local hip, knee, ankle = at[name], at[name .. "_Shin"], at[name .. "_Foot"]
@@ -232,7 +270,8 @@ function DragonGround.new(body: DragonFlight.Body): State
 	local tip = tail[#tail]
 	table.insert(tail, { name = if at.Tail6 then "Tail6" elseif at.Tail5 then "Tail5" else "Tail4", long = tip.long * 1.7, up = tip.up, share = 0 }) -- behind the last joint: the spear
 	return {
-		body = body, unit = unit, hip = hind.Y, hind = Vector3.new(0, hind.Y, hind.Z), legs = legs,
+		keel = Vector3.new(0, 0.467 * at.LegFL.Y, 0.92 * at.Neck.Z),
+		body = body, giant = giant, slow = if giant then math.sqrt(body.size / GIANT.Size) else 1, unit = unit, hip = hind.Y, hind = Vector3.new(0, hind.Y, hind.Z), legs = legs,
 		fold = folded(at), wingUp = elevation(at.WingR_Outer - at.WingR_Shoulder),
 		neckUp = elevation(at.Head - at.Neck), neck = row({ "Neck", "Neck2", "Neck3", "Head" }, G.Neck), tail = tail,
 		late = 0, lateSpeed = 0, gazeYaw = 0, gazePitch = 0, gazing = 0, headAt = at.Head, leapAt = 99, roarAt = 99, roaring = 0, -- long over (never math.huge: its sine is not a number)
@@ -240,23 +279,26 @@ function DragonGround.new(body: DragonFlight.Body): State
 end
 
 -- Hip or shoulder has moved with the trunk; the foot goes to its place, the knee bends as it must.
-local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time: number, turns: { [string]: CFrame })
+local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time: number, floor: CFrame, turns: { [string]: CFrame })
 	local unit = s.unit
 	local hip = trunk * leg.hip
 	local step = math.sin(time * 11 + (if leg.front == leg.right then math.pi else 0)) * p.steps
 	local move = Vector3.new(0, math.max(0, step) * 0.45 * unit, 0)
 	local reach = leg.upper + leg.lower
 	-- sinking puts the heel down, stretching raises it
-	local far = (leg.ankle + move - hip).Magnitude - reach * 0.985
+	local far = (floor * (leg.ankle + move) - hip).Magnitude - reach * (if s.giant and not leg.front then GIANT.HeelFrom else 0.985) -- a giant's ankle begins to stretch before the knee is done
 	local sole = (leg.ankle - leg.toe).Magnitude
-	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1)
+	local heel = math.clamp(far / (sole * (if s.giant and not leg.front then GIANT.HeelOver else 1)), 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1) + rad(p.heel) * (if leg.front then 0.4 else 1)
 	local foot = CFrame.Angles(-heel, 0, 0)
-	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * 0.78 * unit, 0) -- the claws stay above the ground
+	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * (if s.giant then 1.06 else 0.78) * unit, 0) -- the claws stay above the ground
+	if s.giant and heel < 0 then ankle += Vector3.new(0, -heel * 0.6 * unit, 0) end
+	foot, ankle = floor.Rotation * foot, floor * ankle
 	-- still out of reach: the foot leaves the ground and hangs under the body, a little pulled up
-	local off = smooth(((ankle - hip).Magnitude / reach - 1) / 0.3)
+	local off = smooth(((ankle - hip).Magnitude / reach - 1) / (if not s.giant then 0.3 elseif leg.front then GIANT.LetGo[1] else GIANT.LetGo[2]))
 	if p.timed > 0 then off += ((if leg.front then p.hang else p.trail) - off) * p.timed end
 	if off > 0 then
-		local under = if leg.front or p.timed == 0 then Vector3.new(0, 0.55, -0.35) else Vector3.new(0, 0.15, 0.5) -- after the push the hind legs trail
+		local under = if leg.front or p.timed == 0 then Vector3.new(0, 0.55, -0.35) else Vector3.new(0, 0.15, 0.5)
+		if s.giant and not leg.front then under = GIANT.Trail end -- after the push the hind legs trail
 		ankle = ankle:Lerp(trunk * (leg.ankle + under * unit), off)
 	end
 	local line = ankle - hip
@@ -287,11 +329,18 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 end
 
 function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
-	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time, math.clamp(g.dt, 0, 0.25)
+	local slow, giant = s.slow, s.giant
+	local at, unit, hip, time, dt = s.body.at, s.unit, s.hip, g.time / slow, math.clamp(g.dt, 0, 0.25) / slow
+	local landed = g.landed / slow
+	if giant and g.left then landed = -g.left / slow end
+	local floor = if giant and g.floor then g.floor else CFrame.identity
 	local p = mix(g.act or REST, REST, 0)
 	local leap = g.act and g.act.leap
-	if leap then s.leapAt = (leap - 1) * CROUCH else s.leapAt += dt end
-	if s.leapAt < LEAPT and g.landed > LANDED then
+	if leap then s.leapAt = (leap - 1) * (if giant then -GIANT_LEAP[1].at else CROUCH) else s.leapAt += dt end
+	local leaping = s.leapAt < LEAPT and landed > LANDED
+	if leaping and giant then
+		p = through(GIANT_LEAP, s.leapAt)
+	elseif leaping then
 		p = through(LEAP, s.leapAt)
 		-- the path leaves at one speed for every size, but short legs push slower: a small body lags behind the path at first, a large one runs ahead
 		local since = math.max(0, s.leapAt)
@@ -299,8 +348,9 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		p.drop += behind * 0.75 / G.Sink
 		p.fwd -= behind * 0.65
 	end
-	local landing = if g.landed < LANDED then 1 - smooth((g.landed - LANDED + HANDOVER) / HANDOVER) else 0
-	if landing > 0 then p = mix(p, through(LANDING, g.landed), landing) end
+	local over = if giant then GIANT_LANDING[#GIANT_LANDING].at else LANDED
+	local landing = if landed < over then 1 - smooth((landed - over + HANDOVER) / HANDOVER) else 0
+	if landing > 0 then p = mix(p, through(if giant then GIANT_LANDING else LANDING, landed), landing) end
 	local called = g.act and g.act.roarAt
 	if called then s.roarAt = called else s.roarAt += dt end
 	local roar = s.roarAt
@@ -321,14 +371,14 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		p = mix(p, up, cry)
 	end
 	if roar < 3 then p.chest += ROAR.Breath * math.sin(math.pi * math.clamp((roar - ROAR.BreathAt) / ROAR.BreathLong, 0, 1)) ^ 2 end
-	local busy = if g.landed < LOOK.out then 0 else p.still * (1 - cry) -- the roar gathers itself from LOOK.out on
+	local busy = if landed < LOOK.out then 0 else p.still * (1 - cry) -- the roar gathers itself from LOOK.out on
 
 	-- the look: only at somebody, and only until the next act begins
 	local want = if g.gaze then (1 - busy) else 0
 	s.gazing += math.clamp(want - s.gazing, -G.GazeIn * dt, G.GazeIn * dt)
-	local looking = s.gazing * smooth((g.landed - LOOK.from) / (LOOK.full - LOOK.from)) * (1 - smooth((g.landed - LOOK.out) / (LOOK.over - LOOK.out)))
-	if looking > 0 and g.landed < LOOK.over then p = mix(p, LOOK.pose, looking * (1 - landing)) end
-	local spread = (1 - smooth((g.landed - SPREAD.hold) / (SPREAD.over - SPREAD.hold))) * (1 - cry)
+	local looking = s.gazing * smooth((landed - LOOK.from) / (LOOK.full - LOOK.from)) * (1 - smooth((landed - LOOK.out) / (LOOK.over - LOOK.out)))
+	if looking > 0 and landed < LOOK.over then p = mix(p, LOOK.pose, looking * (1 - landing)) end
+	local spread = if giant then 0 else (1 - smooth((landed - SPREAD.hold) / (SPREAD.over - SPREAD.hold))) * (1 - cry)
 	if spread > 0 then
 		p.wings = math.max(p.wings * (1 - landing), spread)
 		p.wingUp += (SPREAD.up - p.wingUp) * spread
@@ -358,28 +408,33 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	end
 	local heading = CFrame.Angles(0, rad(p.yaw), 0)
 	local tilt = CFrame.Angles(pitch * G.BodyShare, 0, rad(p.roll) * 0.6 + sway * G.ShiftRoll)
-	local body = CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
+	local upright = CFrame.identity -- the root may be tipped by its flight: the giant's own pose is held against the ground
+	if g.floor and giant then
+		local side = math.asin(math.clamp(floor.LookVector.X, -1, 1))
+		upright = pivot(s.hind, floor.Rotation * CFrame.Angles(0, side, 0))
+	end
+	local body = upright * CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
 	local turns: { [string]: CFrame } = {}
-	turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * tilt
+	turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * body.Rotation
 	local full = p.chest - 1 -- a deep breath lifts and opens the chest
 	turns.Chest = CFrame.new(0, (breath * G.BreathLift * live + full * 0.9) * unit, -full * 0.5 * unit)
 		* CFrame.Angles(pitch * G.ChestShare + breath * G.BreathPitch * live + full * 0.35 + tremble(0) * ROAR.ShakeChest, 0, rad(p.roll) * 0.4 - sway * G.ShiftRoll * 0.6)
 	turns.Hips = CFrame.Angles(pitch * G.HipsShare, 0, 0)
 	local chest = body * pivot(at.Chest, turns.Chest)
 	-- the chest stops softly at the ground: the front of the trunk stays up, the hips still sink
-	local keel = chest * (G.Keel * unit)
-	local deep, soft = G.KeelFloor * unit - keel.Y, G.KeelSoft * unit
+	local keel = chest * (if giant then s.keel else G.Keel * unit)
+	local deep, soft = G.KeelFloor * unit - (if giant then (floor:Inverse() * keel).Y else keel.Y), G.KeelSoft * unit
 	local held = if deep <= -soft then 0 elseif deep < soft then (deep + soft) ^ 2 / (4 * soft) else deep
 	local raise = held / (s.hind.Z - keel.Z)
 	if raise > 0 then
 		tilt = CFrame.Angles(raise, 0, 0) * tilt
-		body = CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
-		turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * tilt
+		body = upright * CFrame.new(sway * G.Shift * unit, -sink, -p.fwd * hip) * pivot(s.hind, tilt)
+		turns.Body = CFrame.new(heading * (body * at.Body) - at.Body) * heading * body.Rotation
 		chest = body * pivot(at.Chest, turns.Chest)
 	end
 	local hips = body * pivot(at.Hips, turns.Hips)
 	for _, leg in s.legs do
-		stand(s, leg, if leg.front then chest else hips, p, time, turns)
+		stand(s, leg, if leg.front then chest else hips, p, time, floor, turns)
 	end
 
 	-- the weight on the spring: `lag` > 0 while neck and tail are still above where the trunk has gone
@@ -467,7 +522,7 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 	-- wings: folded unless an act opens them; the fingers close first, the shoulder last
 	local open = math.min(p.wings, 1) * p.open * (1 - math.clamp((p.wingBack - G.FoldFrom) / G.FoldOver, 0, 1))
 	local shut = 1 - open
-	local lift = (rad(math.max(p.wingUp, G.WingLow)) - s.wingUp) * open
+	local lift = (rad(math.max(p.wingUp, if giant then GIANT.WingLow else G.WingLow)) - s.wingUp) * open
 	local back = rad(math.min(p.wingBack, G.BackMost)) * open
 	for name, turn in s.fold do
 		local k = if string.find(name, "Shoulder") then smooth((shut - 0.25) / 0.75) elseif string.find(name, "Forearm") then smooth((shut - 0.12) / 0.8)
@@ -478,6 +533,12 @@ function DragonGround.pose(s: State, g: Ground): { [string]: CFrame }
 		local x = if side == "R" then 1 else -1
 		local name = "Wing" .. side .. "_Shoulder"
 		turns[name] = CFrame.Angles(0, -x * back, 0) * CFrame.Angles(0, 0, x * (lift + breath * 0.02 * live + lag * 0.12)) * (turns[name] or CFrame.identity)
+		if p.wingTip ~= 0 then
+			for part, share in { _Forearm = 0.45, _Outer = 0.55 } do
+				local joint = "Wing" .. side .. part
+				turns[joint] = CFrame.Angles(0, 0, x * rad(p.wingTip) * share * open) * (turns[joint] or CFrame.identity)
+			end
+		end
 	end
 	return turns
 end

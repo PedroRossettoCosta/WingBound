@@ -164,10 +164,30 @@ class Dragon:
 def load(path):
     """path may end in @Brown: the same shape at the size of that dragon (its rider height grows with it)."""
     path, _, like = path.partition("@")
+    if like[:1].isdigit():
+        return load_giant(path, float(like))
     require, service = mini.world(FILES)
     d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"), like)
     d.path, d.flight, d.ground = require("LandingPath"), require("DragonFlight"), require("DragonGround")
     d.shots = require("LandingShots")
+    return d
+
+
+def load_giant(path, size):
+    """The dragon at a giant's size, with the test copies of tools/luau/giants.py and today's path enlarged."""
+    import giants
+    name = next((n for n in ("Brown", "Green", "Navy", "Red", "White", "Black") if n in os.path.basename(path)), "Red")
+    made, grow, slow = giants.files(FILES, name, size)
+    require, service = mini.world(made)
+    d = Dragon(path, require("DragonRig"), service, require("ConfigDragon"))
+    small, _ = mini.world(FILES)
+    way = small("LandingPath")
+
+    def large(cf):
+        return mini.CF(cf.r, cf.p * grow)
+    d.path = {"sky": lambda home, t: large(way["sky"](home, t / slow)),
+              "dive": lambda home, goal, began, left: large(way["dive"](home, goal, began / slow, left / slow))}
+    d.flight, d.ground, d.grow, d.slow = require("DragonFlight"), require("DragonGround"), grow, slow
     return d
 
 
@@ -314,9 +334,42 @@ def takeoff(d, fps=60):
         last = cf.p[1]
 
 
+def giant(d, clip, fps=60):
+    """A giant's leap or landing on its own: d.view is a held camera from the side, d.player stands beside it. d.touch as in the others."""
+    dt, attr, slow, grow = 1 / fps, d.model.attr, d.slow, d.grow
+    for k in ("SkyAt", "SkyHome", "LandAt", "LandCF", "Act", "ActAt", "ActFor"):
+        attr.pop(k, None)
+    d.pose(CLOCK - 9, False, mini.CF())
+    home, last = mini.CF(), None
+    crouch, dive = d.config["Landing"]["Crouch"], 7.1 * slow
+    d.player, d.low = mini.V3(-6 * grow * 0.8, 3, -4 * grow), np.full(3, 1e4)
+    if clip == "takeoff":
+        began, end, d.touch = -0.3 * slow, crouch + 1.0 * slow, 0.3 * slow + crouch
+        d.view = {"eye": mini.V3(np.array([-31, 2.2, -5]) * grow), "aim": mini.V3(np.array([0, 9.2, -5]) * grow), "fov": 44}
+    else:
+        began, end, d.touch = -1.1 * slow, 2.2 * slow, 1.1 * slow
+        d.view = {"eye": mini.V3(np.array([-27, 2.2, 0]) * grow), "aim": mini.V3(np.array([0, 6.2, 0]) * grow), "fov": 40}
+    for i in range(round((began - 1.2 * slow) * fps), round(end * fps) + 1):
+        t = i * dt
+        if clip == "takeoff":
+            if t >= 0:
+                attr.update(SkyAt=CLOCK, SkyHome=home)
+            cf, air = d.path["sky"](home, t), t > crouch
+        else:
+            attr.update(SkyAt=CLOCK - 60, SkyHome=home, LandAt=CLOCK, LandCF=home, Act="Land", ActAt=CLOCK, ActFor=0.2 * slow)
+            cf, air = (d.path["dive"](home, home, 16 * slow, -t) if t < 0 else home), t < 0
+        d.pose(CLOCK + t, air, cf)
+        if t >= began:
+            yield t - began, cf, air, (cf.p[1] - last) / dt if last is not None else 0.0
+        last = cf.p[1]
+
+
 def frames(d, clip, who, fps=60):
     """Flies a clip. Yields for every frame: seconds in the clip, the root's CFrame, airborne, climb speed.
     The rider sits on d.seat(); touch-down of "land" is d.touch (seconds in the clip)."""
+    if getattr(d, "grow", 1) > 1 and who == "wild" and clip in ("takeoff", "land"):
+        yield from giant(d, clip, fps)
+        return
     if clip == "scene":
         yield from scene(d, fps)
         return
