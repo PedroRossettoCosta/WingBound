@@ -161,6 +161,78 @@ local function seatLocalRider()
 	end
 end
 
+-- Wild and ridden meshes have CanQuery off. Clip the sight segment against
+-- the other dragon's oriented bounds instead of raycasting its skin.
+local function crossesSight(box: CFrame, size: Vector3, focus: Vector3, eye: Vector3): boolean
+	local origin = box:PointToObjectSpace(focus)
+	local delta = box:VectorToObjectSpace(eye - focus)
+	local near, far = 0, 1
+	local function clip(x: number, dx: number, width: number): boolean
+		local radius = width * 0.5 + 2
+		if math.abs(dx) < 0.0001 then return math.abs(x) <= radius end
+		local a, b = (-radius - x) / dx, (radius - x) / dx
+		near = math.max(near, math.min(a,b))
+		far = math.min(far, math.max(a,b))
+		return near <= far
+	end
+	return clip(origin.X, delta.X, size.X) and clip(origin.Y, delta.Y, size.Y)
+		and clip(origin.Z, delta.Z, size.Z)
+end
+
+local function clearDistance(wanted: number, hit: number?, previous: number?, dt: number): number
+	local limit = if hit then math.min(wanted, math.max(0, hit - 0.5)) else wanted
+	-- Move inside the obstruction immediately, ease back out after the ridge.
+	return if previous then math.min(limit, previous + dt * 55) else limit
+end
+
+local terrain = RaycastParams.new()
+terrain.FilterType = Enum.RaycastFilterType.Include
+terrain.FilterDescendantsInstances = {workspace.Terrain}
+terrain.IgnoreWater = true
+local distance: number? = nil
+local faded: {[Model]: {[BasePart]: number}} = {}
+
+local function clearRideView(dt: number)
+	local camera = workspace.CurrentCamera
+	local blocked: {[Model]: boolean} = {}
+	if camera and camera.CameraType == Enum.CameraType.Custom and player:GetAttribute("Mounted") then
+		local focus = camera.Focus.Position
+		local offset = camera.CFrame.Position - focus
+		local eye = camera.CFrame.Position
+		if offset.Magnitude > 0.01 then
+			local hit = workspace:Spherecast(focus, 1.5, offset, terrain)
+			local length = clearDistance(offset.Magnitude, if hit then hit.Distance else nil, distance, dt)
+			distance = if length < offset.Magnitude then length else nil
+			eye = focus + offset.Unit * length
+			camera.CFrame = camera.CFrame.Rotation + eye
+		end
+		for _, model in Tags:GetTagged("WingDragon") do
+			if not model:IsA("Model") or not model.PrimaryPart or model:GetAttribute("Rider") == player.UserId then continue end
+			local box, size = model:GetBoundingBox()
+			if not crossesSight(box, size, focus, eye) then continue end
+			blocked[model] = true
+			if faded[model] then continue end
+			local saved: {[BasePart]: number} = {}
+			for _, part in model:GetDescendants() do
+				if part:IsA("BasePart") then
+					saved[part] = part.LocalTransparencyModifier
+					part.LocalTransparencyModifier = math.max(0.9, part.LocalTransparencyModifier)
+				end
+			end
+			faded[model] = saved
+		end
+	else
+		distance = nil
+	end
+	for model, saved in faded do
+		if blocked[model] then continue end
+		for part, original in saved do
+			if part.Parent then part.LocalTransparencyModifier = original end
+		end
+		faded[model] = nil
+	end
+end
+
 local function flame(origin: Vector3, aim: Vector3, dragon: Model?)
 	-- a flying dragon is shown a moment behind the server: start the fire where it is seen
 	local shown = dragon and tracks[dragon] and dragon.PrimaryPart
@@ -209,6 +281,7 @@ function Controller:Start()
 		RideTrack.push(ride.track, t, pos, yaw)
 		ride.landingY = landingY
 	end)
+	Run:BindToRenderStep("WB_RideView", Enum.RenderPriority.Camera.Value + 2, clearRideView)
 	Run:BindToRenderStep(RIDE_STEP, Enum.RenderPriority.Camera.Value - 1, showRides)
 	Run:BindToRenderStep("WB_RiderSeat", Enum.RenderPriority.Camera.Value + 1, seatLocalRider)
 	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
