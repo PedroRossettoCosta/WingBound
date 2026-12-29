@@ -101,6 +101,30 @@ local function level(points: { Vector3 }): number
 	return (if top > -math.huge then top else points[1].Y) + M.Lift
 end
 
+-- Owner-only ground line. Sample terrain once when the trial starts.
+local boundary: {BasePart} = {}
+local function drawBoundary(center: Vector3?)
+	for _, part in boundary do part:Destroy() end
+	boundary = {}
+	if not center then return end
+	local start = center + Vector3.xAxis * C.Leash
+	for i = 1, C.BoundarySegments do
+		local angle = 2 * math.pi * i / C.BoundarySegments
+		local finish = center + Vector3.new(math.cos(angle), 0, math.sin(angle)) * C.Leash
+		local mid = (start + finish) * 0.5
+		local at = Vector3.new(mid.X, level({start, mid, finish}), mid.Z)
+		local line = Instance.new("Part")
+		line.Name = "TrialBoundary"
+		line.Anchored, line.CanCollide, line.CanQuery, line.CanTouch, line.CastShadow = true, false, false, false, false
+		line.Material, line.Color, line.Transparency = Enum.Material.Neon, YELLOW, 0.25
+		line.Size = Vector3.new(0.35, 0.16, (finish - start).Magnitude + 0.04)
+		line.CFrame = CFrame.lookAt(at, at + (finish - start))
+		line.Parent = Workspace
+		table.insert(boundary, line)
+		start = finish
+	end
+end
+
 local function newMark(owner: Player, at: number, lead: number): Mark
 	local mark: Mark = { owner = owner, at = at, lead = lead, parts = {}, faint = {}, fill = function() end, hit = nil }
 	table.insert(_marks, mark)
@@ -232,10 +256,10 @@ local function circles(owner: Player, fire: Fire)
 		local centre = Vector3.new(point.X, y, point.Z)
 		local base = newPart("Part", FIRE, 0.7, mark) :: Part
 		base.Shape = Enum.PartType.Cylinder
-		lay(base, centre, r, 0.1)
+		lay(base, centre, r - 0.5, 0.1)
 		local rim = newPart("Part", YELLOW, 0.75, mark) :: Part
 		rim.Shape = Enum.PartType.Cylinder
-		lay(rim, centre - Vector3.yAxis * 0.05, r + 0.5, 0.1)
+		lay(rim, centre - Vector3.yAxis * 0.05, r, 0.1)
 		local fill = newPart("Part", FIRE, 0.25, mark) :: Part
 		fill.Shape = Enum.PartType.Cylinder
 		mark.fill = function(share: number)
@@ -441,7 +465,9 @@ function TrialController:Start()
 			return
 		end
 		local mine = owner == _player
-		if kind == "Strike" then
+		if kind == "Boundary" and mine then
+			drawBoundary(data :: Vector3)
+		elseif kind == "Strike" then
 			local strike = data :: Strike
 			if strike.dash then
 				tail(owner, strike)
@@ -467,6 +493,7 @@ function TrialController:Start()
 				_strike = nil
 				_ring:hide()
 				if kind == "Clear" then
+					drawBoundary(nil)
 					_message = nil
 				end
 			end
@@ -477,6 +504,13 @@ function TrialController:Start()
 		local now = Workspace:GetServerTimeNow()
 		drawMarks(now)
 		tick(now)
+		local deadline = number("TrialReturnAt")
+		if deadline then
+			edge.Enabled, cue.Visible = true, true
+			cue.TextColor3 = YELLOW
+			cue.Text = "Come back to the dragon! " .. math.max(0, -math.floor(now - deadline))
+			return
+		end
 		local name = _player:GetAttribute("TrialCue")
 		local entry = if type(name) == "string" then CUES[name] else nil
 		edge.Enabled = entry ~= nil and entry.edge == true
