@@ -518,8 +518,8 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 end
 
 -- Height of a ridden dragon this long before its feet touch, as DragonFlight works it out.
-local function riddenHeight(left: number): number
-	local fast, rate = ConfigDragon.Climb, ConfigDragon.ClimbEase
+local function riddenHeight(left: number, scale: number): number
+	local fast, rate = ConfigDragon.Climb * scale, ConfigDragon.ClimbEase / scale
 	local slow = (fast - 0.5) / rate
 	local late = math.log(1 + rate * slow / 0.5) / rate
 	return if left > late then slow + fast * (left - late) else 0.5 * (math.exp(rate * left) - 1) / rate
@@ -530,12 +530,13 @@ local function holdGiant(w: Whole, model: Model, root: BasePart, dt: number, air
 	local leaping = w.standing.leapAt < GIANT.LeapHold
 	local held = true
 	-- a ridden giant sinks slower and slower: it is close to the ground long before the touch-down
-	local close = left < math.huge and not wild and riddenHeight(left) < GIANT.ReachHeight * w.standing.unit
+	local scale = model:GetAttribute("FlightTimeScale") or 1
+	local close = left < math.huge and not wild and riddenHeight(left, scale) < GIANT.ReachHeight * w.standing.unit
 	if not airborne then
 		w.stood, w.floor, w.left = root.CFrame, nil, nil
 	elseif left < GIANT.ReachFrom * w.slow or close then
 		local place = model:GetAttribute("LandCF") :: CFrame?
-		w.floor = if wild and place then root.CFrame:Inverse() * place else CFrame.new(0, -riddenHeight(left), 0)
+		w.floor = if wild and place then root.CFrame:Inverse() * place else CFrame.new(0, -riddenHeight(left, scale), 0)
 		w.left = left
 	elseif leaping and w.stood then
 		w.floor, w.left = root.CFrame:Inverse() * w.stood, nil

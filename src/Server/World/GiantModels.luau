@@ -99,6 +99,11 @@ function Models.build(id: string, color: Color3, size: number): Model
 		template:SetAttribute("DragonScale", motion)
 		template:SetAttribute("FlightTimeScale", math.sqrt(motion / 1.08))
 		template:SetAttribute("BackHeight", back)
+		local v4 = template:GetAttribute("GiantV4")
+		local height = if v4 then field.saddle or back * 1.13 + 1.1 else back + 1.1
+		local forward = if v4 then field.forward or back * 0.42 else back * 0.06
+		template:SetAttribute("RiderHeight", height)
+		template:SetAttribute("RiderForward", forward)
 		templates[id] = template
 	end
 	return template:Clone()

@@ -200,11 +200,13 @@ end
 
 -- Height of a ridden dragon this long before its feet touch: the server lets it sink fast, then slower and slower.
 local function riddenHeight(left: number, grow: number?): number
-	if grow then return riddenHeight(left * math.sqrt(grow)) / grow end -- a giant in its small shape
-	local fast, ease = ConfigDragon.Climb, ConfigDragon.ClimbEase
+	local scale = if grow then math.sqrt(grow) else 1
+	left *= scale
+	local fast, ease = ConfigDragon.Climb * scale, ConfigDragon.ClimbEase / scale
 	local slow = (fast - 0.5) / ease
 	local late = math.log(1 + ease * slow / 0.5) / ease
-	return if left > late then slow + fast * (left - late) else 0.5 * (math.exp(ease * left) - 1) / ease
+	local height = if left > late then slow + fast * (left - late) else 0.5 * (math.exp(ease * left) - 1) / ease
+	return height / (grow or 1)
 end
 
 function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }

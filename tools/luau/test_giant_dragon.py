@@ -37,3 +37,35 @@ for act in ("Watch","Roar","Swipe","Sweep","Breath","Bow"):
         d.pose(m.CLOCK+t+i/10, False, home)
         assert np.isfinite([joint.p for joint in d.places().values()]).all()
     print(act,flush=True)
+
+# A mount is a fresh clone. Feed the rendered drive and server descent curve
+# to the actual rig, then compare seat against the deformed mesh.
+mount = m.load(str(path))
+mount.model.attr.update({k:a[k] for k in ("DragonScale","FlightTimeScale","RiderHeight","RiderForward","BackHeight","GiantV4")})
+mount.pose(m.CLOCK-1,False,m.mini.CF())
+mount.config["SeatForward"] = field["forward"]  # sample the skin at the giant saddle
+saddle = mount.saddle()
+cfg = dict(mount.config)
+cfg.update(Speed=field["speed"],Climb=cfg["Climb"]*slow,ClimbEase=cfg["ClimbEase"]/slow)
+ride = m.Ride(cfg,0)
+ride.velocity *= 0
+ride.altitude = cfg["Clearance"]
+up,side = [],[]
+fps = 30
+for i in range(18*fps):
+    t = i/fps
+    if i == 8*fps: ride.mode = "Land"
+    steer = [0,1,-1] if t<1.4 else [0,0,-1] if t<5 else [0,-1,-1] if t<5.5 else [0,0,0]
+    ride.step(steer,1/fps)
+    drive = m.mini.Table(velocity=m.mini.V3(ride.velocity+[0,ride.climb,0]),turn=0,left=ride.left())
+    mount.pose(m.CLOCK+t,ride.mode!="Ground",ride.cframe(),drive)
+    if i%10==0:
+        height, off = mount.sits(mount.skin(), saddle)
+        up.append(height)
+        side.append(off)
+assert ride.mode=="Ground" and ride.pos[1]<0.01
+print("Mounted through touchdown, seat min/max/side",min(up),max(up),max(side))
+# Top of the leather pad is just below the hips. Its bottom must intersect the back.
+gap = mount.config["PadDrop"] - m.HIPS_LOW
+assert 0 <= gap <= 0.3
+assert min(up) >= gap and max(up) < gap + field["pad"] and max(side)<0.3
