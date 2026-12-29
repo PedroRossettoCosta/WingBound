@@ -25,6 +25,7 @@ export type Air = {
 	turn: number, -- radians per second, + = to its left
 	push: number, -- how fast the speed grows, studs per second per second
 	yaw: number, pitch: number, roll: number, -- how the root itself is turned now (+ nose up, + right side up)
+	gaze: Vector3?, -- the point it looks at, measured from the root and turned with it (-Z ahead); nil = nothing special
 }
 type Soft = { x: number, v: number } -- a value that follows its goal without a jolt
 type Finger = { base: string, tip: string, close: CFrame, closeAxis: Vector3, closeBy: number, liftAxis: Vector3, late: number, share: number }

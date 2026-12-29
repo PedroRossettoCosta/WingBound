@@ -475,6 +475,12 @@ local function flightTurns(rig: BoneRig, model: Model, time: number, dt: number,
 	return turns
 end
 
+-- The point in the world a dragon looks at (a player's head), nil = nothing. Set it every frame while it lasts.
+local _gaze: { [Model]: Vector3 } = setmetatable({}, { __mode = "k" }) :: any
+function DragonRig.gaze(model: Model, point: Vector3?)
+	_gaze[model] = point :: any
+end
+
 -- Every bone of the 48, in the air and on the ground. The same for a wild and a ridden dragon.
 local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt: number, airborne: boolean, wild: number?, left: number, drive: Drive?)
 	local root = model.PrimaryPart
@@ -491,6 +497,8 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 		end
 	end
 	w.at, w.yaw, w.fresh = root.Position, yaw, false
+	local seen = _gaze[model]
+	local gaze = if seen then root.CFrame:PointToObjectSpace(seen) else nil
 	if airborne then
 		local since = w.since
 		if not since then
@@ -502,13 +510,14 @@ local function poseWhole(rig: BoneRig, w: Whole, model: Model, time: number, dt:
 			time = time, dt = dt, since = time - (since :: number), left = left,
 			velocity = w.velocity, speed = w.velocity.Magnitude, climb = w.velocity.Y, turn = w.turn, push = w.push,
 			yaw = yaw, pitch = math.asin(math.clamp(look.Y, -1, 1)), roll = math.asin(math.clamp(side.Y, -1, 1)),
+			gaze = gaze,
 		})
 	elseif w.since then
 		w.since, w.landed = nil, time
 	end
 	local air = rig.air
 	local stand = if air < 0.999
-		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed })
+		then DragonGround.pose(w.standing, { time = time, dt = dt, act = actPose(model, time, airborne), landed = time - w.landed, gaze = gaze })
 		else {}
 	for own, list in rig.bones do
 		local name = w.name[own]

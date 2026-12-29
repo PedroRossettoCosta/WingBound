@@ -10,6 +10,7 @@ export type Ground = {
 	time: number, dt: number,
 	act: DragonActs.Pose?, -- what DragonActs asks for now (crouch, landing, strikes, sleep ...), nil = idle
 	landed: number, -- seconds since the touch-down, math.huge if it did not just land
+	gaze: Vector3?, -- the point it looks at, measured from the root and turned with it (-Z ahead); nil = nothing special
 }
 export type State = { body: DragonFlight.Body }
 
