@@ -13,14 +13,12 @@ local PALETTE = ConfigWorld.Palette
 local BRIDGE = ConfigWorld.Bridge
 
 -- T-078 small parapet look constants (docs/art/parapet-look.md).
-local BEAM_WIDTH = 1.2
-local BEAM_THICKNESS = 1.4
-local STONE_TARGET_LENGTH = 2.25
+-- Beam width, thickness, stone length, bend and gap are read directly from ConfigParapet.
 local STONE_MIN_LENGTH = 2.0
 local STONE_MAX_LENGTH = 2.6
 local STONE_JOINT = 0.08
-local WORN_WIDTH = 0.55
 local WORN_THICKNESS = 0.05
+local WORN_LIFT = 0.02 -- raised 0.02 above deck top so surfaces never flicker, no collision
 local WORN_MARGIN = 0.2
 local GAP_LAMP_OFFSET = 6.0
 local GAP_FLAME_ABOVE = 0.5
@@ -518,7 +516,9 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 		if spanLen <= 0.2 then
 			return
 		end
-		local n = math.max(1, math.round(spanLen / STONE_TARGET_LENGTH))
+		local beamW, beamT = C.Width, C.Thickness
+		local wornW = math.min(0.55, beamW * 0.46)
+		local n = math.max(1, math.round(spanLen / C.StoneLength))
 		local avg = spanLen / n
 		-- Pair-shift adjacent lengths so sum == spanLen exactly and every stone stays inside [2.0, 2.6] when feasible.
 		local maxDelta = math.max(0, math.min(avg - (STONE_MIN_LENGTH + STONE_JOINT), (STONE_MAX_LENGTH + STONE_JOINT) - avg))
@@ -543,17 +543,17 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 			local chord = (b - a).Magnitude
 			local stoneLen = math.max(0.4, chord - STONE_JOINT)
 			-- Lower faces vary by up to 0.4; yaw is around local Y so all tops sit coplanar on the path line.
-			local thick = BEAM_THICKNESS - rng:NextNumber(0, dropMax)
+			local thick = beamT - rng:NextNumber(0, dropMax)
 			local yaw = math.rad(rng:NextNumber(-yawMaxDeg, yawMaxDeg))
 			local deckCf = cf * CFrame.Angles(0, yaw, 0) * CFrame.new(0, -thick * 0.5, 0)
-			local deck = part("Deck", Vector3.new(BEAM_WIDTH, thick, stoneLen), deckCf, PALETTE.StoneMid, Enum.Material.Slate, true)
+			local deck = part("Deck", Vector3.new(beamW, thick, stoneLen), deckCf, PALETTE.StoneMid, Enum.Material.Slate, true)
 			deck:AddTag("ParapetDeck")
 
 			local wornLen = math.max(0.2, stoneLen - WORN_MARGIN)
 			local worn = part(
 				"WornPath",
-				Vector3.new(WORN_WIDTH, WORN_THICKNESS, wornLen),
-				cf * CFrame.new(0, -WORN_THICKNESS * 0.5 + 0.01, 0),
+				Vector3.new(wornW, WORN_THICKNESS, wornLen),
+				cf * CFrame.new(0, -WORN_THICKNESS * 0.5 + WORN_LIFT, 0),
 				PALETTE.StoneLight,
 				Enum.Material.Slate,
 				false
@@ -563,56 +563,59 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 	end
 
 	local function buildOpenArch(stretchIdx: number, length: number, gap: number, gapLen: number)
-		-- Thin open arch (1.0 wide, never wider than the 1.2 deck), 2 wedges at each end + 1 keystone, no middle pier, no arch under a gap.
+		-- Thin open arch (never wider than the deck), 2 wedges at each end + 1 keystone, no middle pier, no arch under a gap.
+		local beamT = C.Thickness
+		local archW = math.min(1.0, math.max(0.4, C.Width - 0.2))
 		local hasGap = gap < length
 		local lenS = if hasGap then math.min(8, math.max(2.5, gap - 0.5)) else 8
 		local lenN = if hasGap then math.min(8, math.max(2.2, length - (gap + gapLen) - 0.2)) else 8
 
 		-- South haunch springing from stand i (local +Z tall back, local -Z thin tip -> Rz(pi)).
 		local cfS1 = Path.frame(stretchIdx, lenS * 0.5)
-		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenS),
-			cfS1 * CFrame.new(0, -BEAM_THICKNESS - 2.5, 0) * CFrame.Angles(0, 0, math.pi),
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(archW, 5, lenS),
+			cfS1 * CFrame.new(0, -beamT - 2.5, 0) * CFrame.Angles(0, 0, math.pi),
 			dark, Enum.Material.Cobblestone, false, false)
 		local lenS2 = lenS * 0.55
 		local cfS2 = Path.frame(stretchIdx, lenS2 * 0.5)
-		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenS2),
-			cfS2 * CFrame.new(0, -BEAM_THICKNESS - 6.8, 0) * CFrame.Angles(0, 0, math.pi),
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(archW, 5, lenS2),
+			cfS2 * CFrame.new(0, -beamT - 6.8, 0) * CFrame.Angles(0, 0, math.pi),
 			dark, Enum.Material.Cobblestone, false, false)
 
 		-- North haunch springing from stand i + 1 (local -Z tall back, local +Z thin tip -> Rx(pi)).
 		local cfN1 = Path.frame(stretchIdx, length - lenN * 0.5)
-		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenN),
-			cfN1 * CFrame.new(0, -BEAM_THICKNESS - 2.5, 0) * CFrame.Angles(math.pi, 0, 0),
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(archW, 5, lenN),
+			cfN1 * CFrame.new(0, -beamT - 2.5, 0) * CFrame.Angles(math.pi, 0, 0),
 			dark, Enum.Material.Cobblestone, false, false)
 		local lenN2 = lenN * 0.55
 		local cfN2 = Path.frame(stretchIdx, length - lenN2 * 0.5)
-		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(1.0, 5, lenN2),
-			cfN2 * CFrame.new(0, -BEAM_THICKNESS - 6.8, 0) * CFrame.Angles(math.pi, 0, 0),
+		WorldParts.wedge(ctx, parent, "ArchWedge", Vector3.new(archW, 5, lenN2),
+			cfN2 * CFrame.new(0, -beamT - 6.8, 0) * CFrame.Angles(math.pi, 0, 0),
 			dark, Enum.Material.Cobblestone, false, false)
 
 		-- Keystone centered under solid deck (never under a gap).
 		local keyD = if hasGap then math.min(gap - 2.0, 9.0) else length * 0.5
 		local cfK = Path.frame(stretchIdx, keyD)
-		part("ArchKeystone", Vector3.new(1.0, 1.2, 2.0),
-			cfK * CFrame.new(0, -BEAM_THICKNESS - 0.6, 0), dark, Enum.Material.Cobblestone, false)
+		part("ArchKeystone", Vector3.new(archW, 1.2, 2.0),
+			cfK * CFrame.new(0, -beamT - 0.6, 0), dark, Enum.Material.Cobblestone, false)
 	end
 
 	local function buildGapDetails(stretchIdx: number, gap: number, gapLen: number)
+		local beamW, beamT = C.Width, C.Thickness
 		local cfSouth = Path.frame(stretchIdx, gap)
 		local cfNorth = Path.frame(stretchIdx, gap + gapLen)
 
-		-- Two flush gold lips (1.2 x 0.15 x 0.4) marking the jump break.
-		part("Lip", Vector3.new(BEAM_WIDTH, 0.15, 0.4),
-			cfSouth * CFrame.new(0, -0.06, 0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
-		part("Lip", Vector3.new(BEAM_WIDTH, 0.15, 0.4),
-			cfNorth * CFrame.new(0, -0.06, -0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
+		-- Two gold lips (Width x 0.15 x 0.4) clearly above the +0.02 worn path (top ~+0.065, >=0.03 above worn path even on slopes).
+		part("Lip", Vector3.new(beamW, 0.15, 0.4),
+			cfSouth * CFrame.new(0, -0.01, 0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
+		part("Lip", Vector3.new(beamW, 0.15, 0.4),
+			cfNorth * CFrame.new(0, -0.01, -0.2), PALETTE.CheckpointGlow, Enum.Material.Neon, false)
 
-		-- One downward-biting rock wedge (1.2 x 2 x 1.5) per break side, strictly below deck height.
-		WorldParts.wedge(ctx, parent, "Break", Vector3.new(BEAM_WIDTH, 2.0, 1.5),
-			cfSouth * CFrame.new(0, -BEAM_THICKNESS - 1.0, 0.35) * CFrame.Angles(0, 0, math.pi),
+		-- One downward-biting rock wedge (Width x 2 x 1.5) per break side, strictly below deck height.
+		WorldParts.wedge(ctx, parent, "Break", Vector3.new(beamW, 2.0, 1.5),
+			cfSouth * CFrame.new(0, -beamT - 1.0, 0.35) * CFrame.Angles(0, 0, math.pi),
 			dark, Enum.Material.Rock, false, false)
-		WorldParts.wedge(ctx, parent, "Break", Vector3.new(BEAM_WIDTH, 2.0, 1.5),
-			cfNorth * CFrame.new(0, -BEAM_THICKNESS - 1.0, -0.35) * CFrame.Angles(math.pi, 0, 0),
+		WorldParts.wedge(ctx, parent, "Break", Vector3.new(beamW, 2.0, 1.5),
+			cfNorth * CFrame.new(0, -beamT - 1.0, -0.35) * CFrame.Angles(math.pi, 0, 0),
 			dark, Enum.Material.Rock, false, false)
 
 		-- Three tilted rock shards (0.5 x 1.2 x 0.8) hanging 2 to 5 studs below the break, shared between sides.
@@ -653,6 +656,7 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 	end
 
 	local function buildEdgeChipsAndMoss(stretchIdx: number, length: number, gap: number, gapLen: number)
+		local halfW = C.Width * 0.5
 		local chipCount = EDGE_CHIP_COUNTS[stretchIdx] or 6
 		for c = 1, chipCount do
 			local u = (c - 0.5 + rng:NextNumber(-0.3, 0.3)) / chipCount
@@ -667,7 +671,7 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 			local topDrop = rng:NextNumber(0.15, 0.50)
 			local cf = Path.frame(stretchIdx, d)
 			WorldParts.wedge(ctx, parent, "EdgeChip", Vector3.new(cw, ch, cl),
-				cf * CFrame.new(side * (BEAM_WIDTH * 0.5 + cw * 0.22), -(topDrop + ch * 0.5), 0)
+				cf * CFrame.new(side * (halfW + cw * 0.22), -(topDrop + ch * 0.5), 0)
 					* CFrame.Angles(math.pi, if side == 1 then 0 else math.pi, 0),
 				dark, Enum.Material.Rock, false, false)
 		end
@@ -684,7 +688,7 @@ local function buildWalls(ctx: WorldParts.BuilderContext, parent: Folder)
 			local topDrop = rng:NextNumber(0.14, 0.35)
 			local cf = Path.frame(stretchIdx, d)
 			part("Moss", Vector3.new(0.1, mh, ml),
-				cf * CFrame.new(side * (BEAM_WIDTH * 0.5 + 0.04), -(topDrop + mh * 0.5), 0),
+				cf * CFrame.new(side * (halfW + 0.04), -(topDrop + mh * 0.5), 0),
 				PALETTE.ForestMoss, Enum.Material.Grass, false)
 		end
 	end
