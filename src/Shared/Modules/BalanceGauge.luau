@@ -35,6 +35,7 @@ local function pill(parent: Instance, width: number, height: number, x: number, 
 	frame.Size = UDim2.fromOffset(width, height)
 	frame.BackgroundColor3 = color
 	frame.BorderSizePixel = 0
+	frame.ZIndex = 3 -- above wind streaks in the same screen
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = UDim.new(1, 0)
 	corner.Parent = frame
@@ -50,6 +51,7 @@ local function group(parent: Instance): Frame
 	local frame = Instance.new("Frame")
 	frame.BackgroundTransparency = 1
 	frame.Size = UDim2.fromScale(1, 1)
+	frame.ZIndex = 3
 	frame.Parent = parent
 	return frame
 end
@@ -75,6 +77,7 @@ local function chevron(list: { Piece }, parent: Instance, way: number, color: Co
 	holder.AnchorPoint = Vector2.new(0.5, 0.5)
 	holder.Size = UDim2.fromOffset(12, 18)
 	holder.BackgroundTransparency = 1
+	holder.ZIndex = 3
 	holder.Parent = parent
 	add(list, holder, 13, 5, 6, 5, color).Rotation = 40 * way
 	add(list, holder, 13, 5, 6, 13, color).Rotation = -40 * way
@@ -88,6 +91,21 @@ function BalanceGauge.new(parent: Instance): Gauge
 	root.Size = UDim2.fromOffset(G.Width, G.Height)
 	root.BackgroundTransparency = 1
 	root.Visible = false
+	root.ZIndex = 2
+
+	-- a dark backing that comes up with the wind, so streaks and hair behind do not cut the arc
+	local plate = Instance.new("Frame")
+	plate.AnchorPoint = Vector2.new(0.5, 0)
+	plate.Position = UDim2.fromOffset(G.Width / 2, 0)
+	plate.Size = UDim2.fromOffset(G.Width, G.PlateHeight)
+	plate.BackgroundColor3 = ConfigUI.Colors.Outline
+	plate.BackgroundTransparency = 1
+	plate.BorderSizePixel = 0
+	plate.ZIndex = 2
+	local plateCorner = Instance.new("UICorner")
+	plateCorner.CornerRadius = UDim.new(0, 26)
+	plateCorner.Parent = plate
+	plate.Parent = root
 
 	local centerX, pivotY = G.Width / 2, G.ArcTop + G.Radius
 	local function point(angle: number, radius: number): (number, number)
@@ -121,7 +139,7 @@ function BalanceGauge.new(parent: Instance): Gauge
 
 	local beadParts: { Piece } = {}
 	local bead = add(beadParts, root, G.Bead, G.Bead, centerX, G.ArcTop, Color3.new(1, 1, 1))
-	bead.ZIndex = 3
+	bead.ZIndex = 4
 
 	-- "steer this way", beside the bead
 	local steerParts: { Piece } = {}
@@ -262,6 +280,8 @@ function BalanceGauge.new(parent: Instance): Gauge
 		local loud = G.CalmOpacity + (1 - G.CalmOpacity) * attention
 		local clean = math.clamp(1 - (os.clock() - cleanAt) / G.CleanTime, 0, 1)
 
+		local backing = if gust ~= 0 then G.PlateOpacity else 0
+		plate.BackgroundTransparency = 1 - backing
 		fade(rail, loud * 0.8)
 		fade(home, math.max(loud, clean))
 		local x, y = point(value * span, G.Radius)
