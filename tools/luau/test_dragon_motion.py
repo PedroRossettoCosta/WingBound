@@ -35,6 +35,10 @@ def turn_of(q):
     return mini.cf_new(0, 0, 0, *q).r
 
 
+HIPS_LOW = 1.0  # the underside of the sitting rider's hips below the root (rider.py)
+HIPS = HIPS_LOW + 0.1  # what ConfigDragon.SeatHeight adds to the saddle
+
+
 class Dragon:
     def __init__(self, path, rig, service, config, like=""):
         raw = open(path, "rb").read()
@@ -57,7 +61,7 @@ class Dragon:
         dragons = {d["id"]: d["size"] for _, d in config["Dragons"].seq()}
         self.id = next((n for n in dragons if n in os.path.basename(path)), "Red")
         self.size = dragons[like or self.id]
-        seat = config["SeatHeight"][self.id] * self.size / dragons[self.id]
+        seat = (config["SeatHeight"][self.id] - HIPS) * self.size / dragons[self.id] + HIPS  # the rider does not grow
         self.scale = config["ModelScale"] * self.size  # as DragonRig.buildFromModel
         about = np.diag([-1.0, 1, -1])  # the files look to +z
         self.rig, self.config = rig, config
@@ -133,6 +137,28 @@ class Dragon:
 
     def seat(self):
         return self.rig["seat"](self.model)
+
+    def saddle(self):
+        """Places on the skin under the seated rider's hips, at rest: [(triangle's points, their shares)]."""
+        t, found = self.points[self.tris], []
+        a, b, c = t[:, 0], t[:, 1], t[:, 2]
+        whole = (b[:, 2] - c[:, 2]) * (a[:, 0] - c[:, 0]) + (c[:, 0] - b[:, 0]) * (a[:, 2] - c[:, 2])
+        whole = np.where(np.abs(whole) < 1e-9, np.inf, whole)
+        for x in (-0.3, 0.0, 0.3):
+            for z in (-0.3, 0.0, 0.3):
+                x0, z0 = x + 0.011, z - self.config["SeatForward"]
+                u = ((b[:, 2] - c[:, 2]) * (x0 - c[:, 0]) + (c[:, 0] - b[:, 0]) * (z0 - c[:, 2])) / whole
+                v = ((c[:, 2] - a[:, 2]) * (x0 - c[:, 0]) + (a[:, 0] - c[:, 0]) * (z0 - c[:, 2])) / whole
+                hit = np.where((u >= 0) & (v >= 0) & (u + v <= 1) & np.isfinite(whole) & (self.part[:] == 0))[0]
+                q = hit[(u[hit] * a[hit, 1] + v[hit] * b[hit, 1] + (1 - u[hit] - v[hit]) * c[hit, 1]).argmax()]
+                found.append((self.tris[q], np.array([u[q], v[q], 1 - u[q] - v[q]])))
+        return found
+
+    def sits(self, skin, saddle):
+        """How far the rider's hips are above the saddle now (below 0: in it), and how far off sideways or lengthways."""
+        seat = self.seat()
+        q = (np.array([share @ skin[t] for t, share in saddle]) - seat.p) @ seat.r
+        return -HIPS_LOW - float(np.median(q[:, 1])), float(np.hypot(q[:, 0].mean() - 0.011, q[:, 2].mean()))
 
 
 def load(path):
@@ -239,7 +265,7 @@ def scene(d, fps=60, before=0.0):
     d.player, d.touch = goal * mini.V3(0, 3, -17), land["Dive"] + before
     d.rig["gaze"](d.model, None)
     attr.update(SkyAt=CLOCK, SkyHome=home)
-    camera, last = d.shots["new"](goal, d.player, d.config["SeatHeight"][d.id], d.size,
+    camera, last = d.shots["new"](goal, d.player, d.config["TurnHeight"][d.id], d.size,
                                       lambda left: d.path["dive"](home, goal, began, left) if left > 0 else goal), None
     d.low = camera["low"].v
     for i in range(-round((before + WARM) * fps), round((land["Dive"] + land["Settle"]) * fps)):
@@ -325,6 +351,7 @@ def frames(d, clip, who, fps=60):
 # ---- measuring
 ACTS = ("Idle", "Crouch", "Roar", "Breath", "Swipe", "Sweep", "Sleep", "Watch", "Bow")
 STRIKES = ("Crouch", "Roar", "Breath", "Swipe", "Sweep")  # they last a tenth of a second: shown, not judged
+SEAT = -0.3, 0.3, 0.3  # studs: hips in the saddle, over it, aside of it
 JOINT, HEAD, STRETCH, GROUND, RIDER, SLIDE = 25.0, 0.5, 2.5, -0.15, 0.0, 0.9  # SLIDE: 0.8 after a ridden landing was accepted by the Lead Animator, 2026-12-28
 
 
@@ -350,6 +377,7 @@ def measure(job):
     a, b, rest = a[edges], b[edges], rest[edges]
     skin_part = np.repeat(d.part, 3)[edges] == 1
     wing = d.wing > 0.8
+    saddle, up, off = d.saddle() if who == "ridden" else None, [], 0.0
     fast, last, feet, height = {}, None, None, {"Head": [], "Chest": []}
     low, deep, near, slide, stretch = (9.0, 0), (9.0, 0, None), (9.0, 0), 0.0, {True: (0, 0, None), False: (0, 0, None)}
     for k, (t, cf, air, climb) in enumerate(acting(d, clip, fps) if who == "act" else frames(d, clip, who, fps)):
@@ -396,6 +424,9 @@ def measure(job):
             q = (q[wing] - seat.p) @ seat.r  # measured from the rider: a body 2 wide, 1 deep, 3.2 high
             gap = np.maximum(np.abs(q - [0, 0.4, 0]) - [1, 1.8, 0.5], 0)
             near = min(near, (float(np.linalg.norm(gap, axis=1).min()), t))
+            above, aside = d.sits(p, saddle)
+            up.append(above)
+            off = max(off, aside)
     top = max((v, n) for n, v in fast.items())
     swing = {n: np.ptp(np.array(h) - np.linspace(h[0], h[-1], len(h))) if h else 0 for n, h in height.items()}
     out, bad = [], []
@@ -413,6 +444,7 @@ def measure(job):
         note("lowest of all %.2f at %.2f s (%s)" % deep, deep[0] < GROUND * grown)
     if near[0] < 9:
         note("wing to rider %.2f at %.2f s" % near, near[0] <= RIDER)
+        note("hips over saddle %.2f to %.2f, aside %.2f" % (min(up), max(up), off), min(up) < SEAT[0] or max(up) > SEAT[1] or off > SEAT[2])
     if feet and slide:
         note("feet slide %.2f studs a second" % slide, slide > SLIDE * grown)
     for part, name in ((True, "wing"), (False, "body")):

@@ -68,13 +68,11 @@ def start():
 
 # ---- from here on inside Blender
 B = np.array([[1.0, 0, 0], [0, 0, -1.0], [0, 1.0, 0]])  # Roblox -> Blender axes
-RIDER = (  # a seated box rider, measured from its root: size, place, colour
+FIGURE = (  # a standing box figure's trunk and head, measured from its root: size, place, colour
     ((2, 2, 1), (0, 0, 0), (0.08, 0.2, 0.55)), ((1.2, 1.2, 1.2), (0, 1.6, 0), (0.8, 0.55, 0.4)),
-    ((0.9, 0.9, 2), (-0.8, -0.9, -0.8), (0.06, 0.06, 0.08)), ((0.9, 0.9, 2), (0.8, -0.9, -0.8), (0.06, 0.06, 0.08)),
-    ((0.8, 0.8, 1.9), (-1.35, 0.1, -0.7), (0.08, 0.2, 0.55)), ((0.8, 0.8, 1.9), (1.35, 0.1, -0.7), (0.08, 0.2, 0.55)),
 )
 
-PLAYER = RIDER[:2] + (((0.9, 2, 0.9), (-0.5, -2, 0), (0.06, 0.06, 0.08)), ((0.9, 2, 0.9), (0.5, -2, 0), (0.06, 0.06, 0.08)),
+PLAYER = FIGURE + (((0.9, 2, 0.9), (-0.5, -2, 0), (0.06, 0.06, 0.08)), ((0.9, 2, 0.9), (0.5, -2, 0), (0.06, 0.06, 0.08)),
                       ((0.8, 2, 0.8), (-1.45, 0, 0), (0.08, 0.2, 0.55)), ((0.8, 2, 0.8), (1.45, 0, 0), (0.08, 0.2, 0.55)))
 
 
@@ -82,6 +80,7 @@ def film(a):
     import bpy
     import test_dragon_motion as motion
     import test_parapet as gif
+    from rider import boxes as rider_boxes
     from mathutils import Matrix, Vector
 
     clip, who = a.clips, a.who
@@ -120,9 +119,10 @@ def film(a):
 
     cube = np.array([[x, y, z] for x in (-0.5, 0.5) for y in (-0.5, 0.5) for z in (-0.5, 0.5)])
     sides = [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)]
-    figure = PLAYER if whole else RIDER
-    rider = solid(np.concatenate([(cube * s + p) @ B.T for s, p, _ in figure]), [[i + 8 * k for i in f] for k in range(len(figure)) for f in sides],
-                  [c for _, _, c in figure], [k for k in range(len(figure)) for _ in sides])
+    # in the saddle: the body and pose the game shows (SADDLE_POSE in AnimController)
+    figure = [(s, np.eye(3), p, c) for s, p, c in PLAYER] if whole else [b[1:] for b in rider_boxes()]
+    rider = solid(np.concatenate([((cube * s) @ r.T + p) @ B.T for s, r, p, _ in figure]), [[i + 8 * k for i in f] for k in range(len(figure)) for f in sides],
+                  [f[3] for f in figure], [k for k in range(len(figure)) for _ in sides])
     rider.hide_render = who == "wild" and not whole
 
     shots, beats, last = [], [], None
