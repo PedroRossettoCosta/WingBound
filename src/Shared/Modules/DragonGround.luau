@@ -249,7 +249,7 @@ local function stand(s: State, leg: Leg, trunk: CFrame, p: DragonActs.Pose, time
 	-- sinking puts the heel down, stretching raises it
 	local far = (leg.ankle + move - hip).Magnitude - reach * 0.985
 	local sole = (leg.ankle - leg.toe).Magnitude
-	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(14) * p.drop * (if leg.front then 0.4 else 1)
+	local heel = math.clamp(far / sole, 0, 1) * G.HeelMost - rad(5) * p.drop * (if leg.front then 0.4 else 1)
 	local foot = CFrame.Angles(-heel, 0, 0)
 	local ankle = leg.toe + foot * (leg.ankle - leg.toe) + move + Vector3.new(0, math.max(0, heel) * 0.78 * unit, 0) -- the claws stay above the ground
 	-- still out of reach: the foot leaves the ground and hangs under the body, a little pulled up
