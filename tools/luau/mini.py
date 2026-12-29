@@ -646,6 +646,14 @@ def luafind(s, pat):
     return True if re.search(pat, s) else None  # only for patterns that mean the same in both
 
 
+def luamatch(s, pat):
+    """string.match, for patterns that mean the same in both: the captures, or the whole match."""
+    m = re.search(pat, s)
+    if not m:
+        return None
+    return m.groups() if len(m.groups()) > 1 else m.group(m.re.groups)
+
+
 def world(files):
     """files: {module name: path}. Returns require(name)."""
     cache = {}
@@ -680,7 +688,7 @@ def world(files):
          "math": Table({n: getattr(math, n) for n in "sin cos tan asin acos atan2 floor sqrt exp pi atan".split()}, huge=math.inf, rad=math.radians, deg=math.degrees,
                        abs=abs, min=min, max=max, clamp=lambda v, a, b: max(a, min(b, v)), sign=lambda v: (v > 0) - (v < 0)),
          "table": Table(insert=lambda t, v: t.__setitem__(sum(1 for _ in t.seq()) + 1, v), clone=lambda t: Table(t), freeze=lambda t: t),
-         "string": Table(find=luafind, sub=lambda s, a, b=None: s[a - 1:b]),
+         "string": Table(find=luafind, match=luamatch, sub=lambda s, a, b=None: s[a - 1:b]),
          "type": lambda v: "nil" if v is None else "boolean" if isinstance(v, bool) else "number" if isinstance(v, (int, float)) else "string" if isinstance(v, str) else "table" if isinstance(v, dict) else "userdata",
          "setmetatable": lambda t, m: t, "tostring": lambda v: str(v), "assert": lambda v, m=None: v if truth(v) else (_ for _ in ()).throw(RuntimeError(m))}
     return require, service
