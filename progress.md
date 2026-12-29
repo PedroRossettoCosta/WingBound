@@ -272,3 +272,4 @@ Four server-guided parapets, wind, wet footing, timed jumps and fading rain audi
 - 2026-12-28 T-057 round 3 2ac070f. Phone held Block persists through span until released. Guard poses, carry, 5-hit chains, rain and dragon clearances checked. Classic heavy head corner uncertain. White stones red X confirmed. See docs/qa/t057-r3/round3.md. Simulator restored, Play stopped.
 - 2026-12-28 T-057 final 3ce0bfd PASS. T-073 held Block clears on entry for F and touch. T-074 queued attacks, recovery and refused mash passed. Full opening crossing and three real F parries reached Trial. DEMO3 Edit, default simulator. See final section in docs/qa/t057-r3/round3.md.
 T-081 QA · DEMO4 03bacd8 · four stretches to Yard, phone final stretch, entry shortcuts and smoke checks in docs/qa/t081.md. Play stopped.
+T-096 DEMO5 8924406 · Black exits passed. Phone rune overlaps trial HUD and pressure prompt remains orange. See docs/qa/t096.md. Play stopped.
