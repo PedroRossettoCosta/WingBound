@@ -11,7 +11,8 @@ local Http = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local C = require(Shared.ConfigQuest)
-local Dragons = require(Shared.ConfigDragon).Dragons
+local D = require(Shared.ConfigDragon)
+local Dragons = D.Dragons
 local L = require(Shared.ConfigDragon).Landing
 local Net = require(Shared.Modules.Net)
 local Dragon = require(script.Parent.DragonService)
@@ -25,7 +26,7 @@ type Task = {
 	sleep: {number}?, grace: number?, -- Sneak
 }
 type Attempt = {
-	index: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
+	index: number, ring: number, leash: number, home: CFrame, center: Vector3, dragon: Model, hearts: number, phase: string,
 	position: Vector3, character: Model?, run: thread?, holding: number?, picked: number,
 	failed: boolean, practice: boolean, missed: number?, -- when the practice try went wrong
 	props: {Instance}, glow: Highlight,
@@ -86,6 +87,7 @@ local function glow(a: Attempt, color: Color3?)
 end
 
 local function face(a: Attempt)
+	if a.dragon:GetAttribute("BackHeight") then return end
 	local root = a.dragon.PrimaryPart
 	if not root then return end
 	local flat = (a.position - a.center) * FLAT
@@ -102,7 +104,7 @@ local function takeOff(dragon: Model, home: CFrame)
 end
 
 local function land(dragon: Model, goal: CFrame, owner: Player?): number
-	local at = workspace:GetServerTimeNow() + L.Dive
+	local at = workspace:GetServerTimeNow() + L.Dive * (dragon:GetAttribute("FlightTimeScale") or 1)
 	dragon:SetAttribute("LandCF", goal)
 	dragon:SetAttribute("LandFor", owner and owner.UserId)
 	dragon:SetAttribute("LandAt", at)
@@ -131,7 +133,7 @@ function Trial.clear(p: Player)
 	end
 	active[p] = nil
 	p:SetAttribute("TrialWarning", false)
-	for _, name in {"TrialReturnAt", "TrialCue", "TrialHearts", "TrialDone", "TrialGoal", "TrialCard", "TrialPractice"} do
+	for _, name in {"TrialView", "TrialReturnAt", "TrialCue", "TrialHearts", "TrialDone", "TrialGoal", "TrialCard", "TrialPractice"} do
 		p:SetAttribute(name, nil)
 	end
 	p:SetAttribute("TrialChoosing", false)
@@ -152,6 +154,9 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		local dragon = wild[value]
 		if not start or not dragon or busy[value] or (position - start.Position).Magnitude > C.ChooseRadius then return end
 		local home = dragon:GetPivot()
+		local ring = D.Fields[Dragons[value].id].ring
+		local marker = World.getMarker("DragonSpot" .. value)
+		if not marker then return end
 		local highlight = Instance.new("Highlight")
 		highlight.Name = "TrialGlow"
 		highlight.Enabled = false
@@ -160,7 +165,7 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		highlight.Parent = dragon
 		busy[value] = p
 		active[p] = {
-			index = value, home = home, center = home.Position, dragon = dragon, phase = "Approach",
+			index = value, ring = ring, leash = ring + C.LeashMargin, home = home, center = marker.Position, dragon = dragon, phase = "Approach",
 			hearts = (C.Trials :: any)[Dragons[value].id].hearts, position = position, character = nil,
 			run = nil, holding = nil, picked = os.clock(), failed = false, practice = false, props = {}, glow = highlight,
 			landAt = nil, roared = false,
@@ -168,7 +173,7 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 		takeOff(dragon, home)
 		refreshLabels()
 		p:SetAttribute("TrialChoosing", false)
-		p:SetAttribute("QuestTarget", home.Position)
+		p:SetAttribute("QuestTarget", marker.Position)
 		p:SetAttribute("QuestText", "Follow the " .. Dragons[value].id .. " dragon to its clearing.")
 	elseif a.phase == "Landing" then
 		if action == "SkipLanding" and a.landAt then
@@ -180,13 +185,13 @@ function Trial.input(p: Player, action: string, value: unknown, position: Vector
 	elseif a.phase == "Warning" then
 		if action == "Decline" then
 			Trial.clear(p)
-		elseif action == "Ready" and (position - a.center).Magnitude <= C.TrialRadius then
+		elseif action == "Ready" and ((position - a.center) * FLAT).Magnitude <= a.ring then
 			-- Keep the briefing visible until the trial HUD takes over on the next step.
 			a.phase = "Ready"
 		end
 	elseif action == "CancelBond" then
 		a.holding = nil
-	elseif action == "BeginBond" and a.phase == "Bond" and (position - a.center).Magnitude <= C.TrialRadius then
+	elseif action == "BeginBond" and a.phase == "Bond" and ((position - a.center) * FLAT).Magnitude <= a.ring then
 		a.holding = a.holding or os.clock()
 	end
 end
@@ -305,41 +310,44 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
 	a.strikeAt = at
 	showRemote:FireAllClients(owner, "Strike", {
-		at = at, lead = windup, hold = hold, window = window, dash = dash, attacker = a.dragon, from = a.center, to = a.position,
+		at = at, lead = windup, hold = hold, window = window, dash = dash, radius = a.ring, attacker = a.dragon, from = a.center, to = a.position,
 	})
-	local rest = CFrame.lookAt(a.center, a.center + forward)
-	local lunge = math.min(0.18, windup * 0.3)
-	local pull = windup - hold - lunge
-	local back = rest - forward * 2.5
-	if hold > 0 then
-		local release = windup - (window + C.Rhythm.HoldAt)
-		local stop = release - hold
-		tween(root, stop, {CFrame = root.CFrame:Lerp(back, stop / pull)}, Enum.EasingStyle.Linear)
-		task.delay(release, function()
-			if stopped() or not root.Parent or a.strikeAt ~= at then return end
-			tween(root, pull - stop, {CFrame = back}, Enum.EasingStyle.Linear)
-		end)
-	else
-		tween(root, pull, {CFrame = back}, Enum.EasingStyle.Sine)
-	end
-	task.delay(windup - lunge, function()
-		if stopped() or not root.Parent then return end
-		if not dash then
-			-- the claw lands where the player is now; a walk to the side does not dodge it
-			flat = (a.position - a.center) * FLAT
-			reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
-			forward = if flat.Magnitude > 0.1 then flat.Unit else forward
-			rest = CFrame.lookAt(a.center, a.center + forward)
+	-- Giants strike with the animated paw or tail. Their planted root stays beside the ring.
+	if not a.dragon:GetAttribute("BackHeight") then
+		local rest = CFrame.lookAt(a.center, a.center + forward)
+		local lunge = math.min(0.18, windup * 0.3)
+		local pull = windup - hold - lunge
+		local back = rest - forward * 2.5
+		if hold > 0 then
+			local release = windup - (window + C.Rhythm.HoldAt)
+			local stop = release - hold
+			tween(root, stop, {CFrame = root.CFrame:Lerp(back, stop / pull)}, Enum.EasingStyle.Linear)
+			task.delay(release, function()
+				if stopped() or not root.Parent or a.strikeAt ~= at then return end
+				tween(root, pull - stop, {CFrame = back}, Enum.EasingStyle.Linear)
+			end)
+		else
+			tween(root, pull, {CFrame = back}, Enum.EasingStyle.Sine)
 		end
-		tween(root, lunge, {CFrame = rest + forward * reach}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	end)
+		task.delay(windup - lunge, function()
+			if stopped() or not root.Parent then return end
+			if not dash then
+				-- the claw lands where the player is now; a walk to the side does not dodge it
+				flat = (a.position - a.center) * FLAT
+				reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
+				forward = if flat.Magnitude > 0.1 then flat.Unit else forward
+				rest = CFrame.lookAt(a.center, a.center + forward)
+			end
+			tween(root, lunge, {CFrame = rest + forward * reach}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		end)
+	end
 	task.delay(windup - 0.06, function()
 		if stopped() or not root.Parent then return end
 		local target = a.position
 		if dash then
 			-- tail: a low bar whips across the ground in front of the dragon
 			local pivot = CFrame.lookAt(a.center + Vector3.yAxis * 1.2, a.center + Vector3.yAxis * 1.2 + forward)
-			local length = C.TrialRadius + 4
+			local length = a.ring + 4
 			local bar = effectPart(Vector3.new(1.1, 1.1, length), pivot * CFrame.Angles(0, math.rad(80), 0) * CFrame.new(0, 0, -length / 2), color)
 			bar.Transparency = 0.25
 			task.spawn(function()
@@ -359,7 +367,8 @@ local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, 
 			end
 		end
 	end)
-	-- it stays on the player until the hit is decided; in a chain the next strike pulls it back instead
+	if a.dragon:GetAttribute("BackHeight") then return end
+	local rest = CFrame.lookAt(a.center, a.center + forward)
 	task.delay(windup + C.SwipeDelay + 0.04, function()
 		if root.Parent and not stopped() and a.strikeAt == at then tween(root, 0.25, {CFrame = rest}) end
 	end)
@@ -388,7 +397,7 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	local impact = os.clock() + windup
 	a.dragon:SetAttribute("ActHold", hold)
 	a.dragon:SetAttribute("ActWindow", window)
-	act(a.dragon, if dash then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
+	act(a.dragon, if dash and (windup >= 1.5 or not a.dragon:GetAttribute("BackHeight")) then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
 	glow(a, if dash then DASH_RED else BLUE)
 	local cancelled = false
 	strike(p, a, dash, windup, window, hold, function() return cancelled or not stillActive(a) end)
@@ -443,8 +452,8 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	return true
 end
 
-local function fireLimit(): number
-	return C.Leash - C.FireRadius - C.FireEscape
+local function fireLimit(a: Attempt): number
+	return a.leash - C.FireRadius - C.FireEscape
 end
 
 -- Fire circles that burn while the task goes on.
@@ -454,7 +463,7 @@ local function burn(p: Player, a: Attempt, count: number, windup: number): () ->
 		local offset = if i == 1 then Vector3.zero
 			else CFrame.Angles(0, rng:NextNumber(0, 2 * math.pi), 0).LookVector * C.FireRadius * rng:NextNumber(1.3, 1.9)
 		local aim = (a.position + offset - a.center) * FLAT
-		local limit = fireLimit()
+		local limit = fireLimit(a)
 		if aim.Magnitude > limit then aim = aim.Unit * limit end
 		points[i] = floorAt(a, a.center + aim)
 		fireball(a, points[i], windup)
@@ -519,7 +528,7 @@ function tasks.Attacks(p, a, t)
 	local done = 0
 	while done < t.count do
 		progress(p, a, done, t.count)
-		if distance(a, a.center) > C.TrialRadius then
+		if distance(a, a.center) > a.ring then
 			say(p, "Come closer to the dragon!")
 			coroutine.yield()
 			continue
@@ -626,7 +635,7 @@ function tasks.Fire(p, a, t)
 	local windup = t.windup or C.Windup
 	for i = 1, t.count do
 		-- The outer lane is an escape route, not a place to wait out every wave.
-		while distance(a, a.center) > fireLimit() do
+		while distance(a, a.center) > fireLimit(a) do
 			say(p, "Come closer to the dragon!")
 			coroutine.yield()
 		end
@@ -828,7 +837,8 @@ local function begin(p: Player, a: Attempt)
 	p:SetAttribute("TrialHearts", a.hearts)
 	p:SetAttribute("TrialWarning", false)
 	a.phase = "Run"
-	showRemote:FireClient(p, p, "Boundary", a.center)
+	showRemote:FireClient(p, p, "Boundary", {center = a.center, leash = a.leash})
+	if D.Fields[Dragons[a.index].id].back then p:SetAttribute("TrialView", a.home.Position) end
 	a.run = coroutine.create(function()
 		act(a.dragon, "Roar", workspace:GetServerTimeNow() + 0.6, 0.6)
 		say(p, trial.title)
@@ -863,12 +873,12 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		return nil
 	end
 	a.position, a.character = position, character
-	local away = (position - a.center).Magnitude
+	local away = distance(a, a.center)
 	if a.sampleFire then a.sampleFire() end
 	if a.phase == "Run" or a.phase == "Bond" then
 		-- Use the same horizontal plane as the fire marks. Suspend the task
 		-- outside so a timeout cannot stack with an attack or advance a wave.
-		if distance(a, a.center) > C.Leash then
+		if distance(a, a.center) > a.leash then
 			a.holding = nil
 			p:SetAttribute("BondReady", false)
 			local now = workspace:GetServerTimeNow()
@@ -893,13 +903,13 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 		end
 	end
 	if a.phase == "Approach" then
-		if away > C.TrialRadius then
+		if away > a.ring then
 			if os.clock() - a.picked > C.ApproachTimeout then Trial.clear(p) end
 			return nil
 		end
 		if not a.landAt then
 			local flat = (position - a.center) * FLAT
-			local goal = if flat.Magnitude > 1 then CFrame.lookAt(a.center, a.center + flat) else a.home
+			local goal = if a.dragon:GetAttribute("BackHeight") then a.home elseif flat.Magnitude > 1 then CFrame.lookAt(a.center, a.center + flat) else a.home
 			a.dragon:PivotTo(goal)
 			a.landAt = land(a.dragon, goal, p)
 			a.phase = "Landing"
@@ -918,7 +928,7 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			a.phase = "Approach" -- the card opens as soon as the player is close, which is normally right now
 		end
 	elseif a.phase == "Warning" then
-		if away > C.TrialRadius then
+		if away > a.ring then
 			a.phase = "Approach"
 			p:SetAttribute("TrialWarning", false)
 		end
@@ -937,12 +947,24 @@ function Trial.step(p: Player, character: Model, position: Vector3): string?
 			act(a.dragon, "Bow")
 		end
 	elseif a.phase == "Bond" then
-		local close = away <= C.TrialRadius
+		local close = away <= a.ring
 		p:SetAttribute("BondReady", close)
 		p:SetAttribute("QuestText", if close then "Hold to bond with your dragon" else "Move closer to your dragon")
 		if not close then a.holding = nil end
 		if a.holding and os.clock() - a.holding >= C.BondSeconds then
 			Dragon.giveDragon(p, Dragons[a.index].id)
+			if a.dragon:GetAttribute("BackHeight") then
+				wild[a.index] = nil
+				a.dragon:Destroy() -- leave room for the ridden model
+				local index = a.index
+				task.delay(C.WildReturn, function()
+					local spot = World.getMarker("DragonSpot" .. index)
+					if spot and not busy[index] and not wild[index] then
+						wild[index] = Dragon.spawnWild(Dragons[index].id, spot)
+						refreshLabels()
+					end
+				end)
+			end
 			return "Bonded"
 		end
 	end
@@ -954,8 +976,7 @@ local function roll()
 	for index, dragon in Dragons do
 		if busy[index] then continue end
 		local spot = World.getMarker("DragonSpot" .. index)
-		local here = spot ~= nil and ((C.ShowAllInStudio and RunService:IsStudio())
-			or rng:NextNumber() < (C.Trials :: any)[dragon.id].chance)
+		local here = spot ~= nil
 		local current = wild[index]
 		if here and spot and not current then
 			wild[index] = Dragon.spawnWild(dragon.id, spot)

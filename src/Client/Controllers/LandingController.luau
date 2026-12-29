@@ -127,7 +127,7 @@ end
 local function look(dragon: Model, now: number)
 	local landAt = dragon:GetAttribute("LandAt")
 	local id = dragon:GetAttribute("LandFor")
-	local who = if type(landAt) == "number" and type(id) == "number" and now < landAt + L.Settle then Players:GetPlayerByUserId(id) else nil
+	local who = if type(landAt) == "number" and type(id) == "number" and (now < landAt + L.Settle or dragon:GetAttribute("BackHeight")) then Players:GetPlayerByUserId(id) else nil
 	local head = who and who.Character and who.Character:FindFirstChild("Head")
 	Rig.gaze(dragon, if head and head:IsA("BasePart") then head.Position else nil)
 end
@@ -141,6 +141,7 @@ local function fly(dragon: Model, now: number)
 		clearFlight(dragon)
 		return
 	end
+	local scale = dragon:GetAttribute("FlightTimeScale")
 	if type(landAt) == "number" and typeof(goal) == "CFrame" then
 		local left = landAt - now
 		if left <= 0 then
@@ -159,13 +160,17 @@ local function fly(dragon: Model, now: number)
 		local flight: Flight = flights[dragon] or { home = home }
 		flights[dragon] = flight
 		-- choosing the dive takes some frames; until then it circles on, which is also how the dive begins
-		if flight.ready ~= landAt and Path.prepare(home, goal, landAt - L.Dive - skyAt) then flight.ready = landAt end
-		root.CFrame = if flight.ready == landAt then Path.dive(home, goal, landAt - L.Dive - skyAt, left) else Path.sky(home, now - skyAt)
+		if type(scale) == "number" then
+			root.CFrame = Path.giant(home, now - skyAt, scale, left)
+		else
+			if flight.ready ~= landAt and Path.prepare(home, goal, landAt - L.Dive - skyAt) then flight.ready = landAt end
+			root.CFrame = if flight.ready == landAt then Path.dive(home, goal, landAt - L.Dive - skyAt, left) else Path.sky(home, now - skyAt)
+		end
 		dragon:SetAttribute("Airborne", left > L.LegsOut)
 		announce(dragon, flight, goal, left)
 	else
 		flights[dragon] = flights[dragon] or { home = home }
-		root.CFrame = Path.sky(home, now - skyAt)
+		root.CFrame = if type(scale) == "number" then Path.giant(home, now - skyAt, scale, nil) else Path.sky(home, now - skyAt)
 		dragon:SetAttribute("Airborne", true)
 	end
 end
@@ -297,24 +302,34 @@ local function film(dt: number)
 	end
 	local id = tostring(s.dragon:GetAttribute("DragonId"))
 	local size = sizeOf(s.dragon)
-	local shots = s.shots
-	if not shots then
-		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
-		if typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return end
-		-- the flight first, then the place to film it from: a little every frame, the camera waits where it is
-		local flight = flights[s.dragon]
-		if not flight or flight.ready ~= s.landAt then return end
-		local search = s.search or Shots.start(s.goal, function(left: number): CFrame
-			return if left <= 0 then s.goal else Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
-		end)
-		s.search = search
-		if not Shots.search(search) then return end
-		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, search, function(eye: Vector3): boolean
-			return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
-		end)
-		s.shots = shots
+	local height = s.dragon:GetAttribute("BackHeight")
+	local v: Shots.View
+	if type(height) == "number" then
+		local center = s.dragon:GetAttribute("RingCenter") :: Vector3
+		local out = (center - s.goal.Position).Unit
+		local eye = center + out * (height * 1.6) + Vector3.yAxis * 7
+		local aim = s.dragon:GetPivot().Position + Vector3.yAxis * height * 0.85
+		v = {eye = eye, aim = aim, shot = 3, fov = 75}
+	else
+		local shots = s.shots
+		if not shots then
+			local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
+			if typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return end
+			-- the flight first, then the place to film it from: a little every frame, the camera waits where it is
+			local flight = flights[s.dragon]
+			if not flight or flight.ready ~= s.landAt then return end
+			local search = s.search or Shots.start(s.goal, function(left: number): CFrame
+				return if left <= 0 then s.goal else Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+			end)
+			s.search = search
+			if not Shots.search(search) then return end
+			shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, search, function(eye: Vector3): boolean
+				return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
+			end)
+			s.shots = shots
+		end
+		v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
 	end
-	local v = Shots.view(shots, -after, s.dragon:GetPivot(), dt)
 	-- the lens stays out of cliffs and trees: seen from the player, in the last shot from the dragon's face
 	local ignore: { Instance } = { character, s.dragon }
 	local subject = if v.shot == 3 then v.aim else body.Position + Vector3.yAxis * 1.5
@@ -334,7 +349,7 @@ local function film(dt: number)
 	camera.CFrame = view
 	camera.FieldOfView = v.fov
 
-	if not s.passed and -after <= L.PassAt then -- it sweeps by: the air hits the ground around the player
+	if not s.passed and -after <= L.PassAt * (s.dragon:GetAttribute("FlightTimeScale") or 1) then -- it sweeps by: the air hits the ground around the player
 		s.passed = true
 		dust(CFrame.new(body.Position.X, s.goal.Position.Y, body.Position.Z), size, 34, 1.3, 0):Emit(L.PassDust)
 		shake(L.PassShake)

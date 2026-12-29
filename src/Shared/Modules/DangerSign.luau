@@ -138,7 +138,7 @@ local function headTop(model: Instance): Vector3?
 		return head.Position + Vector3.yAxis * (head.Size.Y / 2 + D.Gap)
 	end
 	if head and head:IsA("Attachment") then
-		return head.WorldPosition + Vector3.yAxis * D.Gap
+		return head.TransformedWorldCFrame.Position + Vector3.yAxis * D.Gap
 	end
 	if model:IsA("Model") then
 		local box, size = model:GetBoundingBox()

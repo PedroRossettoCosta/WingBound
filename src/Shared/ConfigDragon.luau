@@ -9,6 +9,18 @@ return {
 		{ id = "White", size = 1.16, color = Color3.fromRGB(238, 247, 255), difficulty = 3 },
 		{ id = "Black", size = 1.24, color = Color3.fromRGB(28, 20, 39), difficulty = 3 },
 	},
+	-- Set assetId to the uploaded Roblox model id. Zero uses the existing
+	-- DragonModels template. Keep the ring order aligned with Dragons above.
+	Fields = {
+		Brown = {motion = 3.69, assetId = 0, neckRatio = 5.495/7.419, back = 16, ring = 17, stand = 20, speed = 67, zoom = 75},
+		Green = {ring = 20}, Navy = {ring = 23},
+		Red = {motion = 6.68, assetId = 0, neckRatio = 5.95/7.581, back = 29, ring = 26, stand = 36, speed = 90, zoom = 75},
+		White = {ring = 28},
+		Black = {motion = 8.3, saddle = 41.7, pad = 2.4, forward = 15, assetId = 0, chestRatio = 31.51/35.93, neckRatio = 7.341/10.153, back = 36, ring = 30, stand = 40, speed = 100, zoom = 90},
+	} :: {[string]: {ring: number, motion: number?, saddle: number?, pad: number?, forward: number?, assetId: number?, chestRatio: number?, neckRatio: number?, back: number?, stand: number?, speed: number?, zoom: number?}},
+	FightCamera = {back = 16, tilt = 12, fov = 75},
+	StandAngle = 40,
+	GiantFrom = 2, -- a dragon larger than this moves as a giant: slower by the root of its size, with its own leap and landing (DragonGround, DragonRig)
 	ModelScale = 0.58, -- uploaded models: the saddle lands at the rider height the flight code uses
 	-- Rider's root on the uploaded models, measured from their backs: height and studs toward the head.
 	SeatForward = 0.8,
@@ -18,7 +30,7 @@ return {
 	TurnHeight = table.freeze({ Brown = 5.5, Green = 5.15, Navy = 5.6, Red = 6.6, White = 7.8, Black = 8.8 }) :: { [string]: number },
 	PoseDistance = 240,
 	-- How often a dragon is posed (DragonRig.due): studs from the camera at size 1, and times a second. Nearer than Near: every frame.
-	Detail = table.freeze({ Near = 70, Middle = 130, MiddleRate = 30, FarRate = 12, HiddenRate = 6 }),
+	Detail = table.freeze({ Near = 150, Middle = 240, MiddleRate = 12, FarRate = 12, HiddenRate = 10 }),
 	Speed = 36,
 	Climb = 18,
 	Clearance = 20,
@@ -145,6 +157,9 @@ return {
 	RemountDelay = 1,
 	Saddle = 5,
 	Zoom = 20,
+	PadDrop = 1.1,
+	GiantZoomMin = 30, GiantZoomMax = 150,
+	RiderCloseTime = 3, RiderPullback = 1.2,
 	BreathCooldown = 20,
 	BreathDamage = 30,
 	BreathRange = 42,

@@ -12,6 +12,9 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
+local fight = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ConfigDragon")).FightCamera
+local savedFov: number? = nil
+
 local RENDER_STEP_NAME = "WB_ShiftLock"
 local TOGGLE_KEY = Enum.KeyCode.CapsLock
 
@@ -30,10 +33,29 @@ local function step()
 		UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	end
 	local character = _player.Character
+	local camera = Workspace.CurrentCamera
+	local target = _player:GetAttribute("TrialView")
+	if camera and savedFov and (not character or typeof(target) ~= "Vector3") then
+		camera.FieldOfView = savedFov
+		camera.CameraType = Enum.CameraType.Custom
+		savedFov = nil
+	end
 	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not root or not root:IsA("BasePart") or humanoid.Health <= 0 then
 		return
+	end
+
+	if camera and typeof(target) == "Vector3" then
+		local flat = (target - root.Position) * Vector3.new(1, 0, 1)
+		if flat.Magnitude > 0.1 then
+			savedFov = savedFov or camera.FieldOfView
+			camera.CameraType = Enum.CameraType.Scriptable
+			camera.FieldOfView = fight.fov
+			local focus = root.Position + Vector3.yAxis * 2
+			camera.CFrame = CFrame.lookAt(focus - flat.Unit * fight.back, focus) * CFrame.Angles(math.rad(fight.tilt), 0, 0)
+			camera.Focus = CFrame.new(focus)
+		end
 	end
 
 	if _player:GetAttribute("Balancing") then

@@ -3,7 +3,7 @@ local Players = game:GetService("Players")
 local Tags = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local C = require(Shared:WaitForChild("ConfigDragon"))
-local Rig = require(Shared:WaitForChild("Modules"):WaitForChild("DragonRig"))
+local Models = require(script.Parent.Parent:WaitForChild("World"):WaitForChild("GiantModels"))
 local Combat = require(script.Parent.CombatService)
 local Net = require(Shared.Modules.Net)
 local staggerDuration = require(Shared.Config).Combat.WINDUP_STAGGER
@@ -53,7 +53,7 @@ moveRemote.Name = "DragonMove"
 type Ride = {
 	root: BasePart, hum: Humanoid, dragon: Model, params: RaycastParams,
 	pos: Vector3, facing: Vector3, input: Vector3, velocity: Vector3,
-	last: number, mode: string, offset: number, forward: number, altitude: number,
+	speed: number, scale: number, last: number, mode: string, offset: number, forward: number, altitude: number,
 	landingY: number?, -- valid touchdown surface for client animation only
 	climb: number, floor: number?, -- vertical speed, smoothed ground height
 	clock: number, unsent: number, -- seconds of flight simulated, seconds since the last position was sent
@@ -78,10 +78,17 @@ local function variant(id: string)
 	error("Unknown dragon " .. id)
 end
 
-function Service.spawnWild(id: string, cf: CFrame): Model
+function Service.spawnWild(id: string, cf: CFrame, ridden: boolean?): Model
 	local entry = variant(id)
-	local model = Rig.build(entry.color, entry.size, id)
+	local model = Models.build(id, entry.color, entry.size)
 	model:SetAttribute("DragonId", id)
+	local stand = C.Fields[id].stand
+	if stand and not ridden then
+		local chest = model:FindFirstChild("Chest", true)
+		local z = if chest and chest:IsA("Bone") then model:GetPivot():PointToObjectSpace(chest.WorldPosition).Z else 0
+		model:SetAttribute("RingCenter", cf.Position)
+		cf = cf * CFrame.new(0,0,stand) * CFrame.Angles(0,math.rad(C.StandAngle),0) * CFrame.new(0,0,-z)
+	end
 	model:PivotTo(cf)
 	model.Parent = workspace
 	Tags:AddTag(model, "WingDragon")
@@ -100,6 +107,11 @@ function Service.dismount(player: Player)
 	if r.death then r.death:Disconnect() end
 	r.dragon:Destroy()
 	if r.root.Parent then
+		if r.scale > 1 and r.mode == "Ground" and r.hum.Health > 0 then
+			-- The rider was more than a house above the landing point.
+			local feet = r.pos + Vector3.yAxis * (r.hum.HipHeight + r.root.Size.Y / 2)
+			r.root.CFrame = CFrame.lookAt(feet, feet + r.facing)
+		end
 		r.root.Anchored = false
 		r.root.AssemblyLinearVelocity = Vector3.zero
 	end
@@ -162,17 +174,19 @@ function Service.mount(player: Player): boolean
 	params.RespectCanCollide = true
 	local hit = ground(root.Position, hum.HipHeight + root.Size.Y + 2, params)
 	if not hit or hit.Normal.Y < 0.65 or constrain(hit.Position) ~= hit.Position then return false end
-	local height = C.Saddle * variant(id).size
+	local field = C.Fields[id]
+	local height = field.saddle or (if field.back then field.back * 1.13 + 1.1 else C.Saddle * variant(id).size)
 	if workspace:Raycast(hit.Position + Vector3.yAxis, Vector3.yAxis * (height + 2), params) then return false end
 	local facing = root.CFrame.LookVector * Vector3.new(1,0,1)
 	if facing.Magnitude < 0.01 then return false end
-	local dragon = Service.spawnWild(id, CFrame.new(hit.Position))
+	local dragon = Service.spawnWild(id, CFrame.new(hit.Position), true)
 	params.FilterDescendantsInstances = {char, dragon}
 	params:AddToFilter(Tags:GetTagged("DragonPass")) -- invisible walls for people on foot
 	local r: Ride = {
 		root = root, hum = hum, dragon = dragon, params = params,
 		pos = hit.Position, facing = facing.Unit, input = Vector3.zero, velocity = Vector3.zero,
 		last = -math.huge, mode = "Ground",
+		speed = field.speed or C.Speed, scale = dragon:GetAttribute("FlightTimeScale") or 1,
 		offset = (dragon:GetAttribute("RiderHeight") or height) :: number,
 		forward = (dragon:GetAttribute("RiderForward") or 0) :: number,
 		altitude = hit.Position.Y + C.Clearance, rotate = hum.AutoRotate, death = nil,
@@ -307,10 +321,10 @@ local function step(player: Player, r: Ride, dt: number)
 	if steer.Y ~= 0 then
 		if r.mode == "Land" then mode(player, r, "Fly") end
 		-- where the climb runs out once the button is released
-		r.altitude = math.clamp(r.pos.Y + r.climb / C.ClimbEase, lower.Y, upper.Y)
+		r.altitude = math.clamp(r.pos.Y + r.climb * r.scale / C.ClimbEase, lower.Y, upper.Y)
 	end
 	local horizontal = Vector3.new(steer.X, 0, steer.Z)
-	r.velocity = r.velocity:Lerp(horizontal * C.Speed, 1 - math.exp(-C.Accel * dt))
+	r.velocity = r.velocity:Lerp(horizontal * r.speed, 1 - math.exp(-C.Accel * dt))
 	local travel = r.velocity * dt
 	local assist = r.mode == "Fly" and steer.Y == 0 and horizontal.Magnitude > 0.1
 	local pad = landingPoint
@@ -362,8 +376,8 @@ local function step(player: Player, r: Ride, dt: number)
 	end
 	-- Climb speed eases in and out instead of switching between up, still and down.
 	local left = goal - pos.Y
-	local fastest = C.Climb * (if steer.Y ~= 0 then math.abs(steer.Y) else 1)
-	local wanted = math.clamp(left * C.ClimbEase + math.sign(left) * 0.5, -fastest, fastest)
+	local fastest = C.Climb * r.scale * (if steer.Y ~= 0 then math.abs(steer.Y) else 1)
+	local wanted = math.clamp(left * C.ClimbEase / r.scale + math.sign(left) * 0.5, -fastest, fastest)
 	r.climb += (wanted - r.climb) * (1 - math.exp(-C.ClimbAccel * dt))
 	local dy = r.climb * dt
 	if left == 0 or (dy * left > 0 and math.abs(dy) >= math.abs(left)) then
@@ -375,8 +389,8 @@ local function step(player: Player, r: Ride, dt: number)
 		r.climb = 0
 	end
 	local displacement = pos + Vector3.yAxis * dy - r.pos
-	if displacement.Magnitude > C.Speed * dt then
-		displacement = displacement.Unit * C.Speed * dt
+	if displacement.Magnitude > r.speed * dt then
+		displacement = displacement.Unit * r.speed * dt
 	end
 	r.pos = constrain(r.pos + displacement)
 	if landing and math.abs(goal - r.pos.Y) < 0.01 then
