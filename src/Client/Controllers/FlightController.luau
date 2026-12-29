@@ -23,13 +23,27 @@ type Ride = {
 	last: CFrame?,
 	drive: Rig.Drive,
 	saddle: CFrame?,
+	landingY: number?,
 }
 local tracks: {[Model]: Ride} = {}
 local localRoot: BasePart? = nil
 local localSeat = CFrame.identity
 
 local function newRide(): Ride
-	return {track = RideTrack.new(), last = nil, saddle = nil, drive = {velocity = Vector3.zero, turn = 0}}
+	return {
+		track = RideTrack.new(), last = nil, saddle = nil, landingY = nil,
+		drive = {velocity = Vector3.zero, turn = 0, left = nil},
+	}
+end
+
+-- Use the rendered height above the server's landing surface. Descent is
+-- capped at Climb until the last few studs, where ClimbEase slows the feet.
+local function touchdown(y: number, landingY: number?): number?
+	if not landingY then return nil end
+	local height = math.max(0, y - landingY)
+	local ease, fast = C.ClimbEase, C.Climb
+	local slow = (fast - 0.5) / ease
+	return math.max(0, height - slow) / fast + math.log(1 + ease * math.min(height, slow) / 0.5) / ease
 end
 
 local function sampleRide(ride: Ride, dt: number): CFrame?
@@ -39,6 +53,7 @@ local function sampleRide(ride: Ride, dt: number): CFrame?
 	local last = ride.last
 	ride.last = cf
 	local drive = ride.drive
+	drive.left = touchdown(cf.Position.Y, ride.landingY)
 	-- Differentiate the smoothed playback, never the replicated part or the
 	-- bobbing saddle. DragonRig filters the result. Ignore playback resets.
 	if last and play and dt > 0 and math.abs((ride.track.play or play) - play) < C.Playback.Snap then
@@ -134,14 +149,19 @@ function Controller:Start()
 	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
 	remote.OnClientEvent:Connect(flame)
 	local moveRemote = Shared:WaitForChild("DragonMove") :: UnreliableRemoteEvent
-	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number)
+	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number, landingY: number?)
 		if not dragon or not dragon.Parent then return end -- not streamed in here
 		local ride = tracks[dragon]
 		if not ride then
 			ride = newRide()
 			tracks[dragon] = ride
 		end
+		-- Reject stale landing targets along with stale movement packets.
+		local samples = ride.track.samples
+		local last = samples[#samples]
+		if last and t <= last.t then return end
 		RideTrack.push(ride.track, t, pos, yaw)
+		ride.landingY = landingY
 	end)
 	Run:BindToRenderStep(RIDE_STEP, Enum.RenderPriority.Camera.Value - 1, showRides)
 	Run:BindToRenderStep("WB_RiderSeat", Enum.RenderPriority.Camera.Value + 1, seatLocalRider)

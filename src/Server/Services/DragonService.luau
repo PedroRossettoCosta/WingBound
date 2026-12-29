@@ -54,6 +54,7 @@ type Ride = {
 	root: BasePart, hum: Humanoid, dragon: Model, params: RaycastParams,
 	pos: Vector3, facing: Vector3, input: Vector3, velocity: Vector3,
 	last: number, mode: string, offset: number, forward: number, altitude: number,
+	landingY: number?, -- valid touchdown surface for client animation only
 	climb: number, floor: number?, -- vertical speed, smoothed ground height
 	clock: number, unsent: number, -- seconds of flight simulated, seconds since the last position was sent
 	death: RBXScriptConnection?, rotate: boolean,
@@ -118,6 +119,7 @@ end
 
 local function mode(player: Player, r: Ride, value: string)
 	r.mode = value
+	r.landingY = nil
 	r.dragon:SetAttribute("Airborne", value ~= "Ground")
 	player:SetAttribute("FlightMode", value)
 end
@@ -130,7 +132,7 @@ end
 
 local function publish(r: Ride)
 	r.unsent = 0
-	moveRemote:FireAllClients(r.dragon, r.clock, r.pos, math.atan2(-r.facing.X, -r.facing.Z))
+	moveRemote:FireAllClients(r.dragon, r.clock, r.pos, math.atan2(-r.facing.X, -r.facing.Z), r.landingY)
 end
 
 local function ground(origin: Vector3, depth: number, params: RaycastParams): RaycastResult?
@@ -173,7 +175,7 @@ function Service.mount(player: Player): boolean
 		offset = (dragon:GetAttribute("RiderHeight") or height) :: number,
 		forward = (dragon:GetAttribute("RiderForward") or 0) :: number,
 		altitude = hit.Position.Y + C.Clearance, rotate = hum.AutoRotate, death = nil,
-		climb = 0, floor = nil, clock = 0, unsent = 0,
+		climb = 0, floor = nil, landingY = nil, clock = 0, unsent = 0,
 	}
 	dragon:SetAttribute("Rider", player.UserId)
 	rides[player] = r
@@ -340,6 +342,7 @@ local function step(player: Player, r: Ride, dt: number)
 	local landing = r.mode == "Land" and floor and floor.Normal.Y >= 0.65
 		and floor.Position.Y >= lower.Y
 	-- Ground to keep clear of: here and a bit ahead. It rises at once and sinks slowly, so bumps do not shake the ride.
+	r.landingY = if landing and floor then floor.Position.Y else nil
 	local height = if floor then floor.Position.Y else nil
 	if r.mode == "Fly" then
 		local front = ground(pos + r.velocity * C.FloorAhead + Vector3.yAxis * r.offset, C.ProbeDepth, r.params)
