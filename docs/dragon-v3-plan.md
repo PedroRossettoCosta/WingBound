@@ -76,3 +76,5 @@ Pedro: "also in the animation before the test", "it is not good enough". This is
 - **T-090:** done and merged: `python tools/luau/check_names.py` before every push; the demo branch and both dragon branches are clean.
 - **T-089 film 2 (9edc2cf):** Art Director accepts all but one point: at the touch-down the player looks bigger than the dragon (wanted: player 25-30% of the frame height, dragon's head clearly above). Pine and ground faults fixed. Take-off still open. Watch in Studio: hitch when the dive starts.
 - **T-083:** round 1 of Red V3 rendered, 3D Artist still correcting (short legs, broken-looking elbow, stuck-on chest plates seen by the Producer); not yet with the Art Director.
+- **T-084 / T-089 (62a47ed):** glide, climb, bank, dive, brake, hover and film 3 passed by the Lead Animator, full motion test green on the Red stand-in; with the Art Director. Open: take-off (Kestrel), rider seems to float above the back (Lead Animator).
+- **T-086:** Engineer's review started on 62a47ed and agent/developer a55e614.
