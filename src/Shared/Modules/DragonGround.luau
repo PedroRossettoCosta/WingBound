@@ -46,7 +46,7 @@ local G = table.freeze({
 	TailLow = 0.22, -- height of a lowered tail, share of the hip height
 	GazeSide = rad(70), GazeRate = 5, GazeIn = 3.2, -- furthest look to the side, how fast it follows and begins
 	WingLow = 32, FoldFrom = 15, FoldOver = 60, BackMost = 30, -- degrees; swept back further than FoldFrom = folding
-	LeapHip = 3.45, LeapAway = 20, LeapLag = 0.12, -- the legs of this hip height push as fast as the path leaves the ground (studs, studs a second); how long the others take to catch up
+	LeapHip = 3.45, LeapAway = 21.5, LeapLag = 0.12, -- the legs of this hip height push as fast as the path leaves the ground (studs, studs a second); how long the others take to catch up
 	Soft = 0.95, SoftOver = 0.035, -- share of a leg's reach from which it stretches softly, and how much is left then
 	Keel = Vector3.new(0, 1.42, -2.22), KeelFloor = 0.06, KeelSoft = 0.16, -- lowest place of the chest at rest, and how near the ground it may come (hips 3 studs up)
 	HeelMost = rad(42), -- it stands on its toes at most this far
@@ -68,11 +68,11 @@ local LEAP: { { at: number, pose: DragonActs.Pose } } = {
 	{ at = -0.6, pose = { pitch = 3, neck = 12, head = -4, wings = 0.2, wingUp = 48 } },
 	{ at = -0.36, pose = { pitch = 12, drop = 0.95, fwd = -0.12, neck = -12, head = 8, wings = 1, open = 0.6, wingUp = 58, tailLow = 0.8, timed = 1, still = 1 } },
 	{ at = -0.26, pose = { pitch = 15, drop = 1, fwd = -0.12, neck = -14, head = 8, wings = 1, open = 0.7, wingUp = 64, tailLow = 0.9, timed = 1, still = 1 } },
-	{ at = -0.12, pose = { pitch = 27, drop = 0.72, fwd = -0.06, neck = -8, head = 4, wings = 1, open = 0.95, wingUp = 74, tailLow = 0.8, hang = 0.45, timed = 1, still = 1 } },
+	{ at = -0.12, pose = { pitch = 27, drop = 0.72, fwd = -0.06, neck = -8, head = 4, wings = 1, open = 0.95, wingUp = 74, tailLow = 0.8, hang = 0.52, timed = 1, still = 1 } },
 	-- from here on the path carries it: the legs have given their push
-	{ at = 0, free = true, pose = { pitch = 38, drop = 0.2, fwd = 0.24, wings = 1, wingUp = 80, tailLow = 0.4, hang = 1, timed = 1, still = 1 } },
-	{ at = 0.2, pose = { pitch = 42, drop = 0.2, fwd = 0.18, wings = 1, wingUp = 78, hang = 1, trail = 1, timed = 1, still = 1 } },
-	{ at = 0.8, pose = { pitch = 40, drop = 0.2, fwd = 0.18, wings = 1, wingUp = 60, hang = 1, trail = 1, timed = 1, still = 1 } },
+	{ at = 0, free = true, pose = { pitch = 38, drop = 0.23, fwd = 0.24, wings = 1, wingUp = 80, tailLow = 0.4, hang = 1, timed = 1, still = 1 } },
+	{ at = 0.2, pose = { pitch = 42, drop = 0.23, fwd = 0.18, wings = 1, wingUp = 78, hang = 1, trail = 1, timed = 1, still = 1 } },
+	{ at = 0.8, pose = { pitch = 40, drop = 0.23, fwd = 0.18, wings = 1, wingUp = 60, hang = 1, trail = 1, timed = 1, still = 1 } },
 }
 local LEAPT = 0.8
 local LANDED, HANDOVER = 0.95, 0.35 -- the look or an act takes over during the last HANDOVER seconds

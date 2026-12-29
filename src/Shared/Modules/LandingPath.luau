@@ -341,20 +341,26 @@ local function pose(position: Vector3, yaw: number, pitch: number, bank: number)
 	return CFrame.new(position) * CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0) * CFrame.Angles(0, 0, bank)
 end
 
+-- The pose while it still leaps, t seconds after the take-off, also for a dive that begins that early. From LeapJoin on it changes nothing.
+local function leaping(home: CFrame, t: number, position: Vector3, yaw: number, pitch: number, bank: number): CFrame
+	local off, rest = smooth((t - L.Crouch) / L.LeapTurn), heading(home.LookVector)
+	-- the legs have thrown its chest up already: half of the climb is there at once, the rest when the tail has room
+	local lifted = 0.5 * smooth((t - L.Crouch) / 0.3) + 0.5 * smooth((t - L.Crouch) / L.LeapPitch)
+	local flying = pose(position, rest + shortest(yaw - rest) * off, pitch * lifted, bank * off)
+	-- it leans around its body, not around the ground below it: else the lifting nose throws it backwards
+	local middle = Vector3.yAxis * L.LeapMiddle * (1 - smooth((t - L.LeapJoin * 0.4) / (L.LeapJoin * 0.6)))
+	-- the sideways part ends early: the search of a dive does not know it
+	local upright = flying.Rotation * CFrame.Angles(0, 0, -bank * off * smooth((t - L.LeapRoll) / L.LeapRoll))
+	return flying + (middle - upright:VectorToWorldSpace(middle))
+end
+
 -- t = seconds since the server's take-off
 function LandingPath.sky(home: CFrame, t: number): CFrame
 	if t <= L.Crouch then return home end
 	local yaw, pitch, bank = attitude(function(at: number): Vector3
 		return skyPoint(home, at)
 	end, t)
-	local off = smooth((t - L.Crouch) / L.LeapTurn)
-	-- the legs have thrown its chest up already: half of the climb is there at once, the rest when the tail has room
-	local lifted = 0.5 * smooth((t - L.Crouch) / 0.3) + 0.5 * smooth((t - L.Crouch) / L.LeapPitch)
-	local rest = heading(home.LookVector)
-	local flying = pose(skyPoint(home, t), rest + shortest(yaw - rest) * off, pitch * lifted, bank * off)
-	-- at first it leans around its body, not around the ground below it: else the lifting nose throws it backwards
-	local middle = Vector3.yAxis * L.LeapMiddle * (1 - smooth((t - L.LeapJoin * 0.4) / (L.LeapJoin * 0.6)))
-	return flying + (middle - flying:VectorToWorldSpace(middle))
+	return leaping(home, t, skyPoint(home, t), yaw, pitch, bank)
 end
 
 -- left = seconds until the feet touch; began = seconds after take-off at which the dive started
@@ -412,7 +418,7 @@ function LandingPath.dive(home: CFrame, goal: CFrame, began: number, left: numbe
 	-- the flare: chest up, wings against the air, level again as the feet touch
 	pitch += (L.Flare - pitch) * smooth((s - flight + L.FlareEarly) / L.FlareRaise)
 	pitch *= 1 - smooth((L.LevelTime - left) / L.LevelTime)
-	return pose(point(s), yaw, pitch, bank)
+	return leaping(home, began + s, point(s), yaw, pitch, bank)
 end
 
 return table.freeze(LandingPath)

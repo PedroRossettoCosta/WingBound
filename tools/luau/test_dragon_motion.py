@@ -300,6 +300,7 @@ def takeoff(d, fps=60):
     home, last = mini.CF(), None
     d.touch, d.player = BEFORE, mini.V3(0, 3, -19)
     d.view = {"eye": mini.V3(9, 1.4, -27), "aim": mini.V3(0, 14, 0), "fov": 58}
+    d.low = d.view["eye"].v  # the film leaves out trees around this place
     for i in range(-round((BEFORE + 1) * fps), round(3 * fps) + 1):
         t = i * dt
         if i >= 0:
