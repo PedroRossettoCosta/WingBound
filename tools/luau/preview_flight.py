@@ -278,7 +278,7 @@ def rider_gap(d, fr):
                 for k in np.linspace(0, 1, 9):
                     p = a + (b - a) * k
                     for wide in (1.0, 2.0):
-                        g = float(np.linalg.norm(np.maximum(np.abs(p - (0, 0.4, 0)) - (wide, 2.2, 0.6), 0))) - 0.3 * d.k
+                        g = float(np.linalg.norm(np.maximum(np.abs(p - (0, 0.65, 0)) - (wide, 2.25, 0.6), 0))) - 0.3 * d.k
                         out[wide] = min(out.get(wide, (99,)), (g, n, round(f["t"], 2)))
     return "rider gap: body %.2f (%s, %.2f s), with arms %.2f (%s, %.2f s)" % (*out[1.0], *out[2.0])
 

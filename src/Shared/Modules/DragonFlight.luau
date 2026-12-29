@@ -76,6 +76,12 @@ local function follow(state: State, name: string, goal: number, fast: number, dt
 	return s.x
 end
 
+-- never much more than `top`, reached softly
+local function under(angle: number, top: number): number
+	local over = angle - top
+	return if over > 0 then top + rad(12) * (1 - math.exp(-over / rad(12))) else angle
+end
+
 local function about(axis: Vector3, angle: number): CFrame
 	local s = sin(angle / 2)
 	return CFrame.new(0, 0, 0, axis.X * s, axis.Y * s, axis.Z * s, cos(angle / 2))
@@ -217,6 +223,9 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local trunk = follow(state, "trunk", trunkGoal, 5, dt)
 	local missingPitch = (trunk - air.pitch) * smooth(left / 0.5)
 	trunk = air.pitch + missingPitch
+	-- the rider leans with Body, so chest, hips and tail take a part of it
+	local bodyPitch = missingPitch * FLY.BodyShare
+	local restPitch = missingPitch - bodyPitch
 
 	-- Trunk. The wings pull the chest up, the hips answer later.
 	local rise = -cos(stroke(phase - FLY.LiftLate)) * deep
@@ -224,21 +233,31 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 	local mid = Vector3.new(0, at.Body.Y, (at.Chest.Z + at.Hips.Z) / 2)
 	mid = mid:Lerp(Vector3.new(0, ConfigDragon.SeatHeight[state.body.id] or mid.Y, -ConfigDragon.SeatForward), FLY.SeatHold) - at.Body
 	local function trunkTurns(beat: number): (CFrame, CFrame)
-		local whole = turned(0, missingPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
+		local whole = turned(0, bodyPitch + rad(FLY.BodyBeat) * wave(FLY.LiftLate) * deep * beat, missingRoll * FLY.BodyRoll)
 		local shift = mid - whole * mid + Vector3.new(0, FLY.BodyHeave * rise * beat, 0)
-		local chest = turned(rad(FLY.ChestTurn) * bend, rad(FLY.ChestBeat) * wave(FLY.LiftLate) * deep * beat
+		local chest = turned(rad(FLY.ChestTurn) * bend, restPitch + rad(FLY.ChestBeat) * wave(FLY.LiftLate) * deep * beat
 			+ rad(mix(mix(0, FLY.ChestDive, dive), FLY.ChestBrake, brake)), missingRoll * (1 - FLY.BodyRoll))
 		return CFrame.new(shift) * whole, CFrame.new(0, FLY.ChestHeave * rise * beat, 0) * chest
 	end
 	local bodyTurn, chestTurn = trunkTurns(1)
 	turns.Body, turns.Chest = bodyTurn, chestTurn
-	local hips = turned(-rad(FLY.ChestTurn) * follow(state, "hips", turn, 3, dt), rad(FLY.HipsBeat) * wave(FLY.LiftLate + FLY.WaveLate) * deep
+	local hips = turned(-rad(FLY.ChestTurn) * follow(state, "hips", turn, 3, dt), restPitch * 0.5 + rad(FLY.HipsBeat) * wave(FLY.LiftLate + FLY.WaveLate) * deep
 		+ rad(mix(mix(FLY.HipsCruise, 0, dive), FLY.HipsBrake, brake)), 0)
 	turns.Hips = CFrame.new(0, FLY.ChestHeave * 0.6 * -cos(stroke(phase - FLY.LiftLate - FLY.WaveLate)) * deep, 0) * hips
 
 	-- Neck and head: the neck takes up what the chest does, so the head stays almost level.
+	-- With something to look at, neck and head share the turn towards it.
 	local count = #state.neck
 	if count > 0 then
+		local gaze = air.gaze
+		local seen = follow(state, "seen", if gaze then 1 else 0, 5, dt)
+		local gazeYaw, gazeUp = 0, 0
+		if gaze then
+			local d = gaze - at.Head
+			gazeYaw = math.clamp(math.atan2(-d.X, -d.Z), -rad(FLY.GazeSide), rad(FLY.GazeSide))
+			gazeUp = math.clamp(math.atan2(d.Y, math.max(Vector3.new(d.X, 0, d.Z).Magnitude, 1)), -rad(FLY.GazeDown), rad(FLY.GazeUp))
+		end
+		gazeYaw, gazeUp = follow(state, "gazeYaw", gazeYaw, 5, dt), follow(state, "gazeUp", gazeUp, 5, dt)
 		local function neckRoot(body: CFrame, chest: CFrame): number
 			return (body * CFrame.new(at.Chest - at.Body) * chest * (at[state.neck[1]] - at.Chest)).Y
 		end
@@ -262,13 +281,13 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		local before = bodyTurn.Rotation * chestTurn.Rotation
 		for i = 1, count do
 			local k = i / (count + 1)
-			local yaw = mix(bend, look, k) * rad(FLY.HeadTurn) * k
+			local yaw = mix(mix(bend, look, k) * rad(FLY.HeadTurn), gazeYaw, seen) * k
 			local whole = turned(yaw, ups[i] + counter - state.neckUp[i], bank * mix(1, FLY.HeadRoll, k) - air.roll)
 			turns[state.neck[i]] = before:Inverse() * whole
 			before = whole
 		end
-		local gaze = mix(mix(path * 0.3, path * 0.75, dive), rad(FLY.BrakeLook), brake)
-		local whole = turned(look * rad(FLY.HeadTurn), gaze - air.pitch, bank * FLY.HeadRoll - air.roll)
+		local nose = mix(mix(path * 0.3, path * 0.75, dive), rad(FLY.BrakeLook), brake)
+		local whole = turned(mix(look * rad(FLY.HeadTurn), gazeYaw, seen), mix(nose - air.pitch, gazeUp, seen), bank * FLY.HeadRoll - air.roll)
 		turns.Head = before:Inverse() * whole
 		turns.Jaw = CFrame.Angles(-rad(FLY.JawBeat) * math.max(0, wave(0.3)) * deep, 0, 0)
 	end
@@ -293,7 +312,7 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 		local down = rad(mix(mix(FLY.TailDown, 0, dive), FLY.BrakeTail, math.max(brake, hover * 0.5))) * mix(0.4, 1.1, k) - rad(FLY.LeapTail) * leap * (1 - k)
 		local beat = rad(mix(FLY.TailBeat[1], FLY.TailBeat[2], k)) * wave(FLY.LiftLate + FLY.WaveLate + FLY.TailLate * i) * deep
 		local idle = rad(FLY.TailIdle) * k * sin(air.time * 1.5 - i * 0.6)
-		local whole = turned(side - bend * rad(FLY.Rudder) * k + idle, down + beat + sink - state.tailDown[i] * FLY.TailStraight, -bankSpeed * rad(FLY.TailTwist) * k)
+		local whole = turned(side - bend * rad(FLY.Rudder) * k + idle, restPitch + down + beat + sink - state.tailDown[i] * FLY.TailStraight, -bankSpeed * rad(FLY.TailTwist) * k)
 		whole = calmTrunk * whole
 		turns[name] = before:Inverse() * whole
 		before = whole
@@ -316,16 +335,15 @@ function DragonFlight.pose(state: State, air: Air): { [string]: CFrame }
 			up = mix(up, n[5] + n[3] * cos(stroke(phase - late)) * strength * 1.05, brake)
 			up += (outer - inner) * FLY.TurnLift
 			up += (math.max(up, 0) * 0.55 + FLY.LowUp - up) * low
-			local reach = n[6] * sin(stroke(phase - late)) * deep + n[7] * fold
+			local reach = (n[6] * sin(stroke(phase - late)) * deep + n[7] * fold) * (1 - FLY.ClimbReach * climb) -- else the skin creases at the haunch
 			reach = mix(mix(reach, n[8], dive), reach + n[9], brake)
 			local twist = mix(n[10] + n[11] * sin(stroke(phase - late - 0.2)) * deep, n[12], brake)
 			return rad(up), rad(reach) * s, rad(twist)
 		end
 		local armUp, armOut, armTwist = part(FLY.Arm, 0)
-		-- beside the rider: the upper arm never goes much higher than this, the forearm does the rest
-		local over = armUp - rad(FLY.ArmTop)
-		if over > 0 then armUp -= over - rad(12) * (1 - math.exp(-over / rad(12))) end
 		local foreUp, foreOut, foreTwist = part(FLY.Fore, 0.18)
+		-- beside the rider the upper arm stays low, forearm and hand go high; lower still on the outside of a turn
+		armUp = under(armUp, rad(FLY.ArmTop - FLY.ArmTopTurn * outer))
 		local handUp, handOut, handTwist = part(FLY.Hand, 0.42)
 		local function whole(up: number, out: number, twist: number, rest: number): CFrame
 			return CFrame.Angles(0, out, 0) * CFrame.Angles(0, 0, s * (up - rest)) * CFrame.Angles(twist, 0, 0)
