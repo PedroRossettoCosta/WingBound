@@ -268,6 +268,23 @@ local function clearView(subject: Vector3, eye: Vector3, ignore: { Instance }): 
 	return eye
 end
 
+-- No pine around the lens and nothing in front of what it shows. Branches cannot be found by rays or boxes, their trunks can.
+local function roomFor(eye: Vector3, shown: { Vector3 }, ignore: { Instance }): boolean
+	local near = OverlapParams.new()
+	near.FilterDescendantsInstances = ignore
+	for _, part in workspace:GetPartBoundsInRadius(eye, L.Shots.LandRoom, near) do
+		if part.CanCollide and string.sub(part.Name, -6) == "_Trunk" then return false end -- WorldParts.pineTree
+	end
+	if #workspace:GetPartBoundsInRadius(eye, 3, near) > 0 then return false end
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	for _, point in shown do
+		if workspace:Raycast(eye, point - eye, params) then return false end
+	end
+	return true
+end
+
 local function film(dt: number)
 	local s = scene
 	if not s then return end
@@ -286,9 +303,11 @@ local function film(dt: number)
 	local shots = s.shots
 	if not shots then
 		local home, skyAt = s.dragon:GetAttribute("SkyHome"), s.dragon:GetAttribute("SkyAt")
-		shots = Shots.new(s.goal, body.Position, C.SeatHeight[id] or 5, size, function(left: number): CFrame
+		shots = Shots.new(s.goal, body.Position, C.TurnHeight[id] or 5, size, function(left: number): CFrame
 			if left <= 0 or typeof(home) ~= "CFrame" or type(skyAt) ~= "number" then return s.goal end
 			return Path.dive(home, s.goal, s.landAt - L.Dive - skyAt, left)
+		end, function(eye: Vector3): boolean
+			return roomFor(eye, { body.Position, s.goal.Position + Vector3.yAxis * 3 }, { character, s.dragon })
 		end)
 		s.shots = shots
 	end
