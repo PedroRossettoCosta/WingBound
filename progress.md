@@ -22,6 +22,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - **Not checked:** sounds by ear, a real phone, two players, other accounts, a full fair fight at the outpost.
 - **ForgeGUI: 28,786 credits left (19:00).** The Producer went under Pedro's 80,000 floor by not checking. No paid calls until Pedro says so.
 - **Material trap:** if a `WB_*` material shows blank after a reload, its hidden texture bundle is broken. Uploading the same picture gives the same id; change the pixels a little, upload, rebuild the variant in BASE (`WB_Flagstone` was fixed this way).
+- **Dragons V3 (2026-12-28 night, Pedro's request):** new bodies, 48-bone skeleton, whole-body flight; plan and contract in `docs/dragon-v3-plan.md` (T-082 to T-088). Red first.
 - **Next:** fly the other five dragons, phone check.
 
 ### Earlier on 2026-12-27
