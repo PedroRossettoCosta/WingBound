@@ -116,6 +116,17 @@ def arm(p, side):
 def split_old(p, old):
     """Points of the body mesh: every old joint's share goes on to its new neighbours in the same limb."""
     new, both = {}, np.abs(p) * [1, 0, 0] + p * [0, 1, 1]
+    # the V2 file mixes neighbours that only stand close together: claws of front and hind feet, the chest and one leg
+    old = {n: w.copy() for n, w in old.items()}
+    legs = [n for n in old if n.startswith("Leg")]
+    low = (p[:, 2] < 1.5) | ((p[:, 2] < 2.4) & (np.abs(p[:, 0]) > 0.9))  # nothing but legs down here
+    for n in old:
+        old[n][low] = 0
+    for n in legs:
+        old[n][low & ((p[:, 1] < -0.75) == (n[3] == "F")) & ((p[:, 0] < 0) == (n[4] == "L"))] = 1
+        middle = old[n] * (1 - smooth(np.abs(p[:, 0]), 0.35, 1.2)) * smooth(p[:, 2], 1.6, 2.4)
+        old[n] -= middle
+        old["Body"] += middle
     add(new, trunk(p), old["Body"] + old["Root"])
     line = np.array(NECK)
     step = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))])
@@ -150,8 +161,11 @@ def wing(p):
         mine = np.where(p[:, 0] * sign > 0)[0]
         q = p[mine] * [sign, 1, 1]
         gap = np.linalg.norm(q[:, None] - place[None], axis=2)
-        near, off = gap.argmin(1), gap.min(1)
+        near, off, tube = gap.argmin(1), gap.min(1), np.full(len(q), 9.0)
         skin = off < 0.004
+        for c in curves[:4]:
+            tube = np.minimum(tube, along(q, list(c) + [c[-1] * 2 - c[-2]])[1])
+        skin |= (tube > 0.45) & (off < 0.6) & ~((q[:, 2] > ARM[2][2]) & (q[:, 0] < 7))  # the rim of the skin, not a finger
         kinds["skin"] += int(skin.sum())
         s, v, u = info[near].T
         for k in range(len(q)):
@@ -160,7 +174,7 @@ def wing(p):
                 add(w, finger(int(s[k]), u[k], side), 1 - v[k])
                 add(w, finger(int(s[k]) + 1, u[k], side), v[k])
             elif skin[k]:
-                held = (1 - u[k]) ** 1.5 * smooth(v[k], 0, 0.15) * (1 - smooth(v[k], 0.85, 1))  # near the arm
+                held = (1 - u[k]) ** 4 * smooth(v[k], 0, 0.15) * (1 - smooth(v[k], 0.85, 1))  # near the arm
                 a = {n: float(x[0]) for n, x in arm((q[k])[None], side).items()}
                 body = {n: float(x[0]) for n, x in trunk(q[k][None]).items()}
                 add(w, a, held)
