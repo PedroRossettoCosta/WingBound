@@ -3,7 +3,15 @@
 Read this at the start of every chat about WingBound. Update it at the end of any session that changes the game, design or board.
 Newest entries at the top of the log. Keep "Current state" short and true.
 
-## Current state (updated 2026-12-27, 19:20)
+## Current state (updated 2026-12-28, evening)
+- **In progress (wins over the lines below): the parapet walked step by step, cinematic** (Pedro, 2026-12-28). Plan and contract: `docs/parapet-steps-plan.md`. Goes into a new place file, `WingBound_DEMO4.rbxl`; DEMO3 stays as it is. DEMO4 is built; QA is checking it in Studio (T-081).
+- **Newest (wins over the lines below): Demo 3.** Branch `feat/demo2`, build 3ce0bfd, place `WingBound-dev/WingBound_DEMO3.rbxl`. Pedro has not played it yet.
+- **Parapet:** a balance run over four spans with meter, gusts, rain, three jumps with timing rings, a real walk; eases after repeated falls. **Trials:** bigger cues, practice until right, blue = Block, orange = Dash, difficulty in the picker, longer windows. **Dragon flight** before landing is new. **Sword:** new grip, two-handed block, a carry per style, blade around the head; a block held through your own swing starts when the swing ends.
+- **QA in Studio (T-057, reports on agent/qa a5ca51b in `docs/qa/`):** final PASS: start on desktop and emulated phone, full first path to the trials, flights of all six, Brown and Black trials to the bond, White stones, sword, rain at 60 fps on Pedro's PC.
+- **Not checked:** a real phone or thumb, gamepad, two players, high ping, children, full Green, Navy and Red trials, the White bond, the ten new sounds by ear.
+- **Open, low:** brazier texture 114070140530075 (made by another user) sometimes fails to load at start; Trello not updated.
+
+### Evening of 2026-12-27
 - **Newest (wins over the lines below): the look and sound pass Pedro asked for from the reel.** Golden hour, layered fog, snow, photo stone, worn steel sword, lit lanterns, carved standing stones, dragon statues, new north meadow. New sounds: `docs/sound-ids.md`.
 - **Guides give the tasks now:** Warden Orla (bridge), Instructor Bram (yard), Keeper Linnet (woods), Scout Fenn (outpost). Text and places in `ConfigGuide`, logic in `GuideService`, speech box in `GuideController`. Each except Orla holds the task until heard; a talk happens once per visit to the game. If a guide is missing the task runs anyway.
 - **Dragon landing scene (evening):** a picked dragon takes off and circles its clearing; when the player arrives it dives, lands facing them, roars, its name appears, then the trial card opens (6.6 s; Enter or tap skips). Server: `TrialService` sets `SkyAt`, `LandAt`, `LandCF`, `LandFor` on the dragon. Clients draw the flight from those times (`LandingPath`), camera and dust in `LandingController`, numbers in `ConfigDragon.Landing`. Checked: Black, Navy and White seen on video, skip, decline, death during the dive, free flight paths at all six clearings. Not checked: phone, two players, sound by ear.
@@ -14,6 +22,7 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 - **Not checked:** sounds by ear, a real phone, two players, other accounts, a full fair fight at the outpost.
 - **ForgeGUI: 28,786 credits left (19:00).** The Producer went under Pedro's 80,000 floor by not checking. No paid calls until Pedro says so.
 - **Material trap:** if a `WB_*` material shows blank after a reload, its hidden texture bundle is broken. Uploading the same picture gives the same id; change the pixels a little, upload, rebuild the variant in BASE (`WB_Flagstone` was fixed this way).
+- **Dragons V3 (2026-12-28 night, Pedro's request):** new bodies, 48-bone skeleton, whole-body flight; plan and contract in `docs/dragon-v3-plan.md` (T-082 to T-088). Red first.
 - **Next:** fly the other five dragons, phone check.
 
 ### Earlier on 2026-12-27
@@ -95,6 +104,13 @@ Newest entries at the top of the log. Keep "Current state" short and true.
 
 ## Log
 
+### 2026-12-28 (evening, Producer log) | Parapet step by step
+- Merged into feat/demo2: T-078 look sheet (Art Director, e7adb81), T-079 quiet balance meter (UI Designer, 69e4f5c), T-077 cinematic camera (Engineer, 80c4469; camera test rerun by the Producer, all 7 parts pass).
+- T-075 step rules and server (Developer): first review by the Engineer NOT YET (no cheat found; start zone could be missed, meter and body off with lag). Fixed in 1bedc28 on agent/developer together with Balance's rules: 19/15/15/15 steps, peak meter error 0.009 to 0.016 at 0 to 300 ms on stretch 2, held stick falls. The Developer's simple delayed bot fell on stretch 4. Second review: PASS (meter error at most 0.025 on all four stretches at 0 to 300 ms with uneven ping; adult bot crosses stretch 4 first try 20/20, 17/20 at 200 ms; new-child bot 4/20, 2/20 at 100 ms, 0/20 at 200 ms, without easing). Watch stretch 4 in the playtest, lower its Lean first. Follow-up 7e4abb0: steering numbers count up for the whole session, 10 steps before and 5 after each gap (1.69 and 1.40 studs). All merged; nothing in Studio yet.
+- Merged: T-080 numbers (Balance, 780b487, 1256865): modelled new child 1.2 tries on stretch 1 and 2.9 on stretch 4, crossing 88 s for an adult and 104 to 110 s for children; tapping and held stick do not work. T-078 build (3D Artist, 3390c55): 236 parts by the 3D Artist's own check. Still to change there: CHECKPOINT_RADIUS 3.25, CHECKPOINT_MAX_SPEED 6, worn path 0.02 above the stone and gold lips above that.
+- T-076 walk (Lead Animator, Kestrel, Rook, 819e3ef) merged. Offline on five bodies: planted feet move at most 0.024 studs. Known: an arm still goes up to 0.42 into the head in a near-fall (large body), feet of the large body are wider than the stone, the left foot is hidden from the right shoulder camera.
+- **DEMO4 built** from 03bacd8 (92 scripts match): `WingBound-dev/WingBound_DEMO4.rbxl`. BASE got four empty stubs (ConfigParapetCamera, ParapetStep, ParapetCamera, ParapetPoses); backup `WingBound_BASE_before_demo4.rbxl`. T-081 Studio check with pictures or video is with QA.
+
 ### 2026-12-28 (night, Producer log)
 Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says so:
 - T-053b walk on the parapet, leap and landing poses (Animator, e30e3b6). T-048 follow-up: gusts and rain spread out, HUD hidden while balancing, steering prediction (Developer, 1009734).
@@ -118,7 +134,7 @@ Merged into `feat/demo2`, offline checks only, NOT seen in Studio unless QA says
 - T-067 heavier carry, different per style (Kestrel, 2ee437e). T-072 blade goes around the head and chest in Classic and Tempest; new module `SwordPaths` needs a stub in the place, BASE has it, backup `WingBound_BASE_before_swordpaths.rbxl` (Rook, 3aeebaa). Both passed offline by the Lead Animator.
 - T-071 clearly visible rain, splashes, wet stone; at most 36 particles (Developer, 5b30f59).
 - Sword tests need the licensed clips: set `WB_MOCAP` to `C:/Users/USER/Documents/GitHub/WingBound/src/Shared/Mocap`, or they test the old fallback block.
-In progress: T-057 round 3 (QA, Studio turn, build 2ac070f): phone 667x375, block with the real F key, carry and swings, dragon distances, rain. Pedro: stop at 05:00.
+- T-057 round 3 and final check PASS (QA). Work stopped as Pedro asked.
 
 ### 2026-12-27 | T-048 weather, visibility and steering follow-up (agent/developer)
 Producer confirmed the first version in Studio with a 250 ms reaction bot, including falls and retries. This revision spaces randomized gusts on each side of the gap and can start rain after landing. Part 1 stays calm. Short sections cap speed to fit full warnings, two quiet seconds between gusts and 2.5 seconds clear of the ring. Orla's complete line appears at spawn. Balancing hides speech, bars and Studio buttons. Local balance prediction replays steering against server snapshots. Local Python model passed 30,000 forecasts and 120 steering cases at 150 ms RTT plus 250 ms reaction. Pending Producer Studio checks for pace (especially part 4), HUD restoration, audio and real latency. No new stubs.

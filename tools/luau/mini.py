@@ -104,7 +104,8 @@ class Parser:
             elif self.t[self.i][0] == "str" or self.cur() in ("nil", "true", "false"):
                 self.i += 1
             else:
-                self.ident()
+                if self.ident() == "typeof" and self.take("("):
+                    self.expr(); self.need(")")
                 while self.take("."):
                     self.ident()
                 if self.take("<"):
