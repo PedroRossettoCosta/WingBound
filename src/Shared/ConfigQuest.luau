@@ -59,7 +59,7 @@ return table.freeze({
 	CardTime = 2.6,
 	Cards = table.freeze({
 		Attacks = {icon = "Block", text = "Ring closes? Press Block!"},
-		AttacksDash = {icon = "Dash", text = "Blue: Block. Orange: Dash."},
+		AttacksDash = {icon = "Dash", text = "Blue: Block. Red: Dash."},
 		Feint = {icon = "?", text = "Some are fakes. Wait!"},
 		Sneak = {icon = "Zz", text = "Green: grab. Red: freeze!"},
 		Fire = {icon = "Fire", text = "Leave before the circle fills!"},

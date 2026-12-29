@@ -323,7 +323,14 @@ class Game:
         if kind == "Stop": self.strikes[-1][3] = self.t
         self.bot.event(self, kind, data)
         if hasattr(self, "client"):
+            before = len(self.log)
             self.client(owner, kind, data)
+            if kind == "Strike" and owner == self.player:
+                shown = [e for e in self.log[before:] if e[0] == "danger"]
+                heard = [e for e in self.log[before:] if e[0] == "sound" and e[2] == "Danger"]
+                assert len(shown) == len(heard) == int(data["dash"])
+                if shown:
+                    assert shown[0][1] is data["attacker"] and abs(self.t + 5000 + shown[0][2] - data["at"]) < 1e-6
 
     def start_client(self):
         noop = lambda *a: None
@@ -341,7 +348,9 @@ class Game:
         self.modules["UISkin"] = tab(trialRow=lambda g: tab(show=noop, set=noop), taskCard=lambda g: tab(show=words, hide=noop),
                                       placeCue=lambda label, g: setattr(self, "words", label))
         self.modules["SoundController"] = tab(play=lambda n, src=None: self.log.append(("sound", self.t, n)))
-        self.modules["ConfigUI"] = tab(Colors=tab(Outline=0))
+        self.modules["ConfigUI"] = tab(Colors=tab(Outline=0), Danger=tab(Color=[235, 25, 65]))
+        self.modules["DangerSign"] = tab(show=lambda model, left: self.log.append(("danger", model, left)),
+                                         hide=lambda model: self.log.append(("hidden", model)))
         ctl = load("src/Client/Controllers/TrialController.luau", self.g)
         ctl["Start"](ctl)
 

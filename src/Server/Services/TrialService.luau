@@ -2,7 +2,7 @@
 -- The bonding trial. Every dragon has its own list of tasks (ConfigQuest.Trials). A task runs as a
 -- coroutine that Trial.step resumes once per quest tick, so a task can simply wait for something.
 -- The dragon shows what comes: attributes Act / ActAt / ActFor drive its pose (DragonRig), its glow is
--- blue for "block" and orange for "dash". A mistake costs a heart, no hearts = failed.
+-- blue for "block" and red for "dash". A mistake costs a heart, no hearts = failed.
 -- Each new kind of task starts with a card and slow practice that costs nothing, again until it went right once.
 -- What the player sees (rings, ground marks, hearts, cards) is drawn by TrialController from the remote TrialShow and
 -- the player attributes TrialHearts, TrialDone, TrialGoal, TrialCard, TrialPractice and TrialCue. Only this script decides.
@@ -34,7 +34,7 @@ type Attempt = {
 }
 local WHITE = Color3.fromRGB(255, 255, 255)
 local BLUE = Color3.fromRGB(90, 170, 255) -- Block, same as ConfigUI.Ring
-local ORANGE = Color3.fromRGB(255, 150, 0)
+local DASH_RED = Color3.fromRGB(235, 25, 65)
 local YELLOW = Color3.fromRGB(255, 220, 60)
 local GREEN = Color3.fromRGB(90, 255, 140)
 local RED = Color3.fromRGB(255, 50, 40)
@@ -294,14 +294,14 @@ end
 local function strike(owner: Player, a: Attempt, dash: boolean, windup: number, window: number, stopped: () -> boolean)
 	local root = a.dragon.PrimaryPart
 	if not root then return end
-	local color = if dash then ORANGE else BLUE
+	local color = if dash then DASH_RED else BLUE
 	local at = workspace:GetServerTimeNow() + windup
 	local flat = (a.position - a.center) * FLAT
 	local reach = math.clamp(flat.Magnitude - C.LungeGap, 0, C.LungeMax)
 	local forward = if flat.Magnitude > 0.1 then flat.Unit else a.home.LookVector
 	a.strikeAt = at
 	showRemote:FireAllClients(owner, "Strike", {
-		at = at, lead = windup, window = window, dash = dash, from = a.center, to = a.position,
+		at = at, lead = windup, window = window, dash = dash, attacker = a.dragon, from = a.center, to = a.position,
 	})
 	local rest = CFrame.lookAt(a.center, a.center + forward)
 	local lunge = math.min(0.18, windup * 0.3)
@@ -371,7 +371,7 @@ end
 local function attack(p: Player, a: Attempt, dash: boolean, windup: number, window: number, feint: boolean, fooled: boolean): boolean
 	local impact = os.clock() + windup
 	act(a.dragon, if dash then "Sweep" else "Swipe", workspace:GetServerTimeNow() + windup, windup)
-	glow(a, if dash then ORANGE else BLUE)
+	glow(a, if dash then DASH_RED else BLUE)
 	local cancelled = false
 	strike(p, a, dash, windup, window, function() return cancelled or not stillActive(a) end)
 	local character = a.character
@@ -392,7 +392,7 @@ local function attack(p: Player, a: Attempt, dash: boolean, windup: number, wind
 	end
 	local deadline = impact + C.SwipeDelay
 	if character then Combat.armTrialSwipe(character, deadline, window + C.SwipeDelay, dash) end
-	local wrong = if dash then "Orange means Dash!" else "Blue means Block!"
+	local wrong = if dash then "Red means Dash!" else "Blue means Block!"
 	local seen = 0
 	local press: string? = nil
 	local function look()
@@ -450,7 +450,7 @@ end
 
 local tasks: {[string]: (Player, Attempt, Task) -> ()} = {}
 
--- Chains of claw swipes (blue: block) and tail sweeps (orange: dash), with an uneven rhythm and feints.
+-- Chains of claw swipes (blue: block) and tail sweeps (red: dash), with an uneven rhythm and feints.
 -- A missed hit costs a heart and ends the chain; the chain does not count.
 function tasks.Attacks(p, a, t)
 	local chain, quick = t.chain or {1, 1}, t.quick or {1.4, 1.7}
@@ -462,7 +462,7 @@ function tasks.Attacks(p, a, t)
 			coroutine.yield()
 			continue
 		end
-		say(p, if (t.dash or 0) > 0 then "Blue: Block. Orange: Dash." else "Block when the ring closes.")
+		say(p, if (t.dash or 0) > 0 then "Blue: Block. Red: Dash." else "Block when the ring closes.")
 		local clean = true
 		local dashed = false
 		for i = 1, rng:NextInteger(chain[1], chain[2]) do
