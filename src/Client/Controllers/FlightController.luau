@@ -17,27 +17,147 @@ local ICONS: {[string]: string} = {Mount = "Mount", Fly = "Fly", Up = "Arrow", D
 local RIDE_STEP = "WB_Ride"
 local Controller = {}
 
--- The server flies the dragon (DragonService); every client shows each ride smoothly from the positions it sends.
--- Dragon and rider are placed together from one CFrame, right before the camera reads the rider.
-local tracks: {[Model]: RideTrack.Track} = {}
+-- Sample the same server path for the local rider and every observer.
+type Ride = {
+	track: RideTrack.Track,
+	last: CFrame?,
+	drive: Rig.Drive,
+	saddle: CFrame?,
+	pad: Part?,
+	landingY: number?,
+}
+local tracks: {[Model]: Ride} = {}
+local localRoot: BasePart? = nil
+local localSeat = CFrame.identity
+
+local function newRide(): Ride
+	return {
+		track = RideTrack.new(), last = nil, saddle = nil, landingY = nil,
+		drive = {velocity = Vector3.zero, turn = 0, left = nil},
+	}
+end
+
+-- Use the rendered height above the server's landing surface. Descent is
+-- capped at Climb until the last few studs, where ClimbEase slows the feet.
+local function touchdown(y: number, landingY: number?, scale: number): number?
+	if not landingY then return nil end
+	local height = math.max(0, y - landingY)
+	local ease, fast = C.ClimbEase / scale, C.Climb * scale
+	local slow = (fast - 0.5) / ease
+	return math.max(0, height - slow) / fast + math.log(1 + ease * math.min(height, slow) / 0.5) / ease
+end
+
+local function sampleRide(ride: Ride, dt: number, scale: number): CFrame?
+	local play = ride.track.play
+	local cf = RideTrack.sample(ride.track, dt)
+	if not cf then return nil end
+	local last = ride.last
+	ride.last = cf
+	local drive = ride.drive
+	drive.left = touchdown(cf.Position.Y, ride.landingY, scale)
+	-- Differentiate the smoothed playback, never the replicated part or the
+	-- bobbing saddle. DragonRig filters the result. Ignore playback resets.
+	if last and play and dt > 0 and math.abs((ride.track.play or play) - play) < C.Playback.Snap then
+		local a, b = last.LookVector, cf.LookVector
+		drive.velocity = (cf.Position - last.Position) / dt
+		drive.turn = math.atan2(a:Cross(b).Y, a:Dot(b)) / dt
+	else
+		-- Keep the last speed across a playback reset to avoid a false brake.
+		drive.turn = 0
+	end
+	return cf
+end
+
+local function steadySeat(dragon: Model): CFrame
+	local height = (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number
+	local forward = (dragon:GetAttribute("RiderForward") or 0) :: number
+	return CFrame.new(0, height, -forward)
+end
+
+-- The root may be outside the viewport while a wing or tail is still visible.
+-- Project one dragon length at the root depth. Cache the model-space length,
+-- not a pixel margin, so zoom and viewport changes take effect immediately.
+local lengths: {[Model]: number} = setmetatable({}, {__mode = "k"}) :: any
+local function poseDue(dragon: Model, position: Vector3, camera: Camera?, now: number, riding: boolean): boolean
+	if not camera then return false end
+	local own = riding or dragon:GetAttribute("LandFor") == player.UserId
+	local away = (position - camera.CFrame.Position).Magnitude
+	local screen, seen = camera:WorldToViewportPoint(position)
+	if not seen and screen.Z > 0 then
+		local length = lengths[dragon]
+		if not length then
+			length = dragon:GetExtentsSize().Z
+			lengths[dragon] = length
+		end
+		local edge = camera:WorldToViewportPoint(position + camera.CFrame.RightVector * length)
+		local margin = math.abs(edge.X - screen.X)
+		local size = camera.ViewportSize
+		seen = screen.X >= -margin and screen.X <= size.X + margin
+			and screen.Y >= -margin and screen.Y <= size.Y + margin
+	end
+	return Rig.due(dragon, now, away, seen, own)
+end
+
+-- A local cosmetic saddle follows the same pose sample as the seated hips.
+-- Parenting it to the mount also clears it on dismount or stream-out.
+local function fitPad(ride: Ride, dragon: Model, seated: CFrame)
+	local pad = ride.pad
+	if not pad or not pad.Parent then
+		local field = C.Fields[tostring(dragon:GetAttribute("DragonId"))]
+		if not field then return end
+		pad = Instance.new("Part")
+		pad.Name = "RiderPad"
+		pad.Anchored, pad.CanCollide, pad.CanTouch, pad.CanQuery = true, false, false, false
+		pad.Material = Enum.Material.Fabric
+		pad.Color = Color3.fromRGB(89, 48, 29)
+		pad.Size = Vector3.new(2.1, field.pad or 0.55, 2.3)
+		ride.pad = pad
+		pad.Parent = dragon
+	end
+	pad.CFrame = seated * CFrame.new(0, -C.PadDrop - pad.Size.Y / 2, 0)
+end
 
 local function showRides(dt: number)
-	for dragon, track in tracks do
+	local now = workspace:GetServerTimeNow()
+	local camera = workspace.CurrentCamera
+	for dragon, ride in tracks do
 		local root = dragon.PrimaryPart
 		if not dragon.Parent or not root then
 			tracks[dragon] = nil
 			continue
 		end
-		local cf = RideTrack.sample(track, dt)
+		local cf = sampleRide(ride, dt, dragon:GetAttribute("FlightTimeScale") or 1)
 		if not cf then continue end
 		root.CFrame = cf
 		local id = dragon:GetAttribute("Rider")
 		local rider = if type(id) == "number" then Players:GetPlayerByUserId(id) else nil
+		if poseDue(dragon, cf.Position, camera, now, rider == player) then
+			Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true, ride.drive)
+			ride.saddle = Rig.seat(dragon)
+		end
 		local seat = rider and rider:GetAttribute("Mounted") == true and rider.Character
 			and rider.Character:FindFirstChild("HumanoidRootPart")
 		if seat and seat:IsA("BasePart") and seat.Anchored then
-			seat.CFrame = cf * CFrame.new(0, (dragon:GetAttribute("RiderHeight") or C.Saddle) :: number, -((dragon:GetAttribute("RiderForward") or 0) :: number))
+			-- Distant dragons keep their last pose and matching saddle.
+			local seated = root.CFrame * (ride.saddle or steadySeat(dragon))
+			if dragon:GetAttribute("BackHeight") then fitPad(ride, dragon, seated) end
+			if rider == player then
+				-- Roblox follows the humanoid. Give the camera the unanimated
+				-- saddle, then apply the full body transform before rendering.
+				localRoot, localSeat = seat, seated
+				seat.CFrame = cf * steadySeat(dragon)
+			else
+				seat.CFrame = seated
+			end
 		end
+	end
+end
+
+local function seatLocalRider()
+	local root = localRoot
+	localRoot = nil
+	if root and root.Anchored and root.Parent == player.Character and player:GetAttribute("Mounted") then
+		root.CFrame = localSeat
 	end
 end
 
@@ -75,16 +195,22 @@ function Controller:Start()
 	local remote = Shared:WaitForChild("DragonInput") :: RemoteEvent
 	remote.OnClientEvent:Connect(flame)
 	local moveRemote = Shared:WaitForChild("DragonMove") :: UnreliableRemoteEvent
-	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number)
+	moveRemote.OnClientEvent:Connect(function(dragon: Model?, t: number, pos: Vector3, yaw: number, landingY: number?)
 		if not dragon or not dragon.Parent then return end -- not streamed in here
-		local track = tracks[dragon]
-		if not track then
-			track = RideTrack.new()
-			tracks[dragon] = track
+		local ride = tracks[dragon]
+		if not ride then
+			ride = newRide()
+			tracks[dragon] = ride
 		end
-		RideTrack.push(track, t, pos, yaw)
+		-- Reject stale landing targets along with stale movement packets.
+		local samples = ride.track.samples
+		local last = samples[#samples]
+		if last and t <= last.t then return end
+		RideTrack.push(ride.track, t, pos, yaw)
+		ride.landingY = landingY
 	end)
 	Run:BindToRenderStep(RIDE_STEP, Enum.RenderPriority.Camera.Value - 1, showRides)
+	Run:BindToRenderStep("WB_RiderSeat", Enum.RenderPriority.Camera.Value + 1, seatLocalRider)
 	local powerRemote = Shared:WaitForChild("DragonPower") :: RemoteEvent
 	powerRemote.OnClientEvent:Connect(function(power: string?)
 		Controller.Power = power
@@ -170,6 +296,8 @@ function Controller:Start()
 	overlay.BorderSizePixel = 0
 	overlay.Visible = false
 	local scale = Instance.new("UIScale",buttons.Fire)
+	local openingZoom: number? = nil
+	local openingTime = 0
 	local savedMin: number? = nil
 	local savedMax = player.CameraMaxZoomDistance
 	local hidden: {[GuiButton]: boolean} = {}
@@ -200,9 +328,13 @@ function Controller:Start()
 		if mounted and not savedMin then
 			savedMin = player.CameraMinZoomDistance
 			savedMax = player.CameraMaxZoomDistance
-			player.CameraMaxZoomDistance = math.max(savedMax, C.Zoom)
-			player.CameraMinZoomDistance = C.Zoom
+			local field = C.Fields[tostring(player:GetAttribute("DragonId"))]
+			local zoom = field and field.zoom
+			player.CameraMaxZoomDistance = math.max(savedMax, if zoom then C.GiantZoomMax else C.Zoom)
+			openingZoom, openingTime = zoom, 0
+			player.CameraMinZoomDistance = if zoom then C.GiantZoomMin else C.Zoom
 		elseif not mounted and savedMin then
+			openingZoom = nil
 			player.CameraMinZoomDistance = savedMin
 			player.CameraMaxZoomDistance = savedMax
 			savedMin = nil
@@ -281,6 +413,16 @@ function Controller:Start()
 	local elapsed = 0
 	Run.Heartbeat:Connect(function(dt)
 		if not player:GetAttribute("DragonId") then return end
+		local zoom = openingZoom
+		if zoom and player:GetAttribute("FlightMode") == "Fly" then
+			openingTime += dt
+			local alpha = math.clamp((openingTime - C.RiderCloseTime) / C.RiderPullback, 0, 1)
+			player.CameraMinZoomDistance = C.GiantZoomMin + (zoom - C.GiantZoomMin) * alpha * alpha * (3 - 2 * alpha)
+			if openingTime > C.RiderCloseTime + C.RiderPullback + 0.1 then
+				openingZoom = nil
+				player.CameraMinZoomDistance = C.GiantZoomMin
+			end
+		end
 		local left = (player:GetAttribute("BreathReadyAt") or 0) - workspace:GetServerTimeNow()
 		if left > 0 then
 			overlay.Visible = true
@@ -316,8 +458,8 @@ function Controller:Start()
 	Run.PreSimulation:Connect(function()
 		local now = workspace:GetServerTimeNow()
 		for _, dragon in Tags:GetTagged("WingDragon") do
-			if dragon:IsA("Model") and dragon.PrimaryPart and workspace.CurrentCamera
-				and (dragon.PrimaryPart.Position - workspace.CurrentCamera.CFrame.Position).Magnitude < C.PoseDistance then
+			if dragon:IsA("Model") and not tracks[dragon] and dragon.PrimaryPart
+				and poseDue(dragon, dragon.PrimaryPart.Position, workspace.CurrentCamera, now, false) then
 				Rig.pose(dragon, now, dragon:GetAttribute("Airborne") == true)
 			end
 		end

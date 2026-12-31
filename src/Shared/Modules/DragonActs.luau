@@ -20,6 +20,8 @@ DragonActs.TENSION = 2.2 -- how much a held strike trembles just before it leave
 --   tail (+ down), tailCurl (sideways per segment).  tailLow 0..1: tail tip brought near the ground
 --   claw 0..1: right front leg goes to clawUp (0 hangs down, 90 straight ahead) and clawOut (to its side); tuck: the other one
 --   still 0..1: how much of the idle sway stops.  shake: trembling.  steps: feet shuffle.  chest: size of the ribcage
+--   pawUp, pawOn, pawTip (giants): the right front foot leaves its place, this far up and forward, toes hanging by pawTip degrees
+--   open 0..1: how far the wings unfold at most (48-bone skeleton only, DragonGround)
 export type Pose = { [string]: number }
 export type Key = { at: number | string, pose: Pose }
 
@@ -27,7 +29,8 @@ local NEUTRAL: Pose = {
 	pitch = 0, yaw = 0, roll = 0, drop = 0, fwd = 0,
 	neck = 0, neckYaw = 0, head = 0, headYaw = 0, jaw = 0, low = 0, lowAt = 0.4,
 	wings = 0, wingUp = 15, wingBack = 0, tail = 0, tailCurl = 0, tailLow = 0,
-	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1,
+	claw = 0, clawUp = 90, clawOut = 0, tuck = 0, still = 0, shake = 0, steps = 0, chest = 1, open = 1,
+	pawUp = 0, pawOn = 0, pawTip = 0,
 }
 
 -- "coil" = held pose begins, "go" = the strike leaves, 0 = hit. Numbers are seconds after the hit.
@@ -73,10 +76,27 @@ local STRIKES: { [string]: { strike: number, keys: { Key } } } = {
 	Roar = {
 		strike = 0.16,
 		keys = {
-			{ at = "coil", pose = { pitch = -9, drop = 0.15, low = 0.6, lowAt = 0.8, head = -12, chest = 1.12, wings = 1, wingUp = -8, wingBack = 48, tailLow = 0.5, still = 0.8 } },
-			{ at = "go", pose = { pitch = -12, drop = 0.2, low = 0.7, lowAt = 0.7, head = -16, chest = 1.18, wings = 1, wingUp = -12, wingBack = 56, tailLow = 0.5, still = 1 } },
-			{ at = 0, pose = { pitch = 17, neck = 34, head = 16, jaw = 42, wings = 1, wingUp = 38, wingBack = -14, tail = -10, still = 1, shake = 1 } },
-			{ at = 1.1, pose = { pitch = 15, neck = 36, head = 18, jaw = 38, wings = 1, wingUp = 32, wingBack = -10, tail = -6, still = 1, shake = 0.8 } },
+			{ at = "coil", pose = { pitch = -9, drop = 0.15, low = 0.6, lowAt = 0.8, head = -12, chest = 1.12, wings = 1, open = 0.6, wingUp = -8, wingBack = 48, tailLow = 0.5, still = 0.8 } },
+			{ at = "go", pose = { pitch = -12, drop = 0.2, low = 0.7, lowAt = 0.7, head = -16, chest = 1.18, wings = 1, open = 0.6, wingUp = -12, wingBack = 56, tailLow = 0.5, still = 1 } },
+			{ at = 0, pose = { pitch = 17, neck = 34, head = 16, jaw = 42, wings = 1, open = 0.6, wingUp = 38, wingBack = -14, tail = -10, still = 1, shake = 1 } },
+			{ at = 1.1, pose = { pitch = 15, neck = 36, head = 18, jaw = 38, wings = 1, open = 0.6, wingUp = 32, wingBack = -10, tail = -6, still = 1, shake = 0.8 } },
+		},
+	},
+}
+
+-- A giant (ConfigDragon.GiantFrom) keeps three feet on the ground and its neck low: it lifts one paw beside the player's ring,
+-- leans on the other legs and brings the paw down ahead. Slower than a small dragon, but the hit is still the fastest part.
+DragonActs.GIANT_HOLD = 0.7
+DragonActs.GIANT_RECOVER = 0.9
+local GIANT_STRIKES: { [string]: { strike: number, keys: { Key } } } = {
+	Swipe = {
+		strike = 0.3,
+		keys = {
+			{ at = "coil", pose = { pitch = 7, roll = 4, drop = 0.14, fwd = -0.1, neck = -10, head = -4, pawUp = 0.62, pawOn = 0.46, pawTip = 28, wings = 1, open = 0.45, wingUp = 52, tailLow = 0.4, still = 0.9 } },
+			{ at = "go", pose = { pitch = 10, roll = 6, drop = 0.16, fwd = -0.14, neck = -13, head = -6, pawUp = 0.78, pawOn = 0.54, pawTip = 34, wings = 1, open = 0.5, wingUp = 58, tailLow = 0.4, still = 1, shake = 0.3 } },
+			{ at = 0, pose = { pitch = -8, roll = -3, drop = 0.36, fwd = 0.34, neck = -8, head = -4, pawUp = 0, pawOn = 0.8, wings = 1, open = 0.4, wingUp = 50, tailLow = 0.2, still = 1 } },
+			{ at = 0.3, pose = { pitch = -9, roll = -3, drop = 0.44, fwd = 0.36, neck = -10, head = -6, pawUp = 0, pawOn = 0.8, wings = 1, open = 0.4, wingUp = 46, tailLow = 0.2, still = 1 } },
+			{ at = 0.75, pose = { pitch = -1, drop = 0.18, fwd = 0.08, neck = -4, pawUp = 0.16, pawOn = 0.32, pawTip = 16, wings = 1, open = 0.3, wingUp = 48, still = 0.8 } },
 		},
 	},
 }
@@ -101,17 +121,18 @@ local function smooth(k: number): number
 	return k * k * (3 - 2 * k)
 end
 
-local function strikePose(name: string, t: number, windup: number, held: number): Pose?
-	local act = STRIKES[name]
+local function strikePose(name: string, t: number, windup: number, held: number, giant: boolean): Pose?
+	local own = if giant then GIANT_STRIKES[name] else nil
+	local act = own or STRIKES[name]
 	local keys = act.keys
 	local last = keys[#keys].at :: number
-	local finish = if (keys[#keys].pose.still or 0) > 0 then last + DragonActs.RECOVER else last
+	local finish = if (keys[#keys].pose.still or 0) > 0 then last + (if own then DragonActs.GIANT_RECOVER else DragonActs.RECOVER) else last
 	if t <= -windup or t >= finish then
 		return nil
 	end
 	-- a very short windup keeps the order: windup, hold, strike
 	held = math.clamp(held, 0, windup * 0.8)
-	local hold = math.min(DragonActs.HOLD, (windup - held) * 0.45)
+	local hold = math.min(if own then DragonActs.GIANT_HOLD else DragonActs.HOLD, (windup - held) * 0.45)
 	local strike = math.min(act.strike, hold * 0.5)
 	hold += held -- the peak comes sooner and lasts longer; the strike itself stays as fast
 	local function when(at: number | string): number
@@ -157,6 +178,8 @@ local PUSH: Pose = { pitch = 24, drop = 0.1, fwd = 0.2, neck = -30, head = 8, wi
 function DragonActs.crouch(state: State, time: number, k: number): Pose
 	local pose = if k < 0.72 then mix(NEUTRAL, CROUCH, smooth(k / 0.72)) else mix(CROUCH, PUSH, ((k - 0.72) / 0.28) ^ 2)
 	state.key, state.shown, state.from, state.since = "Crouch", pose, nil, time
+	pose = table.clone(pose)
+	pose.leap = k -- DragonGround plays the whole take-off by its own clock
 	return pose
 end
 
@@ -167,7 +190,7 @@ function DragonActs.newState(): State
 end
 
 -- The pose to show now, or nil for the plain idle. `state` remembers what was shown, so a change of Act never pops.
-function DragonActs.sample(state: State, act: string, at: number?, windup: number?, time: number, held: number?): Pose?
+function DragonActs.sample(state: State, act: string, at: number?, windup: number?, time: number, held: number?, giant: boolean?): Pose?
 	local strike = STRIKES[act] ~= nil and at ~= nil
 	local length = math.max(windup or DragonActs.WINDUP, 0.1)
 	local key = if strike then act .. tostring(at) elseif LASTING[act] then act else ""
@@ -187,7 +210,7 @@ function DragonActs.sample(state: State, act: string, at: number?, windup: numbe
 	end
 	local pose: Pose? = nil
 	if strike then
-		pose = strikePose(act, time - at :: number, length, held or 0)
+		pose = strikePose(act, time - at :: number, length, held or 0, giant == true)
 	elseif key ~= "" then
 		pose = lastingPose(act, time)
 	end
@@ -201,6 +224,10 @@ function DragonActs.sample(state: State, act: string, at: number?, windup: numbe
 		end
 	end
 	state.shown = pose
+	if pose and strike and act == "Roar" then
+		pose = table.clone(pose)
+		pose.roarAt = time - at :: number -- seconds after the hit: DragonGround plays the roar by its own clock
+	end
 	return pose
 end
 
