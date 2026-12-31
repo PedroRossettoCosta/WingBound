@@ -5,7 +5,7 @@ All assets in `art/models/dragons/` are either original procedural models create
 ## v4 Giant Dragons — Repaired & 48-Bone Rigged (T-094)
 | Asset Base Name | Standing Back Height | Triangles (<=20k) | Skeleton & Skinning | Textures | Source | Author | Licence |
 | --- | ---: | ---: | --- | --- | --- | --- | --- |
-| `WB_DragonV4_Black` (`.blend`, `.glb`, `.fbx`) | `35.93` studs (`36` target, `180.6W×160.1L×71.4H`) | 17,514 | 49 bones (`Root` + exact 48-bone contract), `<=4` weights/vert, `0.0000` haunch-on-wing, neck-base saddle on `Chest` | 3 × `2048×2048` PBR preserved from approved source (`.glb`: all 3; `.fbx`: Albedo + Normal embedded) | Repaired & rigged from local copy of Pedro's approved `WingBound-dev/dragon-models/black/black_v4_model.glb` via `repair_and_rig_black_v4.py` (original untouched) | Pedro (base model) / 3D Artist (repair & 48-bone rig) | Project-proprietary (WingBound) |
+| `WB_DragonV4_Black` (`.blend`, `.glb`, `.fbx`) | `35.93` studs (`36` target, `180.6W×160.1L×71.4H`) | 17,461 | 49 bones (`Root` + exact 48-bone contract), `<=4` weights/vert, `0.0000` haunch-on-wing, neck-base saddle on `Chest` | 3 × `2048×2048` PBR preserved from approved source (`.glb`: all 3; `.fbx`: Albedo + Normal embedded) | Repaired & rigged from local copy of Pedro's approved `WingBound-dev/dragon-models/black/black_v4_model.glb` via `repair_and_rig_black_v4.py` (original untouched) | Pedro (base model) / 3D Artist (repair & 48-bone rig) | Project-proprietary (WingBound) |
 
 ## v3 Realistic 48-Bone Rigged Dragons (T-083 Red First)
 | Asset Base Name | Working Name | Body / Scale | Triangles (<=20k) | Skeleton & Skinning | Baked Textures (<=1024px) | Source | Author | Licence |

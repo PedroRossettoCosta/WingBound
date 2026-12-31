@@ -296,7 +296,7 @@ def main():
             arm = bpy.data.objects["WB_DragonV4_Black_Rig"]
             hb = arm.pose.bones["Head"]
             hc = arm.matrix_world @ ((hb.head + hb.tail) * 0.5)
-            aim(cam_a, hc + Vector((24.0, -24.0, 4.0)), hc + Vector((0.0, -2.0, -2.0)), lens=56.0)
+            aim(cam_a, hc + Vector((28.0, -24.0, -2.0)), hc + Vector((0.0, -3.0, -3.0)), lens=54.0)
         else:
             aim(cam_a, Vector(pos), Vector(tgt), lens=lens)
         tp = os.path.join(renders_dir, f"_tmp_def_{label}.png")
@@ -307,6 +307,24 @@ def main():
 
     def_sheet = os.path.join(renders_dir, "WB_DragonV4_Black_deform_sheet.png")
     stitch_grid([def_panels[0:3], def_panels[3:6]], def_sheet, border=8)
+
+    # Extra dedicated Head Close-Up Verification Sheet (Left: Rest Head After [cheek sliver check] | Right: Frame 60 Head Raised High [horn-to-neck spike check]!)
+    bpy.context.scene.frame_set(60)
+    bpy.context.view_layer.update()
+    fl = bpy.data.objects.get("Studio_Floor")
+    if fl:
+        fl.hide_render = False
+    setup_eevee(768, 576, samples=28)
+    arm = bpy.data.objects["WB_DragonV4_Black_Rig"]
+    hb = arm.pose.bones["Head"]
+    hc60 = arm.matrix_world @ ((hb.head + hb.tail) * 0.5)
+    aim(cam_a, hc60 + Vector((42.0, -10.0, 2.0)), hc60 + Vector((0.0, 8.0, 0.0)), lens=48.0)
+    tp60 = os.path.join(renders_dir, "_tmp_def_f60_headup.png")
+    bpy.context.scene.render.filepath = tp60
+    bpy.ops.render.render(write_still=True)
+    tmp_files.append(tp60)
+    head_fix_sheet = os.path.join(renders_dir, "WB_DragonV4_Black_head_horn_fix.png")
+    stitch_grid([[after_imgs["head"][1], load_png(tp60)]], head_fix_sheet, border=8)
 
     # --- STEP 3: RENDER BEFORE (UNTOUCHED SOURCE COPY AT EXACT SAME 36-STUD SCALE & CAMERAS!) ---
     bpy.ops.wm.read_factory_settings(use_empty=True)

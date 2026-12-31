@@ -109,8 +109,8 @@ def orient_new_faces_to_neighbors(new_faces):
                 f.normal_update()
 
 
-def fill_all_holes_preserve_uv(bm, uv_layer, max_sides=64):
-    """Closes all open boundary loops cleanly and assigns neighbor UVs + neighbor-aligned normals."""
+def fill_all_holes_preserve_uv(bm, uv_layer, max_sides=64, max_edge_len=0.028):
+    """Closes all open boundary loops cleanly, rejecting stray bridge slivers (> max_edge_len), and assigns neighbor UVs + normals."""
     b_edges = [e for e in bm.edges if e.is_boundary]
     if not b_edges:
         return 0
@@ -120,6 +120,11 @@ def fill_all_holes_preserve_uv(bm, uv_layer, max_sides=64):
     if new_faces:
         bmesh.ops.triangulate(bm, faces=new_faces, quad_method="BEAUTY", ngon_method="BEAUTY")
         all_new = [f for f in bm.faces if f not in existing and f.is_valid]
+        # Reject any stray long-edge sliver stretched across an open notch or crease!
+        bad_slivers = [f for f in all_new if max(e.calc_length() for e in f.edges) > max_edge_len]
+        if bad_slivers:
+            bmesh.ops.delete(bm, geom=bad_slivers, context="FACES")
+            all_new = [f for f in all_new if f.is_valid]
         for f in all_new:
             f.smooth = True
             f.normal_update()
@@ -129,51 +134,8 @@ def fill_all_holes_preserve_uv(bm, uv_layer, max_sides=64):
     return 0
 
 
-def weld_uv_seams_same_side(bm, dist=5e-5, min_normal_dot=0.20):
-    """
-    Welds ONLY coincident glTF UV-split vertices whose surrounding face normals point on the SAME side
-    (dot >= min_normal_dot). NEVER collapses front & back faces of paper-thin double-sided wing membranes
-    into each other, keeping outer wing shading 100% identical to the approved original!
-    """
-    from mathutils.kdtree import KDTree
-
-    bm.verts.ensure_lookup_table()
-    bm.normal_update()
-    n = len(bm.verts)
-    kd = KDTree(n)
-    for i, v in enumerate(bm.verts):
-        kd.insert(v.co, i)
-    kd.balance()
-
-    targetmap = {}
-    merged = 0
-    for i, v in enumerate(bm.verts):
-        if v in targetmap:
-            continue
-        nv = v.normal
-        for co, j, d in kd.find_range(v.co, dist):
-            if j <= i:
-                continue
-            vj = bm.verts[j]
-            if vj in targetmap:
-                continue
-            # Only weld if normals agree (same side of membrane!), NEVER opposite sides!
-            if nv.length > 1e-6 and vj.normal.length > 1e-6 and nv.dot(vj.normal) < min_normal_dot:
-                continue
-            targetmap[vj] = v
-            merged += 1
-
-    if targetmap:
-        bmesh.ops.weld_verts(bm, targetmap=targetmap)
-    bm.verts.ensure_lookup_table()
-    bm.edges.ensure_lookup_table()
-    bm.faces.ensure_lookup_table()
-    bm.normal_update()
-    return merged
-
-
-def close_remaining_small_holes(bm, uv_layer):
-    """Fallback ear-fan closer for any tiny pinched boundary loops that bmesh.ops.holes_fill skipped."""
+def close_remaining_small_holes(bm, uv_layer, max_edge_len=0.016):
+    """Fallback ear-fan closer for any tiny pinched boundary loops that bmesh.ops.holes_fill skipped (rejects slivers!)."""
     b_edges = [e for e in bm.edges if e.is_boundary]
     if not b_edges:
         return 0
@@ -188,7 +150,6 @@ def close_remaining_small_holes(bm, uv_layer):
     for start in list(adj.keys()):
         if start in vis or not start.is_valid:
             continue
-        # Trace simple chain/loop
         loop = [start]
         vis.add(start)
         cur = start
@@ -200,11 +161,14 @@ def close_remaining_small_holes(bm, uv_layer):
             loop.append(nxt)
             vis.add(nxt)
             cur = nxt
-        if 3 <= len(loop) <= 12:
+        if 3 <= len(loop) <= 10:
             v0 = loop[0]
             for k in range(1, len(loop) - 1):
                 va, vb = loop[k], loop[k + 1]
                 if len({v0, va, vb}) == 3 and bm.faces.get((v0, va, vb)) is None:
+                    elen = max((v0.co - va.co).length, (va.co - vb.co).length, (vb.co - v0.co).length)
+                    if elen > max_edge_len:
+                        continue
                     try:
                         f = bm.faces.new((v0, va, vb))
                         f.smooth = True
@@ -467,36 +431,37 @@ def straighten_tail_centerline(bm):
 
 def separate_jaw_from_skull(bm, uv_layer):
     """
-    Fixlist 1C: Separate lower jaw from upper skull across the front mouth opening so Jaw rotates
-    cleanly without pulling upper snout or stretching vertical tooth ribbons!
-    Tags every lower-jaw vertex cleanly via a BMesh float layer ("_JawTag") so skinning is 100% deterministic.
+    Fixlist 1C (NO cheek sliver!):
+      - Bisect & split STRICTLY inside the open front mouth/teeth (y < -0.229, strictly in front of the
+        closed outer cheek corners!) so ZERO faces on the outer cheek are ever cut or bridged!
+      - Flood-fills deterministic _JawMask (lower jaw) AND _HeadGeodesic (skull + ALL horns & cheek frills)
+        so horns are 100% locked to Head and NEVER pull spikes toward Neck when the head rises!
     """
     bm.verts.ensure_lookup_table()
     bm.edges.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
 
-    # Plane slicing cleanly through the open mouth gap (slope from tip (0,-0.265,0.044) to hinge (0,-0.214,0.054))
+    # Plane slicing cleanly through the open mouth gap (tip (0,-0.265,0.044) -> mouth corner (0,-0.228,0.051))
     plane_co = Vector((0.0, -0.265, 0.044))
     plane_no = Vector((0.0, -0.20, 1.0)).normalized()
 
-    # 1. Select ALL front-mouth faces strictly in front of jaw corner (y < -0.210, |x| < 0.028)
+    # 1. Select ONLY front open-mouth faces strictly in front of the closed cheek corners (y < -0.228)!
     mouth_faces = [
         f for f in bm.faces
-        if f.calc_center_median().y < -0.210 and abs(f.calc_center_median().x) < 0.028 and 0.022 < f.calc_center_median().z < 0.082
+        if f.calc_center_median().y < -0.228 and abs(f.calc_center_median().x) < 0.020 and 0.028 < f.calc_center_median().z < 0.068
     ]
 
     geom = list(mouth_faces) + list({e for f in mouth_faces for e in f.edges}) + list({v for f in mouth_faces for v in f.verts})
     res = bmesh.ops.bisect_plane(bm, geom=geom, dist=1e-5, plane_co=plane_co, plane_no=plane_no, clear_inner=False, clear_outer=False)
     cut_edges = [g for g in res["geom_cut"] if isinstance(g, bmesh.types.BMEdge) and g.is_valid]
 
-    # Split ALL cut edges in front of mouth hinge (y < -0.214) so upper & lower jaws are 100% disconnected!
-    split_e = [e for e in cut_edges if 0.5 * (e.verts[0].co.y + e.verts[1].co.y) < -0.214]
+    # Split ONLY cut edges strictly in front of closed mouth corners (y < -0.229) -> ZERO cheek slice!
+    split_e = [e for e in cut_edges if 0.5 * (e.verts[0].co.y + e.verts[1].co.y) < -0.229]
     n_split = 0
     if split_e:
         bmesh.ops.split_edges(bm, edges=split_e)
         n_split = len(split_e)
 
-    # Re-triangulate any n-gons from bisect
     non_tris = [f for f in bm.faces if f.is_valid and len(f.verts) > 3]
     if non_tris:
         bmesh.ops.triangulate(bm, faces=non_tris, quad_method="BEAUTY", ngon_method="BEAUTY")
@@ -505,14 +470,13 @@ def separate_jaw_from_skull(bm, uv_layer):
     bm.edges.ensure_lookup_table()
     bm.faces.ensure_lookup_table()
 
-    # Nudge split boundary vertices imperceptibly (+-1.5e-4 = 0.025 stud inside dark mouth slit)
-    # so upper-jaw and lower-jaw shells are STRICTLY separated by side of plane!
+    # Imperceptibly separate upper/lower cut edges inside the dark mouth slit
     up_be, dn_be = [], []
     for e in bm.edges:
         if not e.is_boundary or not e.link_faces:
             continue
         c = 0.5 * (e.verts[0].co + e.verts[1].co)
-        if c.y < -0.212 and abs(c.x) < 0.028 and 0.022 < c.z < 0.075:
+        if c.y < -0.228 and abs(c.x) < 0.020 and 0.028 < c.z < 0.068:
             fc = e.link_faces[0].calc_center_median()
             if (fc - plane_co).dot(plane_no) >= 0.0:
                 up_be.append(e)
@@ -520,20 +484,24 @@ def separate_jaw_from_skull(bm, uv_layer):
                 dn_be.append(e)
 
     for v in {v for e in up_be for v in e.verts}:
-        v.co += plane_no * 1.8e-4
+        v.co += plane_no * 1.5e-4
     for v in {v for e in dn_be for v in e.verts}:
-        v.co -= plane_no * 1.8e-4
+        v.co -= plane_no * 1.5e-4
 
-    # Cap upper slit & lower slit SEPARATELY (never bridging upper to lower!), with neighbor UVs & normals!
+    # Cap upper & lower mouth slits SEPARATELY, strictly rejecting any stray long sliver (> 0.011)!
     n_cap = 0
     for edge_group in (up_be, dn_be):
         if edge_group:
             existing = set(bm.faces)
-            fres = bmesh.ops.holes_fill(bm, edges=edge_group, sides=48)
+            fres = bmesh.ops.holes_fill(bm, edges=edge_group, sides=32)
             nf = [f for f in fres.get("faces", []) if f.is_valid]
             if nf:
                 bmesh.ops.triangulate(bm, faces=nf, quad_method="BEAUTY", ngon_method="BEAUTY")
                 all_n = [f for f in bm.faces if f not in existing and f.is_valid]
+                bad = [f for f in all_n if max(e.calc_length() for e in f.edges) > 0.011]
+                if bad:
+                    bmesh.ops.delete(bm, geom=bad, context="FACES")
+                    all_n = [f for f in all_n if f.is_valid]
                 for f in all_n:
                     f.smooth = True
                     f.normal_update()
@@ -541,35 +509,62 @@ def separate_jaw_from_skull(bm, uv_layer):
                 interp_uv_from_neighbors(bm, all_n, uv_layer)
                 n_cap += len(all_n)
 
-    # Flood-fill LOWER JAW vertices strictly from chin (y < -0.230, signed_d < -0.002) without crossing mouth slit
-    # or going behind jaw hinge (y > -0.210)! Store in a custom BMesh vertex float layer "_JawMask"!
+    # 2. Flood-fill LOWER JAW vertices strictly from chin without crossing mouth slit or going behind jaw hinge!
     bm.verts.ensure_lookup_table()
     jaw_layer = bm.verts.layers.float.new("_JawMask")
+    head_layer = bm.verts.layers.float.new("_HeadGeoMask")
     for v in bm.verts:
         v[jaw_layer] = 0.0
+        v[head_layer] = 0.0
 
-    seeds = [
+    j_seeds = [
         v for v in bm.verts
-        if v.co.y < -0.228 and abs(v.co.x) < 0.022 and (v.co - plane_co).dot(plane_no) < -0.0015
+        if v.co.y < -0.232 and abs(v.co.x) < 0.020 and (v.co - plane_co).dot(plane_no) < -0.0015
     ]
-    vis = set(v.index for v in seeds)
-    q = deque(seeds)
-    while q:
-        cur = q.popleft()
+    j_vis = set(v.index for v in j_seeds)
+    jq = deque(j_seeds)
+    while jq:
+        cur = jq.popleft()
         cur[jaw_layer] = 1.0
         for e in cur.link_edges:
             ov = e.other_vert(cur)
-            if ov.index in vis:
+            if ov.index in j_vis:
                 continue
-            # Never cross above the mouth plane in front of the jaw corner, and stop at jaw hinge y=-0.208!
             sd = (ov.co - plane_co).dot(plane_no)
-            if ov.co.y > -0.208 or abs(ov.co.x) > 0.026 or sd > 0.0001:
+            if ov.co.y > -0.210 or abs(ov.co.x) > 0.026 or sd > 0.0001:
                 continue
-            vis.add(ov.index)
-            q.append(ov)
+            j_vis.add(ov.index)
+            jq.append(ov)
 
-    print(f"  [REPAIR_1C] jaw separated: cut_edges={len(cut_edges)} | split_front={n_split} | capped_tris={n_cap} | jaw_verts={len(vis)}")
-    return jaw_layer
+    # 3. Geodesic flood-fill HEAD + ALL HORNS + ALL CHEEK FRILLS from skull crown/snout!
+    #    Behind y=-0.192: neck always sits at z < 0.088, while horns rise above z >= 0.088 (to z=+0.136, y=-0.140)
+    #    and cheek frills flare laterally at y < -0.168, |x| > 0.024, z > 0.036. This blocks 100% of neck/shoulder leak!
+    h_seeds = [
+        v for v in bm.verts
+        if v.co.y < -0.225 and abs(v.co.x) < 0.025 and v.co.z > 0.052
+    ]
+    h_vis = set(v.index for v in h_seeds)
+    hq = deque(h_seeds)
+    while hq:
+        cur = hq.popleft()
+        cur[head_layer] = 1.0
+        for e in cur.link_edges:
+            ov = e.other_vert(cur)
+            if ov.index in h_vis:
+                continue
+            p = ov.co
+            is_frill_or_low_horn = (p.y < -0.168) and (abs(p.x) > 0.024) and (p.z > 0.036)
+            in_neck_tube = (p.y > -0.192) and (p.z < 0.088) and (not is_frill_or_low_horn)
+            too_low_throat = (p.y > -0.205) and (p.z < 0.035)
+            # Horns sweep back to y ~ -0.140, |x| ~ 0.050; stop cleanly before wing roots!
+            past_horns = (p.y > -0.134) or (abs(p.x) > 0.068)
+            if in_neck_tube or too_low_throat or past_horns:
+                continue
+            h_vis.add(ov.index)
+            hq.append(ov)
+
+    print(f"  [REPAIR_1C] jaw separated (no cheek cut): cut={len(cut_edges)} split={n_split} cap={n_cap} | jaw_v={len(j_vis)} | head+horns_geo_v={len(h_vis)}")
+    return jaw_layer, head_layer
 
 
 def cut_clean_joint_loops(bm, joints_spec):
@@ -722,7 +717,7 @@ def build_landmarks_raw(C_tail_straight: np.ndarray, bm):
     return lm
 
 
-def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
+def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray, head_geo_arr: np.ndarray):
     """
     Fixlist Section 2:
       - Scale mesh cleanly to 36.0 studs back height, grounded at Z = 0.00
@@ -825,18 +820,19 @@ def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
         leg_poly[f"F{side}"] = along_polyline_np(P, [lm_raw[f"LegF{side}_sh"], lm_raw[f"LegF{side}_el"], lm_raw[f"LegF{side}_wr"], lm_raw[f"LegF{side}_toes"]])
         leg_poly[f"B{side}"] = along_polyline_np(P, [lm_raw[f"LegB{side}_hp"], lm_raw[f"LegB{side}_kn"], lm_raw[f"LegB{side}_ak"], lm_raw[f"LegB{side}_toes"]])
 
-    # Wing region mask: strictly ABOVE & OUTSIDE torso back (NEVER touches haunches or straight tail!)
-    is_wing = (
-        ((Pa[:, 0] > 0.092) & (P[:, 2] > 0.008))
-        | ((Pa[:, 0] > 0.042) & (P[:, 2] > 0.022) & (P[:, 1] > -0.145) & (P[:, 1] < 0.145))
+    # Wing region mask: strictly ABOVE & OUTSIDE torso back, NEVER capturing horn tips (y < -0.105 at |x| < 0.085) or haunches!
+    is_wing = (~head_geo_arr) & (
+        ((Pa[:, 0] > 0.088) & (P[:, 2] > 0.008))
+        | ((Pa[:, 0] > 0.042) & (P[:, 2] > 0.022) & (P[:, 1] > -0.105) & (P[:, 1] < 0.145))
         | ((Pa[:, 0] > 0.056) & (P[:, 2] > 0.006) & (P[:, 1] > -0.105) & (P[:, 1] < 0.075))
     )
 
-    # Head + horns + jaw
+    # Head + ALL horns + ALL cheek frills (deterministic geodesic flood-fill so ZERO horn vertices leak onto Neck or Wings!)
     is_head = (~is_wing) & (
         jaw_mask_arr
-        | ((P[:, 1] < -0.196) & (P[:, 2] > 0.018) & (Pa[:, 0] < 0.065))
-        | ((P[:, 1] < -0.120) & (P[:, 2] > 0.088) & (Pa[:, 0] < 0.075))
+        | head_geo_arr
+        | ((P[:, 1] < -0.196) & (P[:, 2] > 0.025) & (Pa[:, 0] < 0.075))
+        | ((P[:, 1] < -0.115) & (P[:, 2] > 0.092) & (Pa[:, 0] < 0.075))
     )
 
     # Tail (strictly behind pelvis y > 0.112 and NOT Hind legs!)
@@ -862,15 +858,17 @@ def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
             (P[:, 2] < -0.085) | ((P[:, 2] < -0.025) & (bd < 0.052))
         )
 
-    # 1. Assign Head & Jaw deterministically using flood-filled _JawMask (ZERO rubber-stretched teeth!)
+    # 1. Assign Head, Horns (100% Head!) & Jaw deterministically (ZERO spikes when head rises!)
     hi = np.where(is_head)[0]
     if hi.size > 0:
         ph = P[hi]
         jm = jaw_mask_arr[hi]
-        # Smooth hinge transition ONLY at the very back jaw corner (y in [-0.218, -0.208])
-        hinge_t = 1.0 - smoothstep_np(ph[:, 1], -0.218, -0.208)
+        hinge_t = 1.0 - smoothstep_np(ph[:, 1], -0.222, -0.210)
         jaw_w = np.where(jm, hinge_t, 0.0)
-        nk_b = np.where(~jm, smoothstep_np(ph[:, 1], -0.214, -0.194) * (1.0 - smoothstep_np(ph[:, 2], 0.055, 0.085)), 0.0)
+        # Only blend into Neck3 strictly on the narrow central neck collar (|x| < 0.020, z < 0.076, y > -0.206)
+        # NEVER blend on horns or cheek frills (|x| >= 0.020 or z >= 0.076) -> 100% locked to Head!
+        in_collar = (~jm) & (np.abs(ph[:, 0]) < 0.020) & (ph[:, 2] < 0.076) & (ph[:, 1] > -0.208)
+        nk_b = np.where(in_collar, smoothstep_np(ph[:, 1], -0.208, -0.190) * 0.55, 0.0)
         W[hi, b_idx["Jaw"]] = jaw_w
         W[hi, b_idx["Neck3"]] = nk_b
         W[hi, b_idx["Head"]] = np.clip(1.0 - jaw_w - nk_b, 0.0, 1.0)
@@ -1032,6 +1030,12 @@ def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
     W[saddle_zone, :] = 0.0
     W[saddle_zone, b_idx["Chest"]] = 1.0
 
+    # 4. Lock ALL horns & cheek frills 100% to Head AFTER smoothing (Lead Animator fix: zero spikes when head rises!)
+    #    Strictly exclude centerline dorsal neck spines (|x| < 0.020, z < 0.094) so the skull->neck collar stays silky smooth!
+    horn_lock = head_geo_arr & (~jaw_mask_arr) & ((P[:, 2] > 0.094) | (Pa[:, 0] > 0.021))
+    W[horn_lock, :] = 0.0
+    W[horn_lock, b_idx["Head"]] = 1.0
+
     # Strict Roblox limit: at most 4 influences per vertex, normalized to 1.0!
     order = np.argsort(-W, axis=1)
     W_top4 = np.zeros_like(W)
@@ -1155,7 +1159,7 @@ def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
     set_world_rot("Neck2", +8,  0, +18)
     set_world_rot("Neck3", -6,  0, +14)
     set_world_rot("Head",  -12, 0, +10)
-    set_world_rot("Jaw",   -28, 0, 0)   # Wide open roar test!
+    set_world_rot("Jaw",   +28, 0, 0)   # Wide open roar test (+rx pitches -Y jaw DOWN!)
     set_world_rot("Tail1", -6,  0, -18)
     set_world_rot("Tail2", +8,  0, -22)
     set_world_rot("Tail3", +12, 0, +20)
@@ -1181,8 +1185,18 @@ def build_48_bone_rig_and_weights(obj, lm_raw: dict, jaw_mask_arr: np.ndarray):
         set_world_rot(f"LegB{side}_Foot", -20, 0, 0)  # Compensates ankle bend so toes stay flat on ground!
     key_all(50)
 
+    # Frame 60: DEFORM TEST — Head & Neck Raised High (-rx pitches -Y nose UP! Lead Animator horn/neck check!)
+    bpy.context.scene.frame_set(60)
+    clear_pose()
+    set_world_rot("Neck",  -10, 0, 0)
+    set_world_rot("Neck2", -12, 0, 0)
+    set_world_rot("Neck3", -14, 0, 0)
+    set_world_rot("Head",  -32, 0, 0)
+    set_world_rot("Jaw",   +18, 0, 0)
+    key_all(60)
+
     bpy.context.scene.frame_start = 0
-    bpy.context.scene.frame_end = 50
+    bpy.context.scene.frame_end = 60
     bpy.ops.object.mode_set(mode="OBJECT")
 
     # Ground Frame 50 crouch cleanly so lowest toe touches Z = 0.00 (checks toe-ground alignment when ankles bend!)
@@ -1249,7 +1263,7 @@ def main():
     # --- STEP 1: REPAIRS ---
     repair_wing_roots_and_holes(bm, uv_layer)
     C_tail_straight = straighten_tail_centerline(bm)
-    jaw_layer = separate_jaw_from_skull(bm, uv_layer)
+    jaw_layer, head_layer = separate_jaw_from_skull(bm, uv_layer)
 
     # Extract exact landmarks BEFORE cutting joint loops so cuts land right on exact bending pivots!
     lm_raw = build_landmarks_raw(C_tail_straight, bm)
@@ -1286,10 +1300,12 @@ def main():
 
     cut_clean_joint_loops(bm, joints_spec)
 
-    # Read exact _JawMask array after all cuts (before freeing bm!)
+    # Read exact _JawMask and _HeadGeoMask arrays after all cuts (before freeing bm!)
     bm.verts.ensure_lookup_table()
     jaw_mask_arr = np.array([v[jaw_layer] > 0.5 for v in bm.verts], dtype=bool)
+    head_geo_arr = np.array([v[head_layer] > 0.5 for v in bm.verts], dtype=bool)
     bm.verts.layers.float.remove(jaw_layer)
+    bm.verts.layers.float.remove(head_layer)
 
     # Write repaired BMesh back into mesh (preserving exact Material_0 & all 3 packed 2048x2048 textures!)
     bm.to_mesh(obj.data)
@@ -1321,7 +1337,7 @@ def main():
     bpy.data.meshes.remove(ref_data, do_unlink=True)
 
     # --- STEP 2: SCALE TO 36 STUDS BACK HEIGHT & RIG 48-BONE SKELETON ---
-    arm_obj = build_48_bone_rig_and_weights(obj, lm_raw, jaw_mask_arr)
+    arm_obj = build_48_bone_rig_and_weights(obj, lm_raw, jaw_mask_arr, head_geo_arr)
 
     # Verify final scaled bounds & back height!
     pts_s = np.array([[v.co.x, v.co.y, v.co.z] for v in obj.data.vertices], dtype=np.float64)
