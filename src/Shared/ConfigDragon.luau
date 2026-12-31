@@ -16,7 +16,7 @@ return {
 		Green = {ring = 20}, Navy = {ring = 23},
 		Red = {motion = 6.68, assetId = 0, neckRatio = 5.95/7.581, back = 29, ring = 26, stand = 36, speed = 90, zoom = 75},
 		White = {ring = 28},
-		Black = {motion = 8.3, saddle = 41.7, pad = 2.4, forward = 15, assetId = 0, chestRatio = 31.51/35.93, neckRatio = 7.341/10.153, back = 36, ring = 30, stand = 40, speed = 100, zoom = 90},
+		Black = {motion = 8.3, saddle = 41.7, pad = 2.4, forward = 15, assetId = 109585476685944, chestRatio = 31.51/35.93, neckRatio = 7.341/10.153, back = 36, ring = 30, stand = 40, speed = 100, zoom = 90},
 	} :: {[string]: {ring: number, motion: number?, saddle: number?, pad: number?, forward: number?, assetId: number?, chestRatio: number?, neckRatio: number?, back: number?, stand: number?, speed: number?, zoom: number?}},
 	FightCamera = {back = 16, tilt = 12, fov = 75},
 	StandAngle = 40,
